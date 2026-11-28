@@ -21,7 +21,6 @@ from gda.repository.publications.repository import (
     PeriodicalArticleRepository,
     PublicationRepository,
 )
-from gda.util.ids import normalize_id
 from gda.util.text import clean_string
 
 __version__ = "1.0.0+build.4"
@@ -69,7 +68,7 @@ class PublicationCollection(BaseSourceCollection[Publication, PublicationReposit
 
     def find_by_location(self, location_id: LocationID | str) -> list[Publication]:
         """Return active Publications for a geographic LocationID."""
-        return self._records_for_ids(self._by_location.get(normalize_id(location_id), set()))
+        return self._records_for_ids(self._by_location.get(str(location_id).strip(), set()))
 
 
 class NewspaperClipCollection(BaseSourceCollection[NewspaperClipRecord, NewspaperClipRepository]):
@@ -112,7 +111,7 @@ class NewspaperClipCollection(BaseSourceCollection[NewspaperClipRecord, Newspape
         parent_source_id: SourceID | str,
     ) -> list[NewspaperClipRecord]:
         """Return active newspaper clippings linked to a parent Publication SourceID."""
-        return self._records_for_ids(self._by_parent.get(normalize_id(parent_source_id), set()))
+        return self._records_for_ids(self._by_parent.get(str(parent_source_id).strip(), set()))
 
 
 class PeriodicalArticleCollection(
@@ -160,4 +159,4 @@ class PeriodicalArticleCollection(
         org_id: OrganizationID | str,
     ) -> list[PeriodicalArticleRecord]:
         """Return active periodical articles for a publishing institution OrganizationID."""
-        return self._records_for_ids(self._by_org.get(normalize_id(org_id), set()))
+        return self._records_for_ids(self._by_org.get(str(org_id).strip(), set()))

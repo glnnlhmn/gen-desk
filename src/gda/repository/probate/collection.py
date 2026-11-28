@@ -22,7 +22,6 @@ from gda.repository.probate.repository import (
     EstateInventoryRepository,
     ProbateRepository,
 )
-from gda.util.ids import normalize_id
 
 __version__ = "1.0.0+build.4"
 
@@ -67,7 +66,7 @@ class ProbateCollection(BaseSourceCollection[ProbateRecord, ProbateRepository]):
         decedent_id: IndividualID | str,
     ) -> list[ProbateRecord]:
         """Return active probate records for a decedent IndividualID."""
-        return self._records_for_ids(self._by_decedent.get(normalize_id(decedent_id), set()))
+        return self._records_for_ids(self._by_decedent.get(str(decedent_id).strip(), set()))
 
     def find_by_court_location(
         self,
@@ -75,7 +74,7 @@ class ProbateCollection(BaseSourceCollection[ProbateRecord, ProbateRepository]):
     ) -> list[ProbateRecord]:
         """Return active probate records for a court jurisdiction LocationID."""
         return self._records_for_ids(
-            self._by_court_location.get(normalize_id(court_location_id), set())
+            self._by_court_location.get(str(court_location_id).strip(), set())
         )
 
 
@@ -119,7 +118,7 @@ class EstateInventoryCollection(
         decedent_id: IndividualID | str,
     ) -> list[EstateInventoryRecord]:
         """Return active estate inventory records for a decedent IndividualID."""
-        return self._records_for_ids(self._by_decedent.get(normalize_id(decedent_id), set()))
+        return self._records_for_ids(self._by_decedent.get(str(decedent_id).strip(), set()))
 
     def find_by_parent_probate_source(
         self,
@@ -127,5 +126,5 @@ class EstateInventoryCollection(
     ) -> list[EstateInventoryRecord]:
         """Return active estate inventories for a parent ProbateRecord SourceID."""
         return self._records_for_ids(
-            self._by_parent_probate.get(normalize_id(parent_probate_source_id), set())
+            self._by_parent_probate.get(str(parent_probate_source_id).strip(), set())
         )

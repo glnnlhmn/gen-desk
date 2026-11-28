@@ -1,22 +1,11 @@
-"""Path: tests/test_gda/test_core/test_core_config_4_5_6.py
+"""Path: tests/test_gda/test_core/test_config/test_app.py
 
-Error handling, integration, and integrity test suite for gda.core.config (Groups 4-6).
+Smoke, unit, regression, integration, and integrity tests for gda.core.config.app.
 
 Operational Role:
-    Covers Groups 4-6 of the 6-group catalog for gda.core.config:
-    - GROUP 4: Error Handling & Validation Failures (schema bounds, empty db_path,
-      env coercion for binary strings and Unicode digits, bool/NaN/Inf guards,
-      and ConfigParseError / ConfigValidationError).
-    - GROUP 5: Filesystem, CLI & Integration (directory provisioning, TOML and
-      pyproject.toml loading, for_environment, GDA_CONFIG_PATH, symlinked TOML,
-      and OSError wrapping).
-    - GROUP 6: Integrity & Invariants (SecretStr password masking, frozen
-      immutability, and extra='forbid' contracts across all config models).
-
-Test Structure & Protocol:
-    - Atomized & parametrized tests: 1:1 behavioral contract mapping.
-    - Fully decorated: 5-marker taxonomy (unit, regression, integration, integrity).
-    - Companion module: test_core_config_1_2_3.py (Groups 1-3).
+    Verifies the public `gda.core.config` export surface, `AppConfig` path
+    derivation, multi-tier precedence (TOML -> env overlay -> env vars ->
+    overrides), directory provisioning, error wrapping, and immutability.
 """
 
 from __future__ import annotations
@@ -25,69 +14,170 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from pydantic import SecretStr, ValidationError
+from pydantic import ValidationError
 
-from gda.core.config import AppConfig, DatabaseConfig, LoggingConfig
+import gda.core.config as cfg_mod
+from gda.core.config import AppConfig
 from gda.core.errors import ConfigParseError, ConfigValidationError
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.1"
 
 
 # ==============================================================================
-# GROUP 4: Error Handling & Validation Failures
-# Note: Schema bounds, env coercion safety, and TOML/validation loader errors.
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Verifies gda.core.config exports and default AppConfig.load() contract.
 # ==============================================================================
 
 
-@pytest.mark.regression
-def test_database_config_invalid_fields_raise() -> None:
-    """Verify DatabaseConfig rejects invalid db_path, blank engine, and non-mapping input."""
-    with pytest.raises(ValidationError, match="Invalid db_path type"):
-        DatabaseConfig(db_path=12345)  # type: ignore[arg-type]
-
-    with pytest.raises(ValidationError, match="Invalid engine value"):
-        DatabaseConfig(engine=" ")
-
-    with pytest.raises(ValidationError):
-        DatabaseConfig.model_validate("not-a-mapping")
-
-
-@pytest.mark.regression
+@pytest.mark.smoke
 @pytest.mark.unit
-@pytest.mark.parametrize("blank_path", ["", "   ", "\t\n"])
-def test_database_config_rejects_empty_or_whitespace_db_path(blank_path: str) -> None:
-    """Verify DatabaseConfig rejects empty or whitespace-only db_path values."""
-    with pytest.raises(ValidationError, match="db_path cannot be empty"):
-        DatabaseConfig(db_path=blank_path)
+def test_config_exposes_public_interface_and_loads_defaults(tmp_path: Path) -> None:
+    """Verify gda.core.config exports all 4 classes and AppConfig.load() yields defaults."""
+    expected_exports = {
+        "AppConfig",
+        "DatabaseConfig",
+        "ImmutableBaseModel",
+        "LoggingConfig",
+    }
+    assert set(cfg_mod.__all__) == expected_exports
+
+    cfg = AppConfig.load(root_path=tmp_path)
+    assert cfg.app_name == "Genealogy Digital Archive"
+    assert cfg.environment == "development"
+    assert cfg.env_code == "DEV"
+    assert cfg.database.db_path == Path("data/archive.db")
+    assert cfg.logging.level == "INFO"
+    assert cfg.debug is False
 
 
-@pytest.mark.regression
-@pytest.mark.parametrize("bad_timeout", [50, 70000])
-def test_database_config_busy_timeout_boundary_validation(bad_timeout: int) -> None:
-    """Verify DatabaseConfig rejects busy_timeout outside 100-60000 ms."""
-    with pytest.raises(ValidationError):
-        DatabaseConfig(busy_timeout=bad_timeout)
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Derived paths, environment code normalization, and precedence rules.
+# ==============================================================================
 
 
-@pytest.mark.regression
-@pytest.mark.parametrize("bad_port", [0, -1, 65536, 70000])
-def test_database_config_rejects_out_of_range_ports(bad_port: int) -> None:
-    """Verify DatabaseConfig rejects network ports outside 1-65535."""
-    with pytest.raises(ValidationError):
-        DatabaseConfig(port=bad_port)
-
-
-@pytest.mark.regression
+@pytest.mark.unit
 @pytest.mark.parametrize(
-    "bad_timeout_sec",
-    [True, False, float("nan"), float("inf"), float("-inf")],
+    ("raw_env", "expected_env", "expected_code"),
+    [
+        ("DEV", "development", "DEV"),
+        ("TEST", "testing", "TEST"),
+        ("stage", "staging", "STAGING"),
+        ("PROD", "production", "PROD"),
+    ],
 )
-def test_database_config_rejects_bool_nan_inf_timeout_seconds(
-    bad_timeout_sec: Any,
+def test_app_config_derived_paths_and_env_codes(
+    tmp_path: Path,
+    raw_env: str,
+    expected_env: str,
+    expected_code: str,
 ) -> None:
-    """Verify timeout_seconds rejects bool, NaN, and Inf."""
-    with pytest.raises(ValidationError):
-        DatabaseConfig.model_validate({"timeout_seconds": bad_timeout_sec})
+    """Verify AppConfig derives canonical subdirectories and normalizes environment codes."""
+    cfg = AppConfig(root_path=tmp_path, environment=raw_env)  # type: ignore[arg-type]
+    assert cfg.environment == expected_env
+    assert cfg.env_code == expected_code
+    assert cfg.data_path == tmp_path / "data"
+    assert cfg.logs_path == tmp_path / "logs"
+    assert cfg.backups_path == tmp_path / "backups"
+
+
+@pytest.mark.unit
+def test_app_config_environment_variables_and_overrides_precedence(
+    tmp_path: Path,
+) -> None:
+    """Verify environment variables and runtime overrides supersede TOML settings."""
+    toml_file = tmp_path / "base.toml"
+    toml_file.write_text(
+        'app_name = "TOML Name"\ndebug = false\n\n'
+        "[database]\nbusy_timeout = 3000\n\n"
+        '[logging]\nlevel = "INFO"\nlog_to_file = false\n',
+        encoding="utf-8",
+    )
+
+    env_map = {
+        "GDA_APP_NAME": "Env Name",
+        "GDA_DEBUG": "true",
+        "GDA_DATABASE__BUSY_TIMEOUT": "12000",
+        "GDA_DATABASE__USERNAME": "db_user",
+        "GDA_LOGGING__LOG_TO_FILE": "no",
+        "UNRELATED_VAR": "ignored",
+    }
+    overrides = {
+        "app_name": "Override Name",
+        "database": {"journal_mode": "TRUNCATE"},
+    }
+
+    cfg = AppConfig.load(
+        config_path=toml_file,
+        root_path=tmp_path,
+        env_vars=env_map,
+        overrides=overrides,
+    )
+    assert cfg.app_name == "Override Name"
+    assert cfg.debug is True
+    assert cfg.database.busy_timeout == 12000
+    assert cfg.database.username == "db_user"
+    assert cfg.database.journal_mode == "TRUNCATE"
+    assert cfg.logging.log_to_file is False
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Scalar env keys, GDA_ENVIRONMENT overlay, host isolation, and coercion.
+# ==============================================================================
+
+
+@pytest.mark.regression
+def test_app_config_env_nested_on_non_dict_section_ignored(tmp_path: Path) -> None:
+    """Verify nested env var targeting a scalar top-level field does not crash."""
+    cfg = AppConfig.load(
+        root_path=tmp_path,
+        env_vars={
+            "GDA_APP_NAME": "ScalarApp",
+            "GDA_APP_NAME__SUBKEY": "IgnoredSubkey",
+        },
+    )
+    assert cfg.app_name == "ScalarApp"
+
+
+@pytest.mark.regression
+@pytest.mark.integration
+def test_app_config_load_applies_env_overlay_from_gda_environment_var_alone(
+    tmp_path: Path,
+) -> None:
+    """Verify setting only GDA_ENVIRONMENT activates the matching TOML environment overlay."""
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        '[tool.gda]\napp_name = "Env Overlay Test"\n\n'
+        '[tool.gda.environments.PROD]\ndb_name = "gda_prod.db"\n'
+        'db_path = "data/db/gda_prod.db"\ntimeout_seconds = 40.0\n',
+        encoding="utf-8",
+    )
+
+    cfg = AppConfig.load(
+        config_path=pyproject,
+        root_path=tmp_path,
+        env_vars={"GDA_ENVIRONMENT": "PROD"},
+    )
+    assert cfg.environment == "production"
+    assert cfg.database.db_name == "gda_prod.db"
+    assert cfg.database.db_path == Path("data/db/gda_prod.db")
+    assert cfg.database.busy_timeout == 40000
+
+
+@pytest.mark.regression
+def test_app_config_host_env_vars_isolated_by_explicit_env_map(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify host GDA_* env vars apply by default and are isolated by env_vars={}."""
+    monkeypatch.setenv("GDA_APP_NAME", "HostLeakedArchive")
+
+    cfg_from_host = AppConfig.load(root_path=tmp_path)
+    assert cfg_from_host.app_name == "HostLeakedArchive"
+
+    cfg_isolated = AppConfig.load(root_path=tmp_path, env_vars={})
+    assert cfg_isolated.app_name == "Genealogy Digital Archive"
 
 
 @pytest.mark.regression
@@ -134,22 +224,10 @@ def test_app_config_env_coercion_preserves_binary_strings_and_unicode_digits(
     assert cfg.database.password.get_secret_value() == "0"
 
 
-@pytest.mark.regression
-@pytest.mark.parametrize("bad_level", [12345, "VERBOSE"])
-def test_logging_config_rejects_invalid_levels(bad_level: Any) -> None:
-    """Verify LoggingConfig rejects non-string and unrecognized log level strings."""
-    with pytest.raises(ValidationError):
-        LoggingConfig(level=bad_level)
-
-
-@pytest.mark.regression
-def test_logging_config_rejects_invalid_rotation_bounds() -> None:
-    """Verify LoggingConfig rejects max_bytes < 1024 and negative backup_count."""
-    with pytest.raises(ValidationError):
-        LoggingConfig(max_bytes=512)
-
-    with pytest.raises(ValidationError):
-        LoggingConfig(backup_count=-1)
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Root path validation, missing/malformed TOML, and ConfigValidationError.
+# ==============================================================================
 
 
 @pytest.mark.regression
@@ -269,8 +347,6 @@ def test_app_config_for_environment_from_pyproject(tmp_path: Path) -> None:
     assert prod_cfg.database.db_name == "gda_prod.db"
     assert prod_cfg.database.busy_timeout == 45000
 
-    assert AppConfig._extract_env_db_settings({"DEV": "not-a-dict"}, "DEV") == {}
-
 
 @pytest.mark.integration
 def test_app_config_discovers_gda_config_pyproject_and_env_path(
@@ -347,34 +423,14 @@ def test_app_config_load_wraps_os_error_on_locked_or_directory_toml(
 
 # ==============================================================================
 # GROUP 6: Integrity & Invariants
-# Note: SecretStr password masking, frozen immutability, and extra='forbid'.
+# Note: Frozen immutability and extra='forbid' on AppConfig.
 # ==============================================================================
 
 
 @pytest.mark.integrity
-@pytest.mark.unit
-def test_database_config_password_masks_secret_value() -> None:
-    """Verify DatabaseConfig.password masks plaintext in repr/str/model_dump via SecretStr."""
-    cfg = DatabaseConfig.model_validate({"password": "top_secret_value"})
-    assert isinstance(cfg.password, SecretStr)
-    assert cfg.password.get_secret_value() == "top_secret_value"
-    assert "top_secret_value" not in repr(cfg)
-    assert "top_secret_value" not in str(cfg)
-    assert "top_secret_value" not in str(cfg.model_dump())
-
-
-@pytest.mark.integrity
 @pytest.mark.regression
-def test_config_models_enforce_frozen_immutability(tmp_path: Path) -> None:
-    """Verify DatabaseConfig, LoggingConfig, and AppConfig forbid post-init mutation."""
-    db_cfg = DatabaseConfig()
-    with pytest.raises(ValidationError):
-        db_cfg.busy_timeout = 10000  # type: ignore[misc]
-
-    log_cfg = LoggingConfig()
-    with pytest.raises(ValidationError):
-        log_cfg.level = "DEBUG"  # type: ignore[misc]
-
+def test_app_config_enforces_frozen_immutability(tmp_path: Path) -> None:
+    """Verify AppConfig forbids post-init mutation."""
     app_cfg = AppConfig(root_path=tmp_path)
     with pytest.raises(ValidationError):
         app_cfg.debug = True  # type: ignore[misc]
@@ -382,13 +438,7 @@ def test_config_models_enforce_frozen_immutability(tmp_path: Path) -> None:
 
 @pytest.mark.integrity
 @pytest.mark.regression
-def test_config_models_forbid_undeclared_extra_attributes() -> None:
-    """Verify all config models configured with extra='forbid' reject undeclared fields."""
-    with pytest.raises(ValidationError):
-        DatabaseConfig(extra_param="disallowed")  # type: ignore[call-arg]
-
-    with pytest.raises(ValidationError):
-        LoggingConfig(unknown_flag=True)  # type: ignore[call-arg]
-
+def test_app_config_forbids_undeclared_extra_attributes() -> None:
+    """Verify AppConfig configured with extra='forbid' rejects undeclared fields."""
     with pytest.raises(ValidationError):
         AppConfig(unrecognized_setting=123)  # type: ignore[call-arg]

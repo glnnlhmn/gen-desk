@@ -29,7 +29,6 @@ from gda.repository.enumerated.repository import (
     SupplementalScheduleRepository,
     TaxAssessmentRepository,
 )
-from gda.util.ids import normalize_id
 
 __version__ = "1.0.0+build.5"
 
@@ -114,9 +113,7 @@ class PopulationScheduleCollection(
         jurisdiction_id: LocationID | str,
     ) -> list[PopulationScheduleRecord[Any]]:
         """Return active population schedules for a jurisdiction LocationID."""
-        return self._records_for_ids(
-            self._by_jurisdiction.get(normalize_id(jurisdiction_id), set())
-        )
+        return self._records_for_ids(self._by_jurisdiction.get(str(jurisdiction_id).strip(), set()))
 
 
 class SupplementalScheduleCollection(
@@ -170,9 +167,7 @@ class SupplementalScheduleCollection(
         jurisdiction_id: LocationID | str,
     ) -> list[CensusScheduleRecord[Any]]:
         """Return active supplemental schedules for a jurisdiction LocationID."""
-        return self._records_for_ids(
-            self._by_jurisdiction.get(normalize_id(jurisdiction_id), set())
-        )
+        return self._records_for_ids(self._by_jurisdiction.get(str(jurisdiction_id).strip(), set()))
 
 
 class DirectoryRollCollection(BaseSourceCollection[DirectoryRollRecord, DirectoryRollRepository]):
@@ -212,9 +207,7 @@ class DirectoryRollCollection(BaseSourceCollection[DirectoryRollRecord, Director
         jurisdiction_id: LocationID | str,
     ) -> list[DirectoryRollRecord]:
         """Return active directory roll records for a jurisdiction LocationID."""
-        return self._records_for_ids(
-            self._by_jurisdiction.get(normalize_id(jurisdiction_id), set())
-        )
+        return self._records_for_ids(self._by_jurisdiction.get(str(jurisdiction_id).strip(), set()))
 
 
 class TaxAssessmentCollection(BaseSourceCollection[TaxAssessmentRecord, TaxAssessmentRepository]):
@@ -256,4 +249,4 @@ class TaxAssessmentCollection(BaseSourceCollection[TaxAssessmentRecord, TaxAsses
         taxpayer_id: IndividualID | str,
     ) -> list[TaxAssessmentRecord]:
         """Return active tax assessment records for a taxpayer IndividualID."""
-        return self._records_for_ids(self._by_taxpayer.get(normalize_id(taxpayer_id), set()))
+        return self._records_for_ids(self._by_taxpayer.get(str(taxpayer_id).strip(), set()))

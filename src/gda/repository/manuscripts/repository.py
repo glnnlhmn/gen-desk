@@ -20,7 +20,6 @@ from gda.model.source.manuscripts.bible import FamilyBibleRecord
 from gda.model.source.manuscripts.narrative import NarrativeManuscriptRecord
 from gda.repository.base import BaseSQLiteRepository
 from gda.repository.query import FilterOp, SortOrder
-from gda.util.ids import normalize_id
 from gda.util.text import clean_string
 
 __version__ = "1.0.0+build.2"
@@ -62,7 +61,7 @@ class FamilyBibleRepository(BaseSQLiteRepository[FamilyBibleRecord, SourceID]):
         original_owner_id: IndividualID | str,
     ) -> list[FamilyBibleRecord]:
         """Find family Bible records linked to an original owner IndividualID."""
-        return self.find_by(original_owner_id=normalize_id(original_owner_id))
+        return self.find_by(original_owner_id=str(original_owner_id).strip())
 
 
 class NarrativeManuscriptRepository(BaseSQLiteRepository[NarrativeManuscriptRecord, SourceID]):
@@ -89,21 +88,21 @@ class NarrativeManuscriptRepository(BaseSQLiteRepository[NarrativeManuscriptReco
         author_id: IndividualID | str,
     ) -> list[NarrativeManuscriptRecord]:
         """Find narrative manuscripts linked to an author or sender IndividualID."""
-        return self.find_by(author_or_sender_id=normalize_id(author_id))
+        return self.find_by(author_or_sender_id=str(author_id).strip())
 
     def find_by_recipient(
         self,
         recipient_id: IndividualID | str,
     ) -> list[NarrativeManuscriptRecord]:
         """Find narrative manuscripts linked to a recipient IndividualID."""
-        return self.find_by(recipient_id=normalize_id(recipient_id))
+        return self.find_by(recipient_id=str(recipient_id).strip())
 
     def find_by_origin_place(
         self,
         location_id: LocationID | str,
     ) -> list[NarrativeManuscriptRecord]:
         """Find narrative manuscripts written at an origin LocationID."""
-        return self.find_by(origin_place_id=normalize_id(location_id))
+        return self.find_by(origin_place_id=str(location_id).strip())
 
     def find_by_written_year_range(
         self,

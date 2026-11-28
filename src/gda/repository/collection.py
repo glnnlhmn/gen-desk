@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Any, Self
 
 from gda.core.dates import utc_now_iso
-from gda.core.enums import IDType
 from gda.core.introspectable import IntrospectableMixin
 from gda.db.session import DatabaseSessionManager
 from gda.io.json import GDAJsonIO
@@ -34,7 +33,7 @@ from gda.repository.errors import (
     RecordNotFoundError,
     RepositoryError,
 )
-from gda.util.ids import verify_id
+from gda.util.id import source
 
 __version__ = "1.0.0+build.5"
 
@@ -151,7 +150,7 @@ class BaseSourceCollection[
         if key_str in self._urn_index:
             return self._urn_index[key_str]
 
-        if verify_id(key_str, id_type=IDType.UUID):
+        if source.verify(key_str):
             sid = SourceID(key_str)
             if sid in self._registry:
                 rec = self._registry[sid]

@@ -28,7 +28,6 @@ from gda.repository.vital.repository import (
     DivorceRepository,
     MarriageRepository,
 )
-from gda.util.ids import normalize_id
 
 __version__ = "1.0.0+build.4"
 
@@ -73,11 +72,11 @@ class BaptismCollection(BaseSourceCollection[BaptismRecord, BaptismRepository]):
 
     def find_by_individual(self, individual_id: IndividualID | str) -> list[BaptismRecord]:
         """Return active baptism records for an individual from in-memory index."""
-        return self._records_for_ids(self._by_individual.get(normalize_id(individual_id), set()))
+        return self._records_for_ids(self._by_individual.get(str(individual_id).strip(), set()))
 
     def find_by_location(self, location_id: LocationID | str) -> list[BaptismRecord]:
         """Return active baptism records for a location from in-memory index."""
-        return self._records_for_ids(self._by_location.get(normalize_id(location_id), set()))
+        return self._records_for_ids(self._by_location.get(str(location_id).strip(), set()))
 
 
 class BirthCollection(BaseSourceCollection[BirthRecord, BirthRepository]):
@@ -112,11 +111,11 @@ class BirthCollection(BaseSourceCollection[BirthRecord, BirthRepository]):
 
     def find_by_child(self, child_id: IndividualID | str) -> list[BirthRecord]:
         """Return active birth records for a child IndividualID from in-memory index."""
-        return self._records_for_ids(self._by_child.get(normalize_id(child_id), set()))
+        return self._records_for_ids(self._by_child.get(str(child_id).strip(), set()))
 
     def find_by_location(self, location_id: LocationID | str) -> list[BirthRecord]:
         """Return active birth records for a place_of_birth_id from in-memory index."""
-        return self._records_for_ids(self._by_location.get(normalize_id(location_id), set()))
+        return self._records_for_ids(self._by_location.get(str(location_id).strip(), set()))
 
 
 class DeathCollection(BaseSourceCollection[DeathRecord, DeathRepository]):
@@ -151,11 +150,11 @@ class DeathCollection(BaseSourceCollection[DeathRecord, DeathRepository]):
 
     def find_by_decedent(self, decedent_id: IndividualID | str) -> list[DeathRecord]:
         """Return active death records for a decedent IndividualID from in-memory index."""
-        return self._records_for_ids(self._by_decedent.get(normalize_id(decedent_id), set()))
+        return self._records_for_ids(self._by_decedent.get(str(decedent_id).strip(), set()))
 
     def find_by_location(self, location_id: LocationID | str) -> list[DeathRecord]:
         """Return active death records for a place_of_death_id from in-memory index."""
-        return self._records_for_ids(self._by_location.get(normalize_id(location_id), set()))
+        return self._records_for_ids(self._by_location.get(str(location_id).strip(), set()))
 
 
 class DivorceCollection(BaseSourceCollection[DivorceRecord, DivorceRepository]):
@@ -194,16 +193,14 @@ class DivorceCollection(BaseSourceCollection[DivorceRecord, DivorceRepository]):
 
     def find_by_spouse(self, spouse_id: IndividualID | str) -> list[DivorceRecord]:
         """Return active divorce records involving a husband or wife IndividualID."""
-        return self._records_for_ids(self._by_spouse.get(normalize_id(spouse_id), set()))
+        return self._records_for_ids(self._by_spouse.get(str(spouse_id).strip(), set()))
 
     def find_by_jurisdiction(
         self,
         jurisdiction_id: LocationID | str,
     ) -> list[DivorceRecord]:
         """Return active divorce records for a court jurisdiction LocationID."""
-        return self._records_for_ids(
-            self._by_jurisdiction.get(normalize_id(jurisdiction_id), set())
-        )
+        return self._records_for_ids(self._by_jurisdiction.get(str(jurisdiction_id).strip(), set()))
 
 
 class MarriageCollection(BaseSourceCollection[MarriageRecord, MarriageRepository]):
@@ -242,8 +239,8 @@ class MarriageCollection(BaseSourceCollection[MarriageRecord, MarriageRepository
 
     def find_by_spouse(self, spouse_id: IndividualID | str) -> list[MarriageRecord]:
         """Return active marriage records involving a groom or bride IndividualID."""
-        return self._records_for_ids(self._by_spouse.get(normalize_id(spouse_id), set()))
+        return self._records_for_ids(self._by_spouse.get(str(spouse_id).strip(), set()))
 
     def find_by_location(self, location_id: LocationID | str) -> list[MarriageRecord]:
         """Return active marriage records for a place_of_marriage_id."""
-        return self._records_for_ids(self._by_location.get(normalize_id(location_id), set()))
+        return self._records_for_ids(self._by_location.get(str(location_id).strip(), set()))

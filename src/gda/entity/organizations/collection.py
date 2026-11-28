@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from gda.core.dates import utc_now_iso
-from gda.core.enums.core import IDType, SmartIDPrefix
+from gda.core.enums.core import SmartIDPrefix
 from gda.core.enums.orgs import OrganizationCategory
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
@@ -42,7 +42,7 @@ from gda.model.base.name import NameThing
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.organization import Organization
-from gda.util.ids import extract_max_smart_id, mint_smart_id, verify_id
+from gda.util.id import smart
 from gda.util.text import clean_string, slugify
 
 if TYPE_CHECKING:
@@ -117,7 +117,7 @@ class Organizations(IntrospectableMixin):
             return item if item in self._registry else None
         if isinstance(item, str):
             token = item.strip()
-            if verify_id(token, id_type=IDType.SMART_ID, smart_id_prefix=SmartIDPrefix.ORG):
+            if smart.verify(token, prefix=SmartIDPrefix.ORG):
                 cand = OrganizationID(token)
                 return cand if cand in self._registry else None
             urn_cand = self._urn_index.get(token)
@@ -428,8 +428,8 @@ class Organizations(IntrospectableMixin):
                     f"Meeting site '{res_site_id}' does not exist or is tombstoned."
                 )
 
-        next_num = extract_max_smart_id(self._registry.keys(), prefix=SmartIDPrefix.ORG) + 1
-        org_id = OrganizationID(mint_smart_id(SmartIDPrefix.ORG, next_num))
+        next_num = smart.max(str(k) for k in self._registry.keys()) + 1
+        org_id = OrganizationID(smart.format(SmartIDPrefix.ORG, next_num))
 
         if canonical_urn:
             urn = canonical_urn.strip()

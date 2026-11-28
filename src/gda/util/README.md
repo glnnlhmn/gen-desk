@@ -1,23 +1,26 @@
 <!--Path: src/gda/util/README.md-->
-# Identifier Minting, Text Sanitization & Phonetics (src/gda/util)
+# Identifier Mechanics, Text Sanitization & Phonetics (src/gda/util)
 
 ## Architectural Role
-Pure helper algorithms for 6-digit SmartID and UUIDv4 minting/verification, high-water mark sequence extraction, Unicode/ASCII normalization, slugging, and historical phonetic encodings (Soundex, NYSIIS).
+Pure Tier-0 utility facade uniting SmartID and UUIDv4 identifier mechanics (id), display/token text cleaning, deduplication, ASCII transliteration, and slugging (text), and historical phonetic encodings (phonetics: Soundex, NYSIIS).
 
 ## Quality Gate & Verification Status
 - **Quality Gate:** 100.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_util/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
+## Subpackages
+- **[id/](id/README.md)**: Identifier mechanics package for SmartID (smart) and UUIDv4 (source) primitives.
+
 ## Module Inventory & Descriptions
 | Module | Version | Canonical Description |
 | :--- | :--- | :--- |
-| `ids.py` | `1.0.0+build.16` | Stateless identifier minting, parsing, formatting, and validation helpers. |
-| `text.py` | `1.0.0+build.17` | Pure stateless text normalization, slugging, and historical phonetic algorithms. |
+| `phonetics.py` | `1.0.0+build.2` | Pure stateless historical phonetic encoding algorithms for genealogical indexing. |
+| `text.py` | `1.0.0+build.22` | Pure stateless text normalization, deduplication, and slugging utilities. |
 
 ## Public Exports & Consumption Contract
-Exports: `clean_string`, `clean_unique_strings`, `clean_whitespace`, `extract_max_smart_id`, `mint_smart_id`, `mint_uuid`, `normalize_ascii`, `normalize_id`, `parse_smart_id`, `phonetic_nysiis`, `phonetic_soundex`, `require_non_empty`, `resolve_polymorphic_id`, `slugify`, `unwrap_bool_int`, `unwrap_int`, `unwrap_value`, `verify_id`.
+Exports: `clean_string`, `clean_unique_strings`, `normalize_ascii`, `phonetic_nysiis`, `phonetic_soundex`, `slugify`, `smart`, `source`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 4f4913dbca373193 -->
+<!-- gdrm-hash: 0d101f77fd10c34a -->

@@ -29,7 +29,7 @@ from gda.model.base.name import NameThing
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.location import Location
-from gda.util.ids import extract_max_smart_id, mint_smart_id
+from gda.util.id import smart
 from gda.util.text import clean_string, slugify
 
 if TYPE_CHECKING:
@@ -72,8 +72,8 @@ def _get_or_create_node(
     if existing:
         return existing
 
-    next_num = extract_max_smart_id(collection._registry.keys(), prefix=SmartIDPrefix.LOC) + 1
-    loc_id = LocationID(mint_smart_id(SmartIDPrefix.LOC, next_num))
+    next_num = smart.max(str(k) for k in collection._registry.keys()) + 1
+    loc_id = LocationID(smart.format(SmartIDPrefix.LOC, next_num))
 
     now = IsoTimestamp(utc_now_iso())
     name_obj = NameThing.create(raw=name, canonical=name)

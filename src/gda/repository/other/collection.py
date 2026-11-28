@@ -18,7 +18,6 @@ from gda.model.atom.id import LocationID, SourceID
 from gda.model.source.other.miscellaneous import OtherMiscellaneousRecord
 from gda.repository.collection import BaseSourceCollection
 from gda.repository.other.repository import OtherMiscellaneousRepository
-from gda.util.ids import normalize_id
 
 __version__ = "1.0.0+build.3"
 
@@ -68,4 +67,4 @@ class OtherMiscellaneousCollection(
         location_id: LocationID | str,
     ) -> list[OtherMiscellaneousRecord]:
         """Return active miscellaneous records for a LocationID."""
-        return self._records_for_ids(self._by_location.get(normalize_id(location_id), set()))
+        return self._records_for_ids(self._by_location.get(str(location_id).strip(), set()))

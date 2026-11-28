@@ -22,7 +22,6 @@ from gda.repository.land.repository import (
     LandDeedRepository,
     LandGrantRepository,
 )
-from gda.util.ids import normalize_id
 
 __version__ = "1.0.0+build.3"
 
@@ -69,14 +68,14 @@ class LandDeedCollection(BaseSourceCollection[LandDeedRecord, LandDeedRepository
         individual_id: IndividualID | str,
     ) -> list[LandDeedRecord]:
         """Return active deeds involving a grantor or grantee IndividualID."""
-        return self._records_for_ids(self._by_party.get(normalize_id(individual_id), set()))
+        return self._records_for_ids(self._by_party.get(str(individual_id).strip(), set()))
 
     def find_by_parcel_location(
         self,
         location_id: LocationID | str,
     ) -> list[LandDeedRecord]:
         """Return active deeds for a parcel LocationID."""
-        return self._records_for_ids(self._by_parcel_location.get(normalize_id(location_id), set()))
+        return self._records_for_ids(self._by_parcel_location.get(str(location_id).strip(), set()))
 
 
 class LandGrantCollection(BaseSourceCollection[LandGrantRecord, LandGrantRepository]):
@@ -114,11 +113,11 @@ class LandGrantCollection(BaseSourceCollection[LandGrantRecord, LandGrantReposit
         patentee_id: IndividualID | str,
     ) -> list[LandGrantRecord]:
         """Return active land grants for a patentee IndividualID."""
-        return self._records_for_ids(self._by_patentee.get(normalize_id(patentee_id), set()))
+        return self._records_for_ids(self._by_patentee.get(str(patentee_id).strip(), set()))
 
     def find_by_parcel_location(
         self,
         location_id: LocationID | str,
     ) -> list[LandGrantRecord]:
         """Return active land grants for a parcel LocationID."""
-        return self._records_for_ids(self._by_parcel_location.get(normalize_id(location_id), set()))
+        return self._records_for_ids(self._by_parcel_location.get(str(location_id).strip(), set()))

@@ -36,7 +36,7 @@ from gda.model.atom.id import AtomID, NoteID, SourceID
 from gda.model.base.audit import AuditStamp
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
-from gda.util.ids import extract_max_smart_id, mint_smart_id
+from gda.util.id import smart
 
 __version__ = "1.0.0+build.7"
 
@@ -200,8 +200,8 @@ class EntityLifecycleMixin(IntrospectableMixin):
             Updated entity copy with the newly minted Note appended.
         """
         existing_ids = [n.note_id for n in self.notes]
-        max_seq = extract_max_smart_id(existing_ids, prefix=SmartIDPrefix.NOT)
-        next_note_id = NoteID(mint_smart_id(SmartIDPrefix.NOT, max_seq + 1, padding=6))
+        max_seq = smart.max(str(k) for k in existing_ids)
+        next_note_id = NoteID(smart.format(SmartIDPrefix.NOT, max_seq + 1, padding=6))
 
         _logger.debug(
             "Minting embedded note for entity",

@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from gda.core.dates import utc_now_iso
-from gda.core.enums.core import FactType, IDType, SmartIDPrefix
+from gda.core.enums.core import FactType, SmartIDPrefix
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.entity.facts.errors import FactNotFoundError, FactValidationError
@@ -39,7 +39,7 @@ from gda.model.base.note import Note
 from gda.model.base.source import SourceReference
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.fact import Fact, FactParticipant
-from gda.util.ids import extract_max_smart_id, mint_smart_id, verify_id
+from gda.util.id import smart
 from gda.util.text import clean_string, slugify
 
 if TYPE_CHECKING:
@@ -160,7 +160,7 @@ class Facts(IntrospectableMixin):
             return item if item in self._registry else None
         if isinstance(item, str):
             token = item.strip()
-            if verify_id(token, id_type=IDType.SMART_ID, smart_id_prefix=SmartIDPrefix.FID):
+            if smart.verify(token, prefix=SmartIDPrefix.FID):
                 cand = FactID(token)
                 return cand if cand in self._registry else None
             urn_cand = self._urn_index.get(token)
@@ -444,8 +444,8 @@ class Facts(IntrospectableMixin):
             location_id, site_id, locations_collection, sites_collection
         )
 
-        next_num = extract_max_smart_id(self._registry.keys(), prefix=SmartIDPrefix.FID) + 1
-        fact_id = FactID(mint_smart_id(SmartIDPrefix.FID, next_num))
+        next_num = smart.max(str(k) for k in self._registry.keys()) + 1
+        fact_id = FactID(smart.format(SmartIDPrefix.FID, next_num))
 
         if canonical_urn:
             urn = canonical_urn.strip()

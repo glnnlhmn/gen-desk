@@ -4,9 +4,10 @@ Unit, regression, and property-based tests for regex patterns and registries in 
 
 Operational Role:
     Verifies ISO format directives, UUIDv4, ISO date/timestamp, SHA-256,
-    SQL identifier, enum key separator, atom/publication/news regexes, entity
-    ID/URN patterns, all 14 archival URN namespaces, and MappingProxyType
-    immutability across exported regex registries.
+    SQL identifier, enum key separator, atom/SmartID/publication/news regexes,
+    entity ID/URN patterns, all 14 archival URN namespaces, text/phonetic
+    sanitization patterns, and MappingProxyType immutability across exported
+    regex registries.
 
 Test Structure & Protocol:
     - Atomized & parametrized tests: 1:1 behavioral contract mapping.
@@ -27,7 +28,7 @@ from tests.test_gda.test_core.strategies import iso_date_strings, utc_timestamps
 
 import gda.core.types as prim
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
 
 ALL_14_URN_NAMESPACES: set[str] = {
     "SRC",
@@ -131,13 +132,21 @@ URN_NAMESPACE_CASES: list[tuple[str, str, str]] = [
 def test_types_regexes_exposes_expected_public_interface() -> None:
     """Verify gda.core.types exports canonical patterns and regex registries."""
     required_exports = {
+        "ALPHA_FILTER_REGEX",
+        "ANY_WHITESPACE_REGEX",
+        "ENCLOSING_PUNCTUATION_REGEX",
         "ENTITY_ID_REGEXES",
         "ENTITY_URN_REGEXES",
         "ISO_DATE_REGEX",
         "ISO_TIMESTAMP_REGEX",
+        "REPLACE_CHARACTERS_REGEX",
         "SHA256_REGEX",
+        "SLUG_COLON_DELIM_REGEX",
+        "SLUG_NON_ALPHANUM_REGEX",
+        "SMART_ID_REGEX",
         "SQL_IDENTIFIER_REGEX",
         "URN_BASE_REGEX",
+        "URN_CLEAN_TOKEN_REGEX",
         "URN_REGEXES",
         "UUID_V4_REGEX",
     }
@@ -298,6 +307,38 @@ def test_urn_base_regex_enforces_archival_urn_envelope(
     assert (prim.URN_BASE_REGEX.match(candidate) is not None) is should_match
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("candidate", "expected_prefix", "expected_seq"),
+    [
+        ("IND-000001", "IND", "000001"),
+        ("LOC-1234567", "LOC", "1234567"),
+    ],
+)
+def test_smart_id_regex_matches_six_or_more_ascii_digits(
+    candidate: str,
+    expected_prefix: str,
+    expected_seq: str,
+) -> None:
+    """Verify SMART_ID_REGEX matches 3-letter prefixes with 6+ ASCII digits and captures groups."""
+    match = prim.SMART_ID_REGEX.fullmatch(candidate)
+    assert match is not None
+    assert match.group("prefix") == expected_prefix
+    assert match.group("seq") == expected_seq
+
+
+@pytest.mark.unit
+def test_text_and_phonetic_sanitization_regexes_transform_expected_tokens() -> None:
+    """Verify text sanitization, slugging, and phonetic filter regexes behave as expected."""
+    assert prim.ANY_WHITESPACE_REGEX.sub(" ", "John\t\n  Doe") == "John Doe"
+    assert prim.ENCLOSING_PUNCTUATION_REGEX.sub("", "@#*John Doe*#@") == "John Doe"
+    assert prim.REPLACE_CHARACTERS_REGEX.sub(" ", "Jane_Doe?Smith~Jr") == "Jane Doe Smith Jr"
+    assert prim.SLUG_NON_ALPHANUM_REGEX.sub(" ", "rock & roll!").strip() == "rock roll"
+    assert prim.SLUG_COLON_DELIM_REGEX.sub("_", "united states-nh") == "united_states_nh"
+    assert prim.URN_CLEAN_TOKEN_REGEX.sub("", "urn:gda:loc:nh!") == "urn:gda:loc:nh"
+    assert prim.ALPHA_FILTER_REGEX.sub("", "O'CONNOR-1880") == "OCONNOR"
+
+
 # ==============================================================================
 # GROUP 3: Edge Cases & Boundary Conditions
 # Note: Strict digit-width boundaries and all 14 archival URN namespaces.
@@ -317,6 +358,24 @@ def test_entity_id_patterns_enforce_strict_six_digit_identifiers() -> None:
         assert regex.match(f"{prefix}-1234567") is None
         assert regex.match(f"{prefix}-12345678") is None
         assert regex.match(f"{prefix.lower()}-000042") is None
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "invalid_smart_id",
+    [
+        "IND-12345",
+        "ind-000001",
+        "IN-000001",
+        "INDD-000001",
+        "IND-\u0661\u0662\u0663\u0664\u0665\u0666",
+    ],
+)
+def test_smart_id_regex_rejects_short_lowercase_or_non_ascii_digits(
+    invalid_smart_id: str,
+) -> None:
+    """Verify SMART_ID_REGEX rejects <6 digits, lowercase prefixes, and non-ASCII numerals."""
+    assert prim.SMART_ID_REGEX.fullmatch(invalid_smart_id) is None
 
 
 @pytest.mark.unit

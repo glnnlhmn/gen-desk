@@ -38,9 +38,16 @@ test_path = "tests/test_gda/test_io"
 quality_gate = "100.0% Statement & Branch Coverage"
 
 [[packages]]
+path = "src/gda/util/id"
+title = "SmartID & Source UUIDv4 Mechanics (src/gda/util/id)"
+role = "Pure string-level identifier primitives for 6+ digit SmartID formatting, parsing, verification, and high-water sequence scanning (smart) alongside lowercase RFC 4122 UUIDv4 minting and verification (source)."
+test_path = "tests/test_gda/test_util"
+quality_gate = "100.0% Statement & Branch Coverage"
+
+[[packages]]
 path = "src/gda/util"
-title = "Identifier Minting, Text Sanitization & Phonetics (src/gda/util)"
-role = "Pure helper algorithms for 6-digit SmartID and UUIDv4 minting/verification, high-water mark sequence extraction, Unicode/ASCII normalization, slugging, and historical phonetic encodings (Soundex, NYSIIS)."
+title = "Identifier Mechanics, Text Sanitization & Phonetics (src/gda/util)"
+role = "Pure Tier-0 utility facade uniting SmartID and UUIDv4 identifier mechanics (id), display/token text cleaning, deduplication, ASCII transliteration, and slugging (text), and historical phonetic encodings (phonetics: Soundex, NYSIIS)."
 test_path = "tests/test_gda/test_util"
 quality_gate = "100.0% Statement & Branch Coverage"
 

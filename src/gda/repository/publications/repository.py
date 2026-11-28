@@ -24,7 +24,6 @@ from gda.model.source.publications import (
 )
 from gda.repository.base import BaseSQLiteRepository
 from gda.repository.query import FilterOp, SortOrder
-from gda.util.ids import normalize_id
 from gda.util.text import clean_string
 
 __version__ = "1.0.0+build.2"
@@ -63,7 +62,7 @@ class PublicationRepository(BaseSQLiteRepository[Publication, SourceID]):
 
     def find_by_location(self, location_id: LocationID | str) -> list[Publication]:
         """Find publications published in a specific geographic LocationID."""
-        return self.find_by(location_id=normalize_id(location_id))
+        return self.find_by(location_id=str(location_id).strip())
 
 
 class NewspaperClipRepository(BaseSQLiteRepository[NewspaperClipRecord, SourceID]):
@@ -95,14 +94,14 @@ class NewspaperClipRepository(BaseSQLiteRepository[NewspaperClipRecord, SourceID
         parent_source_id: SourceID | str,
     ) -> list[NewspaperClipRecord]:
         """Find newspaper clippings linked to a parent Publication SourceID."""
-        return self.find_by(parent_source_id=normalize_id(parent_source_id))
+        return self.find_by(parent_source_id=str(parent_source_id).strip())
 
     def find_by_location(
         self,
         location_id: LocationID | str,
     ) -> list[NewspaperClipRecord]:
         """Find newspaper clippings linked to a publication_location_id."""
-        return self.find_by(publication_location_id=normalize_id(location_id))
+        return self.find_by(publication_location_id=str(location_id).strip())
 
     def find_by_year_range(
         self,
@@ -149,14 +148,14 @@ class PeriodicalArticleRepository(BaseSQLiteRepository[PeriodicalArticleRecord, 
         parent_source_id: SourceID | str,
     ) -> list[PeriodicalArticleRecord]:
         """Find periodical articles linked to a parent Publication SourceID."""
-        return self.find_by(parent_source_id=normalize_id(parent_source_id))
+        return self.find_by(parent_source_id=str(parent_source_id).strip())
 
     def find_by_institution_org(
         self,
         org_id: OrganizationID | str,
     ) -> list[PeriodicalArticleRecord]:
         """Find periodical articles linked to a publishing institution OrganizationID."""
-        return self.find_by(institution_org_id=normalize_id(org_id))
+        return self.find_by(institution_org_id=str(org_id).strip())
 
     def find_by_year_range(
         self,

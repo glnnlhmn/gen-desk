@@ -34,17 +34,13 @@ from gda.repository.query import (
     build_upsert_sql,
     validate_sql_identifier,
 )
-from gda.util.ids import normalize_id
 from gda.util.text import clean_string
 
 __version__ = "1.0.0+build.6"
 
 __all__ = [
     "BaseSQLiteRepository",
-    "_normalize_id",
 ]
-
-_normalize_id = normalize_id
 
 
 class BaseSQLiteRepository[TModel, TID](IntrospectableMixin, ABC):
@@ -87,7 +83,7 @@ class BaseSQLiteRepository[TModel, TID](IntrospectableMixin, ABC):
 
     def get(self, record_id: TID | str) -> TModel | None:
         """Retrieve a single domain record by primary key, or None if missing."""
-        id_str = normalize_id(record_id)
+        id_str = str(record_id).strip()
         qb = self.query().where(self.primary_key, id_str).limit(1)
         results = self.find_where(qb)
         return results[0] if results else None
@@ -98,7 +94,7 @@ class BaseSQLiteRepository[TModel, TID](IntrospectableMixin, ABC):
         if record is None:
             raise RecordNotFoundError(
                 self.table_name,
-                normalize_id(record_id),
+                str(record_id).strip(),
                 field=self.primary_key,
             )
         return record
@@ -112,7 +108,7 @@ class BaseSQLiteRepository[TModel, TID](IntrospectableMixin, ABC):
 
     def exists(self, record_id: TID | str) -> bool:
         """Check whether a record with the given primary key exists."""
-        id_str = normalize_id(record_id)
+        id_str = str(record_id).strip()
         qb = self.query().where(self.primary_key, id_str)
         return self.count(qb) > 0
 
@@ -230,7 +226,7 @@ class BaseSQLiteRepository[TModel, TID](IntrospectableMixin, ABC):
 
     def delete(self, record_id: TID | str) -> bool:
         """Delete a record by primary key."""
-        id_str = normalize_id(record_id)
+        id_str = str(record_id).strip()
         qb = self.query().where(self.primary_key, id_str)
         sql, params = qb.build_delete()
         try:

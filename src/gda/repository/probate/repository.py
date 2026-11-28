@@ -20,7 +20,6 @@ from gda.model.source.probate.inventory import EstateInventoryRecord
 from gda.model.source.probate.will import ProbateRecord
 from gda.repository.base import BaseSQLiteRepository
 from gda.repository.query import FilterOp, SortOrder
-from gda.util.ids import normalize_id
 
 __version__ = "1.0.0+build.2"
 
@@ -54,14 +53,14 @@ class ProbateRepository(BaseSQLiteRepository[ProbateRecord, SourceID]):
         decedent_id: IndividualID | str,
     ) -> list[ProbateRecord]:
         """Find probate records linked to a decedent IndividualID."""
-        return self.find_by(decedent_id=normalize_id(decedent_id))
+        return self.find_by(decedent_id=str(decedent_id).strip())
 
     def find_by_court_location(
         self,
         court_location_id: LocationID | str,
     ) -> list[ProbateRecord]:
         """Find probate records filed in a court jurisdiction LocationID."""
-        return self.find_by(court_location_id=normalize_id(court_location_id))
+        return self.find_by(court_location_id=str(court_location_id).strip())
 
     def find_by_estate_file_number(
         self,
@@ -110,21 +109,21 @@ class EstateInventoryRepository(BaseSQLiteRepository[EstateInventoryRecord, Sour
         decedent_id: IndividualID | str,
     ) -> list[EstateInventoryRecord]:
         """Find estate inventory records linked to a decedent IndividualID."""
-        return self.find_by(decedent_id=normalize_id(decedent_id))
+        return self.find_by(decedent_id=str(decedent_id).strip())
 
     def find_by_parent_probate_source(
         self,
         parent_probate_source_id: SourceID | str,
     ) -> list[EstateInventoryRecord]:
         """Find estate inventories linked to a parent ProbateRecord SourceID."""
-        return self.find_by(parent_probate_source_id=normalize_id(parent_probate_source_id))
+        return self.find_by(parent_probate_source_id=str(parent_probate_source_id).strip())
 
     def find_by_court_location(
         self,
         court_location_id: LocationID | str,
     ) -> list[EstateInventoryRecord]:
         """Find estate inventories filed in a court jurisdiction LocationID."""
-        return self.find_by(court_location_id=normalize_id(court_location_id))
+        return self.find_by(court_location_id=str(court_location_id).strip())
 
     def find_by_year_range(
         self,

@@ -30,7 +30,6 @@ from gda.model.entity.location import Location
 from gda.model.entity.organization import Organization
 from gda.model.entity.site import Site
 from gda.repository.base import BaseSQLiteRepository
-from gda.util.ids import normalize_id
 from gda.util.text import clean_string
 
 __version__ = "1.0.0+build.2"
@@ -69,7 +68,7 @@ class LocationRepository(BaseSQLiteRepository[Location, LocationID]):
         parent_id: LocationID | str,
     ) -> list[Location]:
         """Find child jurisdictions governed by a parent LocationID."""
-        return self.find_by(parent_id=normalize_id(parent_id))
+        return self.find_by(parent_id=str(parent_id).strip())
 
     def find_by_category(self, category: str) -> list[Location]:
         """Find locations matching a JurisdictionCategory value."""
@@ -100,7 +99,7 @@ class SiteRepository(BaseSQLiteRepository[Site, SiteID]):
         location_id: LocationID | str,
     ) -> list[Site]:
         """Find physical sites located within a civil jurisdiction LocationID."""
-        return self.find_by(location_id=normalize_id(location_id))
+        return self.find_by(location_id=str(location_id).strip())
 
     def find_by_category(self, category: str) -> list[Site]:
         """Find physical sites matching a SiteType value."""
@@ -131,7 +130,7 @@ class OrganizationRepository(BaseSQLiteRepository[Organization, OrganizationID])
         location_id: LocationID | str,
     ) -> list[Organization]:
         """Find organizations operating within a civil jurisdiction LocationID."""
-        return self.find_by(location_id=normalize_id(location_id))
+        return self.find_by(location_id=str(location_id).strip())
 
     def find_by_category(self, category: str) -> list[Organization]:
         """Find organizations matching an OrganizationCategory value."""
@@ -210,7 +209,7 @@ class FactRepository(BaseSQLiteRepository[Fact, FactID]):
         subject_id: IndividualID | FamilyID | str,
     ) -> list[Fact]:
         """Find facts asserted about a primary IndividualID or FamilyID."""
-        return self.find_by(primary_subject_id=normalize_id(subject_id))
+        return self.find_by(primary_subject_id=str(subject_id).strip())
 
     def find_by_fact_type(self, fact_type: str) -> list[Fact]:
         """Find facts matching a FactType value."""

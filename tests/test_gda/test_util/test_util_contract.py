@@ -1,11 +1,6 @@
 """Path: tests/test_gda/test_util/test_util_contract.py
 
-Authoritative public interface and contract verification suite for gda.util.
-
-Operational Role:
-    Freezes and validates the public API surface of the gda.util package.
-    Verifies symbol parity, strict alphabetical __all__ ordering across package
-    and submodules, and callable function parameter signatures.
+Public API surface and signature contract tests for gda.util.
 """
 
 from __future__ import annotations
@@ -15,104 +10,90 @@ import inspect
 import pytest
 
 import gda.util
-import gda.util.ids as util_ids
+import gda.util.id.smart as util_smart
+import gda.util.id.source as util_source
+import gda.util.phonetics as util_phonetics
 import gda.util.text as util_text
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.3"
 
-AUTHORITATIVE_UTIL_EXPORTS: frozenset[str] = frozenset(
-    {
-        # ids.py (10)
-        "extract_max_smart_id",
-        "mint_smart_id",
-        "mint_uuid",
-        "normalize_id",
-        "parse_smart_id",
-        "resolve_polymorphic_id",
-        "unwrap_bool_int",
-        "unwrap_int",
-        "unwrap_value",
-        "verify_id",
-        # text.py (8)
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Package facade export freeze, disjointness, and callable signatures.
+# ==============================================================================
+
+
+@pytest.mark.integrity
+@pytest.mark.unit
+def test_util_public_all_matches_expected_exports() -> None:
+    """Verify gda.util.__all__ exposes text helpers, phonetic encoders, and id submodules."""
+    expected = [
         "clean_string",
         "clean_unique_strings",
-        "clean_whitespace",
         "normalize_ascii",
         "phonetic_nysiis",
         "phonetic_soundex",
-        "require_non_empty",
+        "slugify",
+        "smart",
+        "source",
+    ]
+    assert gda.util.__all__ == expected
+    for name in expected:
+        assert hasattr(gda.util, name)
+
+
+@pytest.mark.integrity
+@pytest.mark.unit
+def test_util_reexports_bind_canonical_targets() -> None:
+    """Verify gda.util re-exports point directly to their canonical submodules."""
+    assert gda.util.smart is util_smart
+    assert gda.util.source is util_source
+    assert gda.util.clean_string is util_text.clean_string
+    assert gda.util.clean_unique_strings is util_text.clean_unique_strings
+    assert gda.util.normalize_ascii is util_text.normalize_ascii
+    assert gda.util.phonetic_nysiis is util_phonetics.phonetic_nysiis
+    assert gda.util.phonetic_soundex is util_phonetics.phonetic_soundex
+    assert gda.util.slugify is util_text.slugify
+
+
+@pytest.mark.integrity
+@pytest.mark.unit
+def test_util_text_and_phonetics_exports_are_disjoint() -> None:
+    """Verify phonetic helpers live exclusively in gda.util.phonetics and retired helpers are absent."""
+    text_exports = set(util_text.__all__)
+    phonetic_exports = set(util_phonetics.__all__)
+
+    assert text_exports == {
+        "clean_string",
+        "clean_unique_strings",
+        "normalize_ascii",
         "slugify",
     }
-)
-
-
-@pytest.mark.smoke
-@pytest.mark.integrity
-@pytest.mark.unit
-def test_util_exports_exact_authoritative_symbols() -> None:
-    """Verify gda.util exports the exact 18 authoritative symbols with zero drift."""
-    assert frozenset(gda.util.__all__) == AUTHORITATIVE_UTIL_EXPORTS
-    assert len(gda.util.__all__) == 18
-    for symbol in AUTHORITATIVE_UTIL_EXPORTS:
-        fn = getattr(gda.util, symbol, None)
-        assert callable(fn), f"Symbol {symbol} in gda.util must be callable"
+    assert phonetic_exports == {"phonetic_nysiis", "phonetic_soundex"}
+    assert text_exports.isdisjoint(phonetic_exports)
+    assert not hasattr(util_text, "phonetic_nysiis")
+    assert not hasattr(util_text, "phonetic_soundex")
+    assert not hasattr(util_text, "require_non_empty")
+    assert not hasattr(util_text, "clean_whitespace")
 
 
 @pytest.mark.integrity
 @pytest.mark.unit
-def test_util_all_and_submodule_alls_are_sorted_alphabetically() -> None:
-    """Verify gda.util and its submodules declare alphabetically sorted __all__ lists."""
-    assert gda.util.__all__ == sorted(gda.util.__all__)
-    for mod in (util_ids, util_text):
-        assert hasattr(mod, "__all__")
-        assert mod.__all__ == sorted(mod.__all__)
-        assert hasattr(mod, "__version__")
-        assert "+build." in mod.__version__
+def test_util_id_smart_public_signatures() -> None:
+    """Verify gda.util.id.smart exposes format, max, parse, and verify."""
+    assert callable(gda.util.smart.format)
+    assert callable(gda.util.smart.max)
+    assert callable(gda.util.smart.parse)
+    assert callable(gda.util.smart.verify)
+
+    assert "prefix" in inspect.signature(gda.util.smart.format).parameters
+    assert "prefix" in inspect.signature(gda.util.smart.verify).parameters
 
 
 @pytest.mark.integrity
 @pytest.mark.unit
-def test_util_callable_signatures_contract() -> None:
-    """Verify parameter signatures of all public functions in gda.util."""
-    assert list(inspect.signature(gda.util.normalize_id).parameters) == ["val"]
-    assert list(inspect.signature(gda.util.unwrap_value).parameters) == ["val"]
-    assert list(inspect.signature(gda.util.unwrap_int).parameters) == ["val"]
-    assert list(inspect.signature(gda.util.unwrap_bool_int).parameters) == ["val"]
-    assert list(inspect.signature(gda.util.verify_id).parameters) == [
-        "val",
-        "id_type",
-        "smart_id_prefix",
-    ]
-    assert list(inspect.signature(gda.util.mint_uuid).parameters) == []
-    assert list(inspect.signature(gda.util.mint_smart_id).parameters) == [
-        "prefix",
-        "sequence_num",
-        "padding",
-    ]
-    assert list(inspect.signature(gda.util.parse_smart_id).parameters) == ["val"]
-    assert list(inspect.signature(gda.util.extract_max_smart_id).parameters) == [
-        "id_items",
-        "prefix",
-        "ignore_errors",
-    ]
-    assert list(inspect.signature(gda.util.resolve_polymorphic_id).parameters) == [
-        "raw",
-        "prefix_map",
-        "uuid_cls",
-        "field_name",
-    ]
-    assert list(inspect.signature(gda.util.clean_string).parameters) == ["val"]
-    assert list(inspect.signature(gda.util.require_non_empty).parameters) == [
-        "val",
-        "field_name",
-    ]
-    assert list(inspect.signature(gda.util.clean_unique_strings).parameters) == ["items"]
-    assert list(inspect.signature(gda.util.clean_whitespace).parameters) == ["text"]
-    assert list(inspect.signature(gda.util.normalize_ascii).parameters) == ["text"]
-    assert list(inspect.signature(gda.util.slugify).parameters) == [
-        "text",
-        "delimiter",
-        "allow_colons",
-    ]
-    assert list(inspect.signature(gda.util.phonetic_soundex).parameters) == ["name"]
-    assert list(inspect.signature(gda.util.phonetic_nysiis).parameters) == ["name"]
+def test_util_id_source_public_signatures() -> None:
+    """Verify gda.util.id.source exposes mint and verify."""
+    assert list(inspect.signature(gda.util.source.mint).parameters) == []
+    assert callable(gda.util.source.verify)

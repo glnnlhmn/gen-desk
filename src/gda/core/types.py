@@ -4,11 +4,12 @@ Authoritative regex patterns, format tokens, and strict numeric type guards.
 
 Operational Role:
     Provides the code-first declarative repository for RFC 4122 UUIDv4 patterns,
-    ISO 8601 date and timestamp directives, canonical 6-digit entity identifier
-    regex patterns, canonical entity lookup URN patterns, archival URN patterns
+    ISO 8601 date and timestamp directives, canonical entity and SmartID regex
+    patterns, canonical entity lookup URN patterns, archival URN patterns
     across all documentary domains, SQL identifier patterns, enum key separator
     patterns, publication/news code patterns, SHA-256 hexadecimal hash patterns,
-    and strict numeric guards (is_strict_int, is_finite_number).
+    text sanitization/slugging/phonetic regexes, and strict numeric guards
+    (is_strict_int, is_finite_number).
 """
 
 from __future__ import annotations
@@ -18,11 +19,17 @@ import re
 from types import MappingProxyType
 from typing import Any
 
-__version__ = "1.0.0+build.10"
+__version__ = "1.0.0+build.11"
 
 __all__ = [
+    "ALPHA_FILTER_PATTERN",
+    "ALPHA_FILTER_REGEX",
+    "ANY_WHITESPACE_PATTERN",
+    "ANY_WHITESPACE_REGEX",
     "ATOM_ID_PATTERN",
     "ATOM_ID_REGEX",
+    "ENCLOSING_PUNCTUATION_PATTERN",
+    "ENCLOSING_PUNCTUATION_REGEX",
     "ENTITY_ID_PATTERNS",
     "ENTITY_ID_REGEXES",
     "ENTITY_URN_PATTERNS",
@@ -41,12 +48,22 @@ __all__ = [
     "NEWS_CATEGORY_REGEX",
     "PUB_CODE_PATTERN",
     "PUB_CODE_REGEX",
+    "REPLACE_CHARACTERS_PATTERN",
+    "REPLACE_CHARACTERS_REGEX",
     "SHA256_PATTERN",
     "SHA256_REGEX",
+    "SLUG_COLON_DELIM_PATTERN",
+    "SLUG_COLON_DELIM_REGEX",
+    "SLUG_NON_ALPHANUM_PATTERN",
+    "SLUG_NON_ALPHANUM_REGEX",
+    "SMART_ID_PATTERN",
+    "SMART_ID_REGEX",
     "SQL_IDENTIFIER_PATTERN",
     "SQL_IDENTIFIER_REGEX",
     "URN_BASE_PATTERN",
     "URN_BASE_REGEX",
+    "URN_CLEAN_TOKEN_PATTERN",
+    "URN_CLEAN_TOKEN_REGEX",
     "URN_PATTERNS",
     "URN_REGEXES",
     "UUID_V4_PATTERN",
@@ -85,10 +102,14 @@ ISO_TIMESTAMP_PATTERN: str = (
 ISO_TIMESTAMP_REGEX: re.Pattern[str] = re.compile(ISO_TIMESTAMP_PATTERN)
 
 # ------------------------------------------------------------------------------
-# 4. Canonical 6-Digit Entity Identifier Patterns
+# 4. Canonical 6-Digit Entity Identifier & SmartID Patterns
 # ------------------------------------------------------------------------------
 ATOM_ID_PATTERN: str = r"^[A-Z]{3}-\d{6}$"
 ATOM_ID_REGEX: re.Pattern[str] = re.compile(ATOM_ID_PATTERN)
+
+# Strict ASCII SmartID pattern supporting 6+ digit sequences with named groups
+SMART_ID_PATTERN: str = r"^(?P<prefix>[A-Z]{3})-(?P<seq>[0-9]{6,})$"
+SMART_ID_REGEX: re.Pattern[str] = re.compile(SMART_ID_PATTERN)
 
 ENTITY_ID_PATTERNS: MappingProxyType[str, str] = MappingProxyType(
     {
@@ -173,9 +194,33 @@ URN_REGEXES: MappingProxyType[str, re.Pattern[str]] = MappingProxyType(
     {nid: re.compile(pattern) for nid, pattern in URN_PATTERNS.items()}
 )
 
+# ------------------------------------------------------------------------------
+# 8. Text Sanitization, Slugging & Phonetic Patterns
+# ------------------------------------------------------------------------------
+ANY_WHITESPACE_PATTERN: str = r"\s+"
+ANY_WHITESPACE_REGEX: re.Pattern[str] = re.compile(ANY_WHITESPACE_PATTERN)
+
+ENCLOSING_PUNCTUATION_PATTERN: str = r"^[@#*\"'<>]+|[@#*\"'<>]+$"
+ENCLOSING_PUNCTUATION_REGEX: re.Pattern[str] = re.compile(ENCLOSING_PUNCTUATION_PATTERN)
+
+REPLACE_CHARACTERS_PATTERN: str = r"[_*?~^=]+"
+REPLACE_CHARACTERS_REGEX: re.Pattern[str] = re.compile(REPLACE_CHARACTERS_PATTERN)
+
+SLUG_NON_ALPHANUM_PATTERN: str = r"[^a-z0-9]+"
+SLUG_NON_ALPHANUM_REGEX: re.Pattern[str] = re.compile(SLUG_NON_ALPHANUM_PATTERN)
+
+SLUG_COLON_DELIM_PATTERN: str = r"[\s\-]+"
+SLUG_COLON_DELIM_REGEX: re.Pattern[str] = re.compile(SLUG_COLON_DELIM_PATTERN)
+
+URN_CLEAN_TOKEN_PATTERN: str = r"[^a-z0-9_:]+"
+URN_CLEAN_TOKEN_REGEX: re.Pattern[str] = re.compile(URN_CLEAN_TOKEN_PATTERN)
+
+ALPHA_FILTER_PATTERN: str = r"[^A-Z]"
+ALPHA_FILTER_REGEX: re.Pattern[str] = re.compile(ALPHA_FILTER_PATTERN)
+
 
 # ------------------------------------------------------------------------------
-# 8. Strict Numeric Validation Guards
+# 9. Strict Numeric Validation Guards
 # ------------------------------------------------------------------------------
 def is_strict_int(value: Any) -> bool:
     """Return True iff value is a true int and not a bool (bool subclasses int)."""

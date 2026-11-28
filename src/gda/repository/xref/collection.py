@@ -58,7 +58,6 @@ from gda.repository.xref.repository import (
     SiteXRefRepository,
     SurnameXRefRepository,
 )
-from gda.util.ids import normalize_id
 from gda.util.text import clean_string
 
 __version__ = "1.0.0+build.2"
@@ -349,14 +348,14 @@ class FactParticipantXRefCollection(
         fact_id: FactID | str,
     ) -> list[FactParticipantXRef]:
         """Return FactParticipantXRef rows for a FactID."""
-        return self._records_for_keys(self._by_fact.get(normalize_id(fact_id), set()))
+        return self._records_for_keys(self._by_fact.get(str(fact_id).strip(), set()))
 
     def find_by_individual(
         self,
         individual_id: IndividualID | str,
     ) -> list[FactParticipantXRef]:
         """Return FactParticipantXRef rows for an IndividualID."""
-        return self._records_for_keys(self._by_individual.get(normalize_id(individual_id), set()))
+        return self._records_for_keys(self._by_individual.get(str(individual_id).strip(), set()))
 
 
 class IndividualFamilyXRefCollection(
@@ -395,14 +394,14 @@ class IndividualFamilyXRefCollection(
         family_id: FamilyID | str,
     ) -> list[IndividualFamilyXRef]:
         """Return IndividualFamilyXRef rows for a FamilyID."""
-        return self._records_for_keys(self._by_family.get(normalize_id(family_id), set()))
+        return self._records_for_keys(self._by_family.get(str(family_id).strip(), set()))
 
     def find_by_individual(
         self,
         individual_id: IndividualID | str,
     ) -> list[IndividualFamilyXRef]:
         """Return IndividualFamilyXRef rows for an IndividualID."""
-        return self._records_for_keys(self._by_individual.get(normalize_id(individual_id), set()))
+        return self._records_for_keys(self._by_individual.get(str(individual_id).strip(), set()))
 
 
 class IndividualOrganizationXRefCollection(
@@ -451,7 +450,7 @@ class IndividualOrganizationXRefCollection(
     ) -> list[IndividualOrganizationXRef]:
         """Return IndividualOrganizationXRef rows for an OrganizationID."""
         return self._records_for_keys(
-            self._by_organization.get(normalize_id(organization_id), set())
+            self._by_organization.get(str(organization_id).strip(), set())
         )
 
     def find_by_individual(
@@ -459,7 +458,7 @@ class IndividualOrganizationXRefCollection(
         individual_id: IndividualID | str,
     ) -> list[IndividualOrganizationXRef]:
         """Return IndividualOrganizationXRef rows for an IndividualID."""
-        return self._records_for_keys(self._by_individual.get(normalize_id(individual_id), set()))
+        return self._records_for_keys(self._by_individual.get(str(individual_id).strip(), set()))
 
 
 class IndividualSourceXRefCollection(
@@ -498,14 +497,14 @@ class IndividualSourceXRefCollection(
         source_id: SourceID | str,
     ) -> list[IndividualSourceXRef]:
         """Return IndividualSourceXRef rows for a SourceID."""
-        return self._records_for_keys(self._by_source.get(normalize_id(source_id), set()))
+        return self._records_for_keys(self._by_source.get(str(source_id).strip(), set()))
 
     def find_by_individual(
         self,
         individual_id: IndividualID | str,
     ) -> list[IndividualSourceXRef]:
         """Return IndividualSourceXRef rows for an IndividualID."""
-        return self._records_for_keys(self._by_individual.get(normalize_id(individual_id), set()))
+        return self._records_for_keys(self._by_individual.get(str(individual_id).strip(), set()))
 
 
 class IndividualSurnameXRefCollection(
@@ -552,7 +551,7 @@ class IndividualSurnameXRefCollection(
         individual_id: IndividualID | str,
     ) -> list[IndividualSurnameXRef]:
         """Return IndividualSurnameXRef rows for an IndividualID."""
-        return self._records_for_keys(self._by_individual.get(normalize_id(individual_id), set()))
+        return self._records_for_keys(self._by_individual.get(str(individual_id).strip(), set()))
 
 
 class LocationXRefCollection(BaseXRefCollection[LocationXRef, LocationXRefRepository]):
@@ -586,14 +585,14 @@ class LocationXRefCollection(BaseXRefCollection[LocationXRef, LocationXRefReposi
         location_id: LocationID | str,
     ) -> list[LocationXRef]:
         """Return LocationXRef rows for a LocationID."""
-        return self._records_for_keys(self._by_location.get(normalize_id(location_id), set()))
+        return self._records_for_keys(self._by_location.get(str(location_id).strip(), set()))
 
     def find_by_target(
         self,
         target_id: AtomID | SourceID | str,
     ) -> list[LocationXRef]:
         """Return LocationXRef rows for a target entity/source ID."""
-        return self._records_for_keys(self._by_target.get(normalize_id(target_id), set()))
+        return self._records_for_keys(self._by_target.get(str(target_id).strip(), set()))
 
 
 class MediaXRefCollection(BaseXRefCollection[MediaXRef, MediaXRefRepository]):
@@ -624,14 +623,14 @@ class MediaXRefCollection(BaseXRefCollection[MediaXRef, MediaXRefRepository]):
 
     def find_by_media(self, media_id: MediaID | str) -> list[MediaXRef]:
         """Return MediaXRef rows for a MediaID."""
-        return self._records_for_keys(self._by_media.get(normalize_id(media_id), set()))
+        return self._records_for_keys(self._by_media.get(str(media_id).strip(), set()))
 
     def find_by_target(
         self,
         target_id: AtomID | SourceID | str,
     ) -> list[MediaXRef]:
         """Return MediaXRef rows for a target entity/source ID."""
-        return self._records_for_keys(self._by_target.get(normalize_id(target_id), set()))
+        return self._records_for_keys(self._by_target.get(str(target_id).strip(), set()))
 
 
 class SiteXRefCollection(BaseXRefCollection[SiteXRef, SiteXRefRepository]):
@@ -665,21 +664,21 @@ class SiteXRefCollection(BaseXRefCollection[SiteXRef, SiteXRefRepository]):
 
     def find_by_site(self, site_id: SiteID | str) -> list[SiteXRef]:
         """Return SiteXRef rows for a SiteID."""
-        return self._records_for_keys(self._by_site.get(normalize_id(site_id), set()))
+        return self._records_for_keys(self._by_site.get(str(site_id).strip(), set()))
 
     def find_by_location(
         self,
         location_id: LocationID | str,
     ) -> list[SiteXRef]:
         """Return SiteXRef rows for a LocationID."""
-        return self._records_for_keys(self._by_location.get(normalize_id(location_id), set()))
+        return self._records_for_keys(self._by_location.get(str(location_id).strip(), set()))
 
     def find_by_target(
         self,
         target_id: AtomID | SourceID | str,
     ) -> list[SiteXRef]:
         """Return SiteXRef rows for a target entity/source ID."""
-        return self._records_for_keys(self._by_target.get(normalize_id(target_id), set()))
+        return self._records_for_keys(self._by_target.get(str(target_id).strip(), set()))
 
 
 class SurnameXRefCollection(BaseXRefCollection[SurnameXRef, SurnameXRefRepository]):

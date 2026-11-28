@@ -1,26 +1,46 @@
 """Path: tests/test_gda/test_util/conftest.py
 
-Shared pytest fixtures for the gda.util identifier and text utility verification suite.
-
-Operational Role:
-    Provides canonical in-memory identifier collections and multilingual surname
-    samples for testing gda.util.ids and gda.util.text without disk I/O.
+Shared in-memory fixtures for gda.util.id, gda.util.text, and gda.util.phonetics tests.
 """
 
 from __future__ import annotations
 
 import pytest
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.3"
+
+__all__ = [
+    "sample_corrupt_smart_ids",
+    "sample_diacritic_text",
+    "sample_smart_id_batch",
+]
 
 
-@pytest.fixture(scope="session")
-def sample_smart_id_batch() -> tuple[str, ...]:
-    """Provide a representative sequence of valid SmartID strings across prefixes."""
-    return ("LOC-000001", "LOC-000104", "IND-000500", "LOC-000045")
+@pytest.fixture
+def sample_smart_id_batch() -> list[str]:
+    """Provide a mixed-prefix batch of valid SmartIDs for sequence and max-scan tests."""
+    return [
+        "IND-000500",
+        "LOC-000010",
+        "FAM-009999",
+        "LOC-000250",
+        "LOC-000003",
+    ]
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture
+def sample_corrupt_smart_ids() -> list[str]:
+    """Provide representative malformed SmartIDs including symbol and short-prefix corruption."""
+    return [
+        "%!000001",
+        "WR#0001",
+        "PR-1",
+        "LOC-00000",
+        "LOC-bad",
+    ]
+
+
+@pytest.fixture
 def sample_diacritic_text() -> str:
-    """Provide a string containing common European genealogical diacritics."""
-    return "Müller, François, Ångström, and Peña"
+    """Provide a diacritic-rich genealogical name sample for text and phonetic tests."""
+    return "José Müller-Østergaard"

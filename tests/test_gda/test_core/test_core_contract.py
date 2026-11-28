@@ -29,11 +29,11 @@ from gda.core import (
     LoggingConfig,
 )
 
-__version__ = "1.0.0+build.13"
+__version__ = "1.0.0+build.14"
 
 # ==============================================================================
 # AUTHORITATIVE CONTRACT SPECIFICATION
-# Note: Strict, immutable contract for gda.core.__all__ (62 symbols).
+# Note: Strict, immutable contract for gda.core.__all__ (78 symbols).
 # ==============================================================================
 
 AUTHORITATIVE_EXPORTS: frozenset[str] = frozenset(
@@ -76,9 +76,15 @@ AUTHORITATIVE_EXPORTS: frozenset[str] = frozenset(
         "ConsoleFormatter",
         "GDALogger",
         "JsonFormatter",
-        # types.py (32)
+        # types.py (48)
+        "ALPHA_FILTER_PATTERN",
+        "ALPHA_FILTER_REGEX",
+        "ANY_WHITESPACE_PATTERN",
+        "ANY_WHITESPACE_REGEX",
         "ATOM_ID_PATTERN",
         "ATOM_ID_REGEX",
+        "ENCLOSING_PUNCTUATION_PATTERN",
+        "ENCLOSING_PUNCTUATION_REGEX",
         "ENTITY_ID_PATTERNS",
         "ENTITY_ID_REGEXES",
         "ENTITY_URN_PATTERNS",
@@ -97,12 +103,22 @@ AUTHORITATIVE_EXPORTS: frozenset[str] = frozenset(
         "NEWS_CATEGORY_REGEX",
         "PUB_CODE_PATTERN",
         "PUB_CODE_REGEX",
+        "REPLACE_CHARACTERS_PATTERN",
+        "REPLACE_CHARACTERS_REGEX",
         "SHA256_PATTERN",
         "SHA256_REGEX",
+        "SLUG_COLON_DELIM_PATTERN",
+        "SLUG_COLON_DELIM_REGEX",
+        "SLUG_NON_ALPHANUM_PATTERN",
+        "SLUG_NON_ALPHANUM_REGEX",
+        "SMART_ID_PATTERN",
+        "SMART_ID_REGEX",
         "SQL_IDENTIFIER_PATTERN",
         "SQL_IDENTIFIER_REGEX",
         "URN_BASE_PATTERN",
         "URN_BASE_REGEX",
+        "URN_CLEAN_TOKEN_PATTERN",
+        "URN_CLEAN_TOKEN_REGEX",
         "URN_PATTERNS",
         "URN_REGEXES",
         "UUID_V4_PATTERN",

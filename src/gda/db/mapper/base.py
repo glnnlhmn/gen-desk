@@ -28,7 +28,6 @@ from gda.model.base.name import HistoricVariant, NameThing
 from gda.model.base.note import Note
 from gda.model.base.source import SourceRecord
 from gda.model.base.tombstone import Tombstone
-from gda.util.ids import normalize_id
 
 __version__ = "1.0.0+build.5"
 
@@ -57,8 +56,8 @@ def _extract_id_str(val: Any) -> str | None:
     if val is None:
         return None
     if isinstance(val, dict):
-        return normalize_id(val.get("value", "")) or None
-    return normalize_id(val) or None
+        return str(val.get("value", "")).strip() or None
+    return str(val).strip() or None
 
 
 def _opt_val(val: Any) -> str | None:

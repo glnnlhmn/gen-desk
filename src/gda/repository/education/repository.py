@@ -17,7 +17,6 @@ from gda.model.atom.id import IndividualID, LocationID, SourceID
 from gda.model.source.education.credential import AcademicCredentialRecord
 from gda.repository.base import BaseSQLiteRepository
 from gda.repository.query import FilterOp, SortOrder
-from gda.util.ids import normalize_id
 
 __version__ = "1.0.0+build.2"
 
@@ -50,14 +49,14 @@ class AcademicCredentialRepository(BaseSQLiteRepository[AcademicCredentialRecord
         subject_id: IndividualID | str,
     ) -> list[AcademicCredentialRecord]:
         """Find academic credentials linked to a student/graduate IndividualID."""
-        return self.find_by(subject_id=normalize_id(subject_id))
+        return self.find_by(subject_id=str(subject_id).strip())
 
     def find_by_institution_location(
         self,
         location_id: LocationID | str,
     ) -> list[AcademicCredentialRecord]:
         """Find academic credentials linked to an institution LocationID."""
-        return self.find_by(institution_location_id=normalize_id(location_id))
+        return self.find_by(institution_location_id=str(location_id).strip())
 
     def find_by_graduation_year(
         self,

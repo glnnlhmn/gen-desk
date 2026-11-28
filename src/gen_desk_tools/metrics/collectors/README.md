@@ -13,7 +13,7 @@ Telemetry collectors for Radon raw/complexity/maintainability metrics, pytest-co
 | Module | Version | Canonical Description |
 | :--- | :--- | :--- |
 | `coverage_collector.py` | `1.0.0+build.4` | Pytest branch and statement coverage collector for gd_metrics. |
-| `hygiene_collector.py` | `1.0.0+build.6` | AST-based module hygiene collector for header, PEP 440 version, and test parity checks. |
+| `hygiene_collector.py` | `1.0.0+build.7` | AST-based module hygiene collector for header, PEP 440 version, and test parity checks. |
 | `import_collector.py` | `1.0.0+build.7` | AST-based import dependency graph and architectural boundary violation collector. |
 | `mypy_collector.py` | `1.0.0+build.5` | Subprocess collector for mypy static type-check diagnostics. |
 | `pytest_analyzer.py` | `1.0.0+build.6` | AST-based pytest suite analyzer for conftest mapping, fixture reuse, and markers. |
@@ -25,4 +25,4 @@ Exports: `BatchRadonRollup`, `ComplexityHotspot`, `ConftestFixtureRecord`, `Cove
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 25629442bc792469 -->
+<!-- gdrm-hash: e5a3c777ad433fa6 -->

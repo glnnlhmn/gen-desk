@@ -17,7 +17,6 @@ from gda.model.atom.id import LocationID, SourceID
 from gda.model.source.other.miscellaneous import OtherMiscellaneousRecord
 from gda.repository.base import BaseSQLiteRepository
 from gda.repository.query import FilterOp, SortOrder
-from gda.util.ids import normalize_id
 
 __version__ = "1.0.0+build.2"
 
@@ -50,7 +49,7 @@ class OtherMiscellaneousRepository(BaseSQLiteRepository[OtherMiscellaneousRecord
         location_id: LocationID | str,
     ) -> list[OtherMiscellaneousRecord]:
         """Find miscellaneous records linked to an organization/origin LocationID."""
-        return self.find_by(organization_location_id=normalize_id(location_id))
+        return self.find_by(organization_location_id=str(location_id).strip())
 
     def find_by_item_year_range(
         self,

@@ -18,7 +18,7 @@ Top-level shared domain framework uniting core primitives, controlled enumeratio
 - **[manager/](manager/README.md)**: Stateful data access coordinators, vocabulary governors, and reference authorities.
 - **[model/](model/README.md)**: Authoritative five-pillar domain model suite for the Genealogy Digital Archive.
 - **`repository/`**: Unified persistence, query, and in-memory collection layer for GDA.
-- **[util/](util/README.md)**: Stateless utility functions for identifier management and text processing.
+- **[util/](util/README.md)**: Public utility facade for the GDA domain framework.
 
 ## Module Inventory & Descriptions
 | Module | Version | Canonical Description |
@@ -29,4 +29,4 @@ Exports: `core`, `db`, `entity`, `io`, `model`, `util`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 3a3dc46a6825c83b -->
+<!-- gdrm-hash: f4dcca20c36bb6ae -->

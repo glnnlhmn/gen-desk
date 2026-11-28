@@ -52,8 +52,14 @@ from gda.core.logging import (
     JsonFormatter,
 )
 from gda.core.types import (
+    ALPHA_FILTER_PATTERN,
+    ALPHA_FILTER_REGEX,
+    ANY_WHITESPACE_PATTERN,
+    ANY_WHITESPACE_REGEX,
     ATOM_ID_PATTERN,
     ATOM_ID_REGEX,
+    ENCLOSING_PUNCTUATION_PATTERN,
+    ENCLOSING_PUNCTUATION_REGEX,
     ENTITY_ID_PATTERNS,
     ENTITY_ID_REGEXES,
     ENTITY_URN_PATTERNS,
@@ -72,12 +78,22 @@ from gda.core.types import (
     NEWS_CATEGORY_REGEX,
     PUB_CODE_PATTERN,
     PUB_CODE_REGEX,
+    REPLACE_CHARACTERS_PATTERN,
+    REPLACE_CHARACTERS_REGEX,
     SHA256_PATTERN,
     SHA256_REGEX,
+    SLUG_COLON_DELIM_PATTERN,
+    SLUG_COLON_DELIM_REGEX,
+    SLUG_NON_ALPHANUM_PATTERN,
+    SLUG_NON_ALPHANUM_REGEX,
+    SMART_ID_PATTERN,
+    SMART_ID_REGEX,
     SQL_IDENTIFIER_PATTERN,
     SQL_IDENTIFIER_REGEX,
     URN_BASE_PATTERN,
     URN_BASE_REGEX,
+    URN_CLEAN_TOKEN_PATTERN,
+    URN_CLEAN_TOKEN_REGEX,
     URN_PATTERNS,
     URN_REGEXES,
     UUID_V4_PATTERN,
@@ -86,9 +102,13 @@ from gda.core.types import (
     is_strict_int,
 )
 
-__version__ = "1.0.0+build.14"
+__version__ = "1.0.0+build.15"
 
 __all__ = [
+    "ALPHA_FILTER_PATTERN",  # types.py
+    "ALPHA_FILTER_REGEX",  # types.py
+    "ANY_WHITESPACE_PATTERN",  # types.py
+    "ANY_WHITESPACE_REGEX",  # types.py
     "ATOM_ID_PATTERN",  # types.py
     "ATOM_ID_REGEX",  # types.py
     "AppConfig",  # config.py
@@ -97,6 +117,8 @@ __all__ = [
     "ConfigValidationError",  # errors.py
     "ConsoleFormatter",  # logging.py
     "DatabaseConfig",  # config.py
+    "ENCLOSING_PUNCTUATION_PATTERN",  # types.py
+    "ENCLOSING_PUNCTUATION_REGEX",  # types.py
     "ENTITY_ID_PATTERNS",  # types.py
     "ENTITY_ID_REGEXES",  # types.py
     "ENTITY_URN_PATTERNS",  # types.py
@@ -125,12 +147,22 @@ __all__ = [
     "NEWS_CATEGORY_REGEX",  # types.py
     "PUB_CODE_PATTERN",  # types.py
     "PUB_CODE_REGEX",  # types.py
+    "REPLACE_CHARACTERS_PATTERN",  # types.py
+    "REPLACE_CHARACTERS_REGEX",  # types.py
     "SHA256_PATTERN",  # types.py
     "SHA256_REGEX",  # types.py
+    "SLUG_COLON_DELIM_PATTERN",  # types.py
+    "SLUG_COLON_DELIM_REGEX",  # types.py
+    "SLUG_NON_ALPHANUM_PATTERN",  # types.py
+    "SLUG_NON_ALPHANUM_REGEX",  # types.py
+    "SMART_ID_PATTERN",  # types.py
+    "SMART_ID_REGEX",  # types.py
     "SQL_IDENTIFIER_PATTERN",  # types.py
     "SQL_IDENTIFIER_REGEX",  # types.py
     "URN_BASE_PATTERN",  # types.py
     "URN_BASE_REGEX",  # types.py
+    "URN_CLEAN_TOKEN_PATTERN",  # types.py
+    "URN_CLEAN_TOKEN_REGEX",  # types.py
     "URN_PATTERNS",  # types.py
     "URN_REGEXES",  # types.py
     "UUID_V4_PATTERN",  # types.py

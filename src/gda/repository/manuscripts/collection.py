@@ -22,7 +22,6 @@ from gda.repository.manuscripts.repository import (
     FamilyBibleRepository,
     NarrativeManuscriptRepository,
 )
-from gda.util.ids import normalize_id
 from gda.util.text import clean_string
 
 __version__ = "1.0.0+build.3"
@@ -77,7 +76,7 @@ class FamilyBibleCollection(BaseSourceCollection[FamilyBibleRecord, FamilyBibleR
         original_owner_id: IndividualID | str,
     ) -> list[FamilyBibleRecord]:
         """Return active family Bible records for an original owner IndividualID."""
-        return self._records_for_ids(self._by_owner.get(normalize_id(original_owner_id), set()))
+        return self._records_for_ids(self._by_owner.get(str(original_owner_id).strip(), set()))
 
 
 class NarrativeManuscriptCollection(
@@ -126,11 +125,11 @@ class NarrativeManuscriptCollection(
         author_id: IndividualID | str,
     ) -> list[NarrativeManuscriptRecord]:
         """Return active narrative manuscripts for an author IndividualID."""
-        return self._records_for_ids(self._by_author.get(normalize_id(author_id), set()))
+        return self._records_for_ids(self._by_author.get(str(author_id).strip(), set()))
 
     def find_by_origin_place(
         self,
         location_id: LocationID | str,
     ) -> list[NarrativeManuscriptRecord]:
         """Return active narrative manuscripts for an origin LocationID."""
-        return self._records_for_ids(self._by_origin.get(normalize_id(location_id), set()))
+        return self._records_for_ids(self._by_origin.get(str(location_id).strip(), set()))

@@ -1,56 +1,33 @@
 """Path: src/gda/util/__init__.py
 
-Stateless utility functions for identifier management and text processing.
+Public utility facade for the GDA domain framework.
 
 Operational Role:
-    Public package facade for gda.util, re-exporting pure helper functions from
-    gda.util.ids and gda.util.text.
+    Re-exports text normalization helpers from gda.util.text, historical
+    phonetic encoders from gda.util.phonetics, and the strictly validated
+    ID submodules (smart, source) from gda.util.id.
 """
 
 from __future__ import annotations
 
-from gda.util.ids import (
-    extract_max_smart_id,
-    mint_smart_id,
-    mint_uuid,
-    normalize_id,
-    parse_smart_id,
-    resolve_polymorphic_id,
-    unwrap_bool_int,
-    unwrap_int,
-    unwrap_value,
-    verify_id,
-)
+from gda.util.id import smart, source
+from gda.util.phonetics import phonetic_nysiis, phonetic_soundex
 from gda.util.text import (
     clean_string,
     clean_unique_strings,
-    clean_whitespace,
     normalize_ascii,
-    phonetic_nysiis,
-    phonetic_soundex,
-    require_non_empty,
     slugify,
 )
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.3"
 
 __all__ = [
     "clean_string",
     "clean_unique_strings",
-    "clean_whitespace",
-    "extract_max_smart_id",
-    "mint_smart_id",
-    "mint_uuid",
     "normalize_ascii",
-    "normalize_id",
-    "parse_smart_id",
     "phonetic_nysiis",
     "phonetic_soundex",
-    "require_non_empty",
-    "resolve_polymorphic_id",
     "slugify",
-    "unwrap_bool_int",
-    "unwrap_int",
-    "unwrap_value",
-    "verify_id",
+    "smart",
+    "source",
 ]

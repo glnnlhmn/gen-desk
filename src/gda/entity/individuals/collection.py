@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from gda.core.dates import utc_now_iso
-from gda.core.enums.core import IDType, Sex, SmartIDPrefix
+from gda.core.enums.core import Sex, SmartIDPrefix
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.entity.individuals.errors import (
@@ -42,7 +42,7 @@ from gda.model.base.name import NamePerson
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.individual import Individual, _resolve_place_id
-from gda.util.ids import extract_max_smart_id, mint_smart_id, verify_id
+from gda.util.id import smart
 from gda.util.text import clean_string, slugify
 
 if TYPE_CHECKING:
@@ -165,7 +165,7 @@ class Individuals(IntrospectableMixin):
             return item if item in self._registry else None
         if isinstance(item, str):
             token = item.strip()
-            if verify_id(token, id_type=IDType.SMART_ID, smart_id_prefix=SmartIDPrefix.IND):
+            if smart.verify(token, prefix=SmartIDPrefix.IND):
                 cand = IndividualID(token)
                 return cand if cand in self._registry else None
             urn_cand = self._urn_index.get(token)
@@ -454,8 +454,8 @@ class Individuals(IntrospectableMixin):
             res_death_place, "Death place", locations_collection, sites_collection
         )
 
-        next_num = extract_max_smart_id(self._registry.keys(), prefix=SmartIDPrefix.IND) + 1
-        ind_id = IndividualID(mint_smart_id(SmartIDPrefix.IND, next_num))
+        next_num = smart.max(str(k) for k in self._registry.keys()) + 1
+        ind_id = IndividualID(smart.format(SmartIDPrefix.IND, next_num))
 
         if canonical_urn:
             urn = canonical_urn.strip()
