@@ -11,6 +11,7 @@ Operational Role:
 
 from __future__ import annotations
 
+from dataclasses import FrozenInstanceError
 from typing import Any
 
 import pytest
@@ -193,3 +194,15 @@ def sample_birth_year() -> BirthYear:
 def sample_death_year() -> DeathYear:
     """Return canonical DeathYear(1912)."""
     return DeathYear(1912)
+
+
+def assert_model_frozen_attr(model: Any, attr_name: str, new_value: Any) -> None:
+    """Assert mutating an attribute on a frozen model raises FrozenInstanceError."""
+    with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
+        setattr(model, attr_name, new_value)
+
+
+@pytest.fixture
+def sample_timestamp() -> IsoTimestamp:
+    """Fixture providing a deterministic UTC timestamp for lifecycle tests."""
+    return IsoTimestamp("2026-11-29T10:00:00Z")

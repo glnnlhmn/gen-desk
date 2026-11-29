@@ -27,6 +27,7 @@ from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
 from gda.core.dates import utc_now_iso
+from gda.core.enums import coerce_enum
 from gda.core.enums.archival import NoteType
 from gda.core.enums.orgs import OrganizationCategory
 from gda.core.enums.vital import HistoricNameType
@@ -36,20 +37,30 @@ from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import LocationID, NoteID, OrganizationID, SiteID
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate, TimePeriod
-from gda.model.base.entity import BaseEntity
+from gda.model.base.entity import (
+    BaseEntity,
+    deserialize_entity_envelope,
+    parse_json_object,
+)
 from gda.model.base.name import HistoricVariant, NameThing
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 __all__ = [
     "Organization",
     "OrganizationEntityModel",
 ]
 
+# Canonical regex patterns for Organization SmartID ('ORG-######') and URN ('urn:gda:org:...')
 _ORG_ID_PATTERN: re.Pattern[str] = ENTITY_ID_REGEXES["ORG"]
 _ORG_URN_PATTERN: re.Pattern[str] = ENTITY_URN_REGEXES["ORG"]
+
+
+# ==============================================================================
+# 1. MODULE-LEVEL COERCION & VALIDATION HELPERS
+# ==============================================================================
 
 
 def _resolve_org_name(name: NameThing | str) -> NameThing:
@@ -72,8 +83,8 @@ def _resolve_org_category(category: OrganizationCategory | str) -> OrganizationC
         return category
     if isinstance(category, str):
         try:
-            return OrganizationCategory(category.strip().upper())
-        except ValueError as exc:
+            return coerce_enum(OrganizationCategory, category, field_name="category")
+        except ModelFormatError as exc:
             raise ModelFormatError(f"Invalid OrganizationCategory value: '{category}'.") from exc
     raise TypeError(
         f"Organization 'category' must be OrganizationCategory or str, "
@@ -81,13 +92,65 @@ def _resolve_org_category(category: OrganizationCategory | str) -> OrganizationC
     )
 
 
+def _opt_org_id(val: OrganizationID | str | None) -> OrganizationID | None:
+    """Coerce an optional OrganizationID or string token into OrganizationID."""
+    if val is None or isinstance(val, OrganizationID):
+        return val
+    return OrganizationID(val)
+
+
+def _opt_location_id(val: LocationID | str | None) -> LocationID | None:
+    """Coerce an optional LocationID or string token into LocationID."""
+    if val is None or isinstance(val, LocationID):
+        return val
+    return LocationID(val)
+
+
+def _opt_site_id(val: SiteID | str | None) -> SiteID | None:
+    """Coerce an optional SiteID or string token into SiteID."""
+    if val is None or isinstance(val, SiteID):
+        return val
+    return SiteID(val)
+
+
 def _resolve_org_id_list(
     items: Sequence[OrganizationID | str] | None,
 ) -> list[OrganizationID]:
-    """Coerce an optional sequence of OrganizationID or string tokens into a list of OrganizationID."""
+    """Coerce an optional sequence of OrganizationID or string tokens into OrganizationIDs."""
     if items is None:
         return []
     return [item if isinstance(item, OrganizationID) else OrganizationID(item) for item in items]
+
+
+def _coerce_optional_period(raw: Any) -> TimePeriod | None:
+    """Coerce a TimePeriod instance or populated dict into TimePeriod | None."""
+    if isinstance(raw, TimePeriod):
+        return raw
+    if isinstance(raw, dict) and (
+        raw.get("start_date") is not None or raw.get("end_date") is not None
+    ):
+        return TimePeriod.from_dict(raw)
+    return None
+
+
+def _validate_org_relations(org: Organization) -> None:
+    """Enforce non-self-referential hierarchy/lineage links and list uniqueness."""
+    raw_id = org.id.value
+    if org.parent_org_id is not None and org.parent_org_id.value == raw_id:
+        raise ModelFormatError("Organization cannot be its own parent_org_id.")
+    if org.id in org.predecessor_ids:
+        raise ModelFormatError("Organization cannot reference itself in predecessor_ids.")
+    if org.id in org.successor_ids:
+        raise ModelFormatError("Organization cannot reference itself in successor_ids.")
+    if len(org.predecessor_ids) != len(set(org.predecessor_ids)):
+        raise ModelFormatError("Duplicate entries found in predecessor_ids.")
+    if len(org.successor_ids) != len(set(org.successor_ids)):
+        raise ModelFormatError("Duplicate entries found in successor_ids.")
+
+
+# ==============================================================================
+# 2. ORGANIZATION DOMAIN ENTITY
+# ==============================================================================
 
 
 @dataclass(
@@ -168,30 +231,23 @@ class Organization(BaseEntity[OrganizationID]):
                 f"Invalid canonical_urn format: '{self.canonical_urn}'. "
                 "Must match 'urn:gda:org:<namespace>'."
             )
+        # Normalize leading/trailing URN whitespace on frozen instances during init
         if clean_urn != self.canonical_urn:
             object.__setattr__(self, "canonical_urn", clean_urn)
 
-        if self.parent_org_id is not None and self.parent_org_id.value == raw_id:
-            raise ModelFormatError("Organization cannot be its own parent_org_id.")
-
-        if self.id in self.predecessor_ids:
-            raise ModelFormatError("Organization cannot reference itself in predecessor_ids.")
-
-        if self.id in self.successor_ids:
-            raise ModelFormatError("Organization cannot reference itself in successor_ids.")
-
-        if len(self.predecessor_ids) != len(set(self.predecessor_ids)):
-            raise ModelFormatError("Duplicate entries found in predecessor_ids.")
-
-        if len(self.successor_ids) != len(set(self.successor_ids)):
-            raise ModelFormatError("Duplicate entries found in successor_ids.")
-
+        # Guard against self-referential tombstone supersession
         if (
             self.tombstone.is_deprecated
             and self.tombstone.superseded_by is not None
             and self.tombstone.superseded_by.value == raw_id
         ):
             raise ModelFormatError("Organization cannot be superseded by itself.")
+
+        _validate_org_relations(self)
+
+    # ==========================================================================
+    # PROPERTIES
+    # ==========================================================================
 
     @property
     def canonical_name(self) -> str:
@@ -233,6 +289,10 @@ class Organization(BaseEntity[OrganizationID]):
         """Convenience accessor for organization dissolution date from period."""
         return self.period.end_date if self.period is not None else None
 
+    # ==========================================================================
+    # FACTORY
+    # ==========================================================================
+
     @classmethod
     def create(
         cls,
@@ -253,82 +313,55 @@ class Organization(BaseEntity[OrganizationID]):
     ) -> Organization:
         """Factory constructor instantiating a validated Organization entity."""
         resolved_id = org_id if isinstance(org_id, OrganizationID) else OrganizationID(org_id)
-        resolved_name = _resolve_org_name(name)
-        resolved_cat = _resolve_org_category(category)
-
-        resolved_parent = (
-            parent_org_id
-            if (parent_org_id is None or isinstance(parent_org_id, OrganizationID))
-            else OrganizationID(parent_org_id)
-        )
-        resolved_loc = (
-            location_id
-            if (location_id is None or isinstance(location_id, LocationID))
-            else LocationID(location_id)
-        )
-        resolved_site = (
-            meeting_site_id
-            if (meeting_site_id is None or isinstance(meeting_site_id, SiteID))
-            else SiteID(meeting_site_id)
-        )
-
-        resolved_audit = audit if audit is not None else AuditStamp.now()
-        resolved_tombstone = tombstone if tombstone is not None else Tombstone[OrganizationID]()
-        resolved_notes = list(notes) if notes is not None else []
-
         return cls(
             id=resolved_id,
-            name=resolved_name,
-            category=resolved_cat,
+            name=_resolve_org_name(name),
+            category=_resolve_org_category(category),
             canonical_urn=canonical_urn.strip() if canonical_urn else "",
-            parent_org_id=resolved_parent,
+            parent_org_id=_opt_org_id(parent_org_id),
             predecessor_ids=_resolve_org_id_list(predecessor_ids),
             successor_ids=_resolve_org_id_list(successor_ids),
-            location_id=resolved_loc,
-            meeting_site_id=resolved_site,
-            audit=resolved_audit,
-            tombstone=resolved_tombstone,
-            notes=resolved_notes,
+            location_id=_opt_location_id(location_id),
+            meeting_site_id=_opt_site_id(meeting_site_id),
+            audit=audit if audit is not None else AuditStamp.now(),
+            tombstone=tombstone if tombstone is not None else Tombstone[OrganizationID](),
+            notes=list(notes) if notes is not None else [],
             period=period,
             is_active=is_active,
             _dirty=False,
         )
 
+    # ==========================================================================
+    # LIFECYCLE & COPY-ON-WRITE MUTATORS
+    # ==========================================================================
+
+    def _mutate(self, **changes: Any) -> Self:
+        """Return a touched, dirty-marked immutable copy with applied field changes."""
+        # Centralize audit timestamp refresh and dirty-bit flagging for all mutators
+        return replace(
+            self,
+            **changes,
+            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
+            _dirty=True,
+        )
+
     def mark_clean(self) -> Self:
         """Return a new immutable copy marking entity as clean (persisted to storage)."""
-        if not self._dirty:
-            return self
-        return replace(self, _dirty=False)
+        return self if not self._dirty else replace(self, _dirty=False)
 
     def mark_dirty(self) -> Self:
         """Return a new immutable copy marking entity as modified in memory."""
-        if self._dirty:
-            return self
-        return replace(self, _dirty=True)
+        return self if self._dirty else replace(self, _dirty=True)
 
     def add_alias(self, alias: str) -> Self:
         """Return a new immutable copy with unique alias appended to naming value object."""
         updated_name = self.name.add_alias(alias)
-        if updated_name is self.name:
-            return self
-        return replace(
-            self,
-            name=updated_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self if updated_name is self.name else self._mutate(name=updated_name)
 
     def remove_alias(self, alias: str) -> Self:
         """Return a new immutable copy with alias removed from naming value object."""
         updated_name = self.name.remove_alias(alias)
-        if updated_name is self.name:
-            return self
-        return replace(
-            self,
-            name=updated_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self if updated_name is self.name else self._mutate(name=updated_name)
 
     def add_historic_variant(
         self,
@@ -346,66 +379,29 @@ class Organization(BaseEntity[OrganizationID]):
             valid_period=valid_period,
             comment=comment,
         )
-        return replace(
-            self,
-            name=updated_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self._mutate(name=updated_name)
 
     def remove_historic_variant(self, raw: str) -> Self:
         """Return a new immutable copy removing matching historic naming phase by raw text."""
         updated_name = self.name.remove_historic_variant(raw)
-        if updated_name is self.name:
-            return self
-        return replace(
-            self,
-            name=updated_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self if updated_name is self.name else self._mutate(name=updated_name)
 
     def update_name(self, name: NameThing | str) -> Self:
         """Return a new immutable copy with updated naming value object."""
         new_name = _resolve_org_name(name)
-        if new_name == self.name:
-            return self
-        return replace(
-            self,
-            name=new_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self if new_name == self.name else self._mutate(name=new_name)
 
     def update_category(self, category: OrganizationCategory | str) -> Self:
         """Return a new immutable copy with updated organization classification."""
         res_cat = _resolve_org_category(category)
-        if res_cat == self.category:
-            return self
-        return replace(
-            self,
-            category=res_cat,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self if res_cat == self.category else self._mutate(category=res_cat)
 
     def update_parent_org(self, parent_org_id: OrganizationID | str | None) -> Self:
         """Return a new immutable copy with updated parent organization reference."""
-        res_parent = (
-            parent_org_id
-            if (parent_org_id is None or isinstance(parent_org_id, OrganizationID))
-            else OrganizationID(parent_org_id)
-        )
+        res_parent = _opt_org_id(parent_org_id)
         if res_parent == self.id:
             raise ModelFormatError("Organization cannot be its own parent_org_id.")
-        if res_parent == self.parent_org_id:
-            return self
-        return replace(
-            self,
-            parent_org_id=res_parent,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self if res_parent == self.parent_org_id else self._mutate(parent_org_id=res_parent)
 
     def update_parent(self, parent_id: OrganizationID | str | None) -> Self:
         """Alias for update_parent_org providing parity with Location.update_parent."""
@@ -422,12 +418,7 @@ class Organization(BaseEntity[OrganizationID]):
             raise ModelFormatError("Organization cannot reference itself in predecessor_ids.")
         if res_id in self.predecessor_ids:
             return self
-        return replace(
-            self,
-            predecessor_ids=[*self.predecessor_ids, res_id],
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self._mutate(predecessor_ids=[*self.predecessor_ids, res_id])
 
     def remove_predecessor(self, predecessor_id: OrganizationID | str) -> Self:
         """Return a new immutable copy with predecessor organization removed."""
@@ -439,12 +430,7 @@ class Organization(BaseEntity[OrganizationID]):
         filtered = [pid for pid in self.predecessor_ids if pid != res_id]
         if len(filtered) == len(self.predecessor_ids):
             return self
-        return replace(
-            self,
-            predecessor_ids=filtered,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self._mutate(predecessor_ids=filtered)
 
     def add_successor(self, successor_id: OrganizationID | str) -> Self:
         """Return a new immutable copy with unique successor organization appended."""
@@ -457,12 +443,7 @@ class Organization(BaseEntity[OrganizationID]):
             raise ModelFormatError("Organization cannot reference itself in successor_ids.")
         if res_id in self.successor_ids:
             return self
-        return replace(
-            self,
-            successor_ids=[*self.successor_ids, res_id],
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self._mutate(successor_ids=[*self.successor_ids, res_id])
 
     def remove_successor(self, successor_id: OrganizationID | str) -> Self:
         """Return a new immutable copy with successor organization removed."""
@@ -474,66 +455,25 @@ class Organization(BaseEntity[OrganizationID]):
         filtered = [sid for sid in self.successor_ids if sid != res_id]
         if len(filtered) == len(self.successor_ids):
             return self
-        return replace(
-            self,
-            successor_ids=filtered,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self._mutate(successor_ids=filtered)
 
     def update_location(self, location_id: LocationID | str | None) -> Self:
         """Return a new immutable copy with updated operating jurisdiction."""
-        res_loc = (
-            location_id
-            if (location_id is None or isinstance(location_id, LocationID))
-            else LocationID(location_id)
-        )
-        if res_loc == self.location_id:
-            return self
-        return replace(
-            self,
-            location_id=res_loc,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        res_loc = _opt_location_id(location_id)
+        return self if res_loc == self.location_id else self._mutate(location_id=res_loc)
 
     def update_meeting_site(self, meeting_site_id: SiteID | str | None) -> Self:
         """Return a new immutable copy with updated physical meeting venue reference."""
-        res_site = (
-            meeting_site_id
-            if (meeting_site_id is None or isinstance(meeting_site_id, SiteID))
-            else SiteID(meeting_site_id)
-        )
-        if res_site == self.meeting_site_id:
-            return self
-        return replace(
-            self,
-            meeting_site_id=res_site,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        res_site = _opt_site_id(meeting_site_id)
+        return self if res_site == self.meeting_site_id else self._mutate(meeting_site_id=res_site)
 
     def update_period(self, period: TimePeriod | None) -> Self:
         """Return a new immutable copy with updated temporal lifespan bounds."""
-        if period == self.period:
-            return self
-        return replace(
-            self,
-            period=period,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self if period == self.period else self._mutate(period=period)
 
     def update_active(self, is_active: bool) -> Self:
         """Return a new immutable copy with updated operational status."""
-        if is_active == self.is_active:
-            return self
-        return replace(
-            self,
-            is_active=is_active,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self if is_active == self.is_active else self._mutate(is_active=is_active)
 
     def update_urn(self, canonical_urn: str) -> Self:
         """Return a new immutable copy with updated canonical URN."""
@@ -543,14 +483,7 @@ class Organization(BaseEntity[OrganizationID]):
                 f"Invalid canonical_urn format: '{clean_urn}'. "
                 "Must match 'urn:gda:org:<namespace>'."
             )
-        if clean_urn == self.canonical_urn:
-            return self
-        return replace(
-            self,
-            canonical_urn=clean_urn,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self if clean_urn == self.canonical_urn else self._mutate(canonical_urn=clean_urn)
 
     def update_note(
         self,
@@ -568,9 +501,11 @@ class Organization(BaseEntity[OrganizationID]):
             note_type=note_type,
             tags=tags,
         )
-        if updated is self:
-            return self
-        return replace(updated, _dirty=True)
+        return self if updated is self else replace(updated, _dirty=True)
+
+    # ==========================================================================
+    # SERIALIZATION & DESERIALIZATION
+    # ==========================================================================
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize Organization entity to a dictionary payload."""
@@ -586,6 +521,7 @@ class Organization(BaseEntity[OrganizationID]):
             "tombstone": self.tombstone.to_dict(),
             "notes": [n.to_dict() for n in self.notes],
         }
+        # Include optional relational and temporal fields only when present
         if self.parent_org_id is not None:
             data["parent_org_id"] = self.parent_org_id.value
         if self.location_id is not None:
@@ -603,42 +539,22 @@ class Organization(BaseEntity[OrganizationID]):
             raise ModelFormatError("Organization payload must be a dictionary.")
 
         raw_id = data.get("id")
+        raw_name = data.get("name")
+        raw_category = data.get("category")
         if not raw_id:
             raise ModelFormatError("Missing required field 'id' for Organization.")
-
-        raw_name = data.get("name")
         if not raw_name:
             raise ModelFormatError("Missing required field 'name' for Organization.")
-
-        raw_category = data.get("category")
         if not raw_category:
             raise ModelFormatError("Missing required field 'category' for Organization.")
 
         resolved_name: NameThing | str = (
             NameThing.from_dict(raw_name) if isinstance(raw_name, dict) else raw_name
         )
-
-        raw_period = data.get("period")
-        resolved_period: TimePeriod | None = None
-        if isinstance(raw_period, TimePeriod):
-            resolved_period = raw_period
-        elif isinstance(raw_period, dict) and (
-            raw_period.get("start_date") is not None or raw_period.get("end_date") is not None
-        ):
-            resolved_period = TimePeriod.from_dict(raw_period)
-
-        audit_payload = data.get("audit")
-        audit_obj = AuditStamp.from_dict(audit_payload) if isinstance(audit_payload, dict) else None
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=OrganizationID)
-            if isinstance(tombstone_payload, dict)
-            else None
+        # Reuse shared BaseEntity envelope deserializer (CIU-B3B-001)
+        audit_obj, tombstone_obj, notes_list = deserialize_entity_envelope(
+            data, id_cls=OrganizationID
         )
-
-        notes_payload = data.get("notes", [])
-        notes_list = [Note.from_dict(n) for n in notes_payload if isinstance(n, dict)]
 
         raw_parent = data.get("parent_org_id")
         raw_loc = data.get("location_id")
@@ -657,7 +573,7 @@ class Organization(BaseEntity[OrganizationID]):
             audit=audit_obj,
             tombstone=tombstone_obj,
             notes=notes_list,
-            period=resolved_period,
+            period=_coerce_optional_period(data.get("period")),
             is_active=bool(data.get("is_active", True)),
         )
 
@@ -668,11 +584,7 @@ class Organization(BaseEntity[OrganizationID]):
     @classmethod
     def from_json(cls, payload: str) -> Organization:
         """Deserialize a JSON string directly into an Organization instance."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse Organization JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_object(payload, entity_name="Organization"))
 
     def __str__(self) -> str:
         """Return concise human-readable string representation of the organization entity."""

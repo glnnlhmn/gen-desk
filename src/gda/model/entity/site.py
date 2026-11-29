@@ -31,16 +31,21 @@ from gda.core.errors import ModelFormatError
 from gda.core.types import ENTITY_ID_REGEXES, ENTITY_URN_REGEXES
 from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import LocationID, NoteID, SiteID
+from gda.model.base._coerce import coerce_model_enum
 from gda.model.base.address import Address
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate, TimePeriod
-from gda.model.base.entity import BaseEntity
+from gda.model.base.entity import (
+    BaseEntity,
+    deserialize_entity_envelope,
+    parse_json_object,
+)
 from gda.model.base.geo import Coordinates
 from gda.model.base.name import HistoricVariant, NameThing
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "Site",
@@ -49,6 +54,11 @@ __all__ = [
 
 _SITE_ID_PATTERN: re.Pattern[str] = ENTITY_ID_REGEXES["SID"]
 _SITE_URN_PATTERN: re.Pattern[str] = ENTITY_URN_REGEXES["SID"]
+
+
+# ==============================================================================
+# MODULE-LEVEL COERCION HELPERS
+# ==============================================================================
 
 
 def _resolve_site_name(name: NameThing | str) -> NameThing:
@@ -63,6 +73,40 @@ def _resolve_site_name(name: NameThing | str) -> NameThing:
     raise TypeError(
         f"Site 'name' must be an instance of NameThing or str, got {type(name).__name__}."
     )
+
+
+def _coerce_optional_address(raw: Any) -> Address | None:
+    """Coerce an Address instance or dict into Address | None."""
+    if isinstance(raw, Address):
+        return raw
+    if isinstance(raw, dict):
+        return Address.from_dict(raw)
+    return None
+
+
+def _coerce_optional_coordinates(raw: Any) -> Coordinates | None:
+    """Coerce a Coordinates instance or dict into Coordinates | None."""
+    if isinstance(raw, Coordinates):
+        return raw
+    if isinstance(raw, dict):
+        return Coordinates.from_dict(raw)
+    return None
+
+
+def _coerce_optional_period(raw: Any) -> TimePeriod | None:
+    """Coerce a TimePeriod instance or populated dict into TimePeriod | None."""
+    if isinstance(raw, TimePeriod):
+        return raw
+    if isinstance(raw, dict) and (
+        raw.get("start_date") is not None or raw.get("end_date") is not None
+    ):
+        return TimePeriod.from_dict(raw)
+    return None
+
+
+# ==============================================================================
+# SITE DOMAIN ENTITY
+# ==============================================================================
 
 
 @dataclass(
@@ -139,6 +183,10 @@ class Site(BaseEntity[SiteID]):
         ):
             raise ModelFormatError("Site cannot be superseded by itself.")
 
+    # ==========================================================================
+    # PROPERTIES
+    # ==========================================================================
+
     @property
     def canonical_name(self) -> str:
         """Forward standardized canonical modern string."""
@@ -174,6 +222,10 @@ class Site(BaseEntity[SiteID]):
         """Convenience accessor for site closure date from period."""
         return self.period.end_date if self.period is not None else None
 
+    # ==========================================================================
+    # FACTORY
+    # ==========================================================================
+
     @classmethod
     def create(
         cls,
@@ -193,16 +245,10 @@ class Site(BaseEntity[SiteID]):
         """Factory constructor instantiating a validated Site entity."""
         resolved_id = site_id if isinstance(site_id, SiteID) else SiteID(site_id)
         resolved_name = _resolve_site_name(name)
-        resolved_cat = (
-            category if isinstance(category, SiteType) else SiteType(category.strip().upper())
-        )
+        resolved_cat = coerce_model_enum(SiteType, category, field_name="category")
         resolved_loc = (
             location_id if isinstance(location_id, LocationID) else LocationID(location_id)
         )
-
-        resolved_audit = audit if audit is not None else AuditStamp.now()
-        resolved_tombstone = tombstone if tombstone is not None else Tombstone[SiteID]()
-        resolved_notes = list(notes) if notes is not None else []
 
         return cls(
             id=resolved_id,
@@ -210,15 +256,19 @@ class Site(BaseEntity[SiteID]):
             category=resolved_cat,
             canonical_urn=canonical_urn.strip() if canonical_urn else "",
             location_id=resolved_loc,
-            audit=resolved_audit,
-            tombstone=resolved_tombstone,
-            notes=resolved_notes,
+            audit=audit if audit is not None else AuditStamp.now(),
+            tombstone=tombstone if tombstone is not None else Tombstone[SiteID](),
+            notes=list(notes) if notes is not None else [],
             address=address,
             coordinates=coordinates,
             period=period,
             is_active=is_active,
             _dirty=False,
         )
+
+    # ==========================================================================
+    # COPY-ON-WRITE MUTATORS
+    # ==========================================================================
 
     def mark_clean(self) -> Self:
         """Return a new immutable copy marking entity as clean (persisted to storage)."""
@@ -305,7 +355,7 @@ class Site(BaseEntity[SiteID]):
 
     def update_category(self, category: SiteType | str) -> Self:
         """Return a new immutable copy with updated site classification."""
-        res_cat = category if isinstance(category, SiteType) else SiteType(category.strip().upper())
+        res_cat = coerce_model_enum(SiteType, category, field_name="category")
         if res_cat == self.category:
             return self
         return replace(
@@ -408,6 +458,10 @@ class Site(BaseEntity[SiteID]):
             return self
         return replace(updated, _dirty=True)
 
+    # ==========================================================================
+    # SERIALIZATION
+    # ==========================================================================
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize Site entity to a dictionary payload."""
         data: dict[str, Any] = {
@@ -436,60 +490,22 @@ class Site(BaseEntity[SiteID]):
             raise ModelFormatError("Site payload must be a dictionary.")
 
         raw_id = data.get("id")
+        raw_name = data.get("name")
+        raw_category = data.get("category")
+        raw_location_id = data.get("location_id")
         if not raw_id:
             raise ModelFormatError("Missing required field 'id' for Site.")
-
-        raw_name = data.get("name")
         if not raw_name:
             raise ModelFormatError("Missing required field 'name' for Site.")
-
-        raw_category = data.get("category")
         if not raw_category:
             raise ModelFormatError("Missing required field 'category' for Site.")
-
-        raw_location_id = data.get("location_id")
         if not raw_location_id:
             raise ModelFormatError("Missing required field 'location_id' for Site.")
 
         resolved_name: NameThing | str = (
             NameThing.from_dict(raw_name) if isinstance(raw_name, dict) else raw_name
         )
-
-        raw_address = data.get("address")
-        resolved_address: Address | None = None
-        if isinstance(raw_address, Address):
-            resolved_address = raw_address
-        elif isinstance(raw_address, dict):
-            resolved_address = Address.from_dict(raw_address)
-
-        raw_coords = data.get("coordinates")
-        resolved_coords: Coordinates | None = None
-        if isinstance(raw_coords, Coordinates):
-            resolved_coords = raw_coords
-        elif isinstance(raw_coords, dict):
-            resolved_coords = Coordinates.from_dict(raw_coords)
-
-        raw_period = data.get("period")
-        resolved_period: TimePeriod | None = None
-        if isinstance(raw_period, TimePeriod):
-            resolved_period = raw_period
-        elif isinstance(raw_period, dict) and (
-            raw_period.get("start_date") is not None or raw_period.get("end_date") is not None
-        ):
-            resolved_period = TimePeriod.from_dict(raw_period)
-
-        audit_payload = data.get("audit")
-        audit_obj = AuditStamp.from_dict(audit_payload) if isinstance(audit_payload, dict) else None
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SiteID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
-
-        notes_payload = data.get("notes", [])
-        notes_list = [Note.from_dict(n) for n in notes_payload if isinstance(n, dict)]
+        audit_obj, tombstone_obj, notes_list = deserialize_entity_envelope(data, id_cls=SiteID)
 
         return cls.create(
             site_id=str(raw_id),
@@ -500,9 +516,9 @@ class Site(BaseEntity[SiteID]):
             audit=audit_obj,
             tombstone=tombstone_obj,
             notes=notes_list,
-            address=resolved_address,
-            coordinates=resolved_coords,
-            period=resolved_period,
+            address=_coerce_optional_address(data.get("address")),
+            coordinates=_coerce_optional_coordinates(data.get("coordinates")),
+            period=_coerce_optional_period(data.get("period")),
             is_active=bool(data.get("is_active", True)),
         )
 
@@ -513,11 +529,7 @@ class Site(BaseEntity[SiteID]):
     @classmethod
     def from_json(cls, payload: str) -> Site:
         """Deserialize a JSON string directly into a Site instance."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse Site JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_object(payload, entity_name="Site"))
 
     def __str__(self) -> str:
         """Return concise human-readable string representation of the site entity."""

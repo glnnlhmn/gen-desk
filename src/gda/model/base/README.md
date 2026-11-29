@@ -22,7 +22,7 @@ Reusable Tier-1 and Tier-2 composite building blocks and subpackages (source/, n
 | `association.py` | `1.0.0+build.2` | Associated participant representation using Pydantic dataclasses. |
 | `audit.py` | `1.0.0+build.7` | Immutable temporal audit stamping for archive records and entities. |
 | `date.py` | `1.0.0+build.4` | Composite historical event dates and temporal bounding ranges. |
-| `entity.py` | `1.0.0+build.10` | Foundational base entity schemas and lifecycle mixin for domain entities and assets. |
+| `entity.py` | `1.0.0+build.11` | Foundational base entity schemas and lifecycle mixin for domain entities and assets. |
 | `envelope.py` | `1.0.0+build.1` | Administrative collection envelope using Pydantic dataclasses. |
 | `family.py` | `1.0.0+build.2` | Relational value objects representing domestic unions and pedigree linkages. |
 | `geo.py` | `1.0.0+build.1` | Composite geospatial coordinate base structures. |
@@ -36,4 +36,4 @@ Exports: `Address`, `Age`, `AssociatedIndividual`, `AuditStamp`, `BaseEntity`, `
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: a1e2e4a1eea351ae -->
+<!-- gdrm-hash: 97189a51395b01d3 -->

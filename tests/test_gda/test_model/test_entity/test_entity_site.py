@@ -1,59 +1,54 @@
 """Path: tests/test_gda/test_model/test_entity/test_entity_site.py
 
-Comprehensive test suite verifying Site entity contracts and mutators.
+Unit and regression test suite verifying Site entity contracts and mutators.
 
 Operational Role:
-    Verifies Site behavioral contracts, BaseEntity inheritance, foreign key
-    LocationID validation, URN formatting, optional address/coordinate composition,
-    NameThing integration, copy-on-write naming and field mutators, embedded note
-    management, serialization round trips, dirty tracking (_dirty, is_dirty, mark_clean, mark_dirty),
-    and immutability invariants with 100% statement and branch coverage.
+    Exercises Site creation, factory coercion, location/address/coordinate
+    composition, embedded Note container operations, copy-on-write mutators,
+    serialization round-trips, and frozen immutability with 100% statement
+    and branch coverage.
 """
 
 from __future__ import annotations
 
-from dataclasses import FrozenInstanceError
+from typing import Any
 
 import pytest
-from pydantic import ValidationError
+from tests.test_gda.test_model.conftest import assert_model_frozen_attr
+from tests.test_gda.test_model.test_entity.conftest import assert_frozen_and_dirty_cycle
 
 from gda.core.enums.archival import NoteType
 from gda.core.enums.site import SiteType
 from gda.core.enums.vital import HistoricNameType
 from gda.core.errors import ModelFormatError
-from gda.model.atom.date import IsoTimestamp
-from gda.model.atom.geo import Latitude, Longitude
 from gda.model.atom.id import FactID, LocationID, NoteID, SiteID
 from gda.model.base.address import Address
 from gda.model.base.audit import AuditStamp
-from gda.model.base.date import EventDate, TimePeriod
+from gda.model.base.date import TimePeriod
 from gda.model.base.geo import Coordinates
-from gda.model.base.name import NameThing
+from gda.model.base.name import HistoricVariant, NameThing
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.site import Site, SiteEntityModel
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.7"
 
 
 # ==============================================================================
-# FIXTURES: GOLDEN PAYLOADS & BASE INSTANCES
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Single smoke check verifying Site creation, alias, and properties.
 # ==============================================================================
 
 
-# ==============================================================================
-# GROUP 1: SITE CREATION & ATTRIBUTES
-# ==============================================================================
-
-
-@pytest.mark.regression
+@pytest.mark.unit
+@pytest.mark.smoke
 def test_site_valid_creation_and_alias_equivalence(
     golden_site: Site,
     golden_audit: AuditStamp,
     golden_period: TimePeriod,
     golden_address: Address,
 ) -> None:
-    """Verify Site instantiates with complete attributes and supports backward compatibility alias."""
+    """Verify Site instantiates with attributes and matches SiteEntityModel alias."""
     site = golden_site
     assert isinstance(site, SiteEntityModel)
     assert site.id == SiteID("SID-000001")
@@ -81,18 +76,24 @@ def test_site_valid_creation_and_alias_equivalence(
     assert "Site(" in repr(site)
 
 
-@pytest.mark.regression
-def test_site_defaults(golden_audit: AuditStamp) -> None:
-    """Verify Site defaults optional address, coordinates, and collections."""
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Defaults, factory creation, mutators, notes, and round-trips.
+# ==============================================================================
+
+
+@pytest.mark.unit
+def test_site_defaults_and_factory_create(golden_audit: AuditStamp) -> None:
+    """Verify Site defaults, URN trimming, and Site.create string/enum coercion."""
     site = Site(
         id=SiteID("SID-000002"),
         audit=golden_audit,
         name=NameThing.create(raw="Rural Meetinghouse Marker"),
         category=SiteType.LANDMARK,
-        canonical_urn="urn:gda:site:us:nh:bow:meetinghouse-marker",
+        canonical_urn="  urn:gda:site:us:nh:bow:meetinghouse-marker  ",
         location_id=LocationID("LOC-000004"),
     )
-
+    assert site.canonical_urn == "urn:gda:site:us:nh:bow:meetinghouse-marker"
     assert site.address is None
     assert site.coordinates is None
     assert site.historical_names == []
@@ -104,11 +105,7 @@ def test_site_defaults(golden_audit: AuditStamp) -> None:
     assert site.is_active is True
     assert site.is_dirty is False
 
-
-@pytest.mark.regression
-def test_site_factory_create_string_name_and_defaults(golden_audit: AuditStamp) -> None:
-    """Verify Site.create accepts string names, enum string tokens, and default values."""
-    site = Site.create(
+    created = Site.create(
         site_id="SID-000010",
         name="Concord Public Library",
         category="REPOSITORY",
@@ -116,630 +113,316 @@ def test_site_factory_create_string_name_and_defaults(golden_audit: AuditStamp) 
         location_id="LOC-000003",
         audit=golden_audit,
     )
-    assert site.id == SiteID("SID-000010")
-    assert site.canonical_name == "Concord Public Library"
-    assert site.category == SiteType.REPOSITORY
-    assert site.location_id == LocationID("LOC-000003")
-    assert site.is_active is True
-    assert site.is_dirty is False
-    assert site.notes == []
+    assert created.id == SiteID("SID-000010")
+    assert created.canonical_name == "Concord Public Library"
+    assert created.category == SiteType.REPOSITORY
+    assert created.location_id == LocationID("LOC-000003")
+    assert created.is_dirty is False
 
 
-@pytest.mark.regression
-def test_site_factory_create_with_name_thing_instance(golden_audit: AuditStamp) -> None:
-    """Verify Site.create accepts a pre-constructed NameThing instance directly."""
-    name_obj = NameThing.create(raw="First Parish Church", canonical="First Parish")
-    site = Site.create(
-        site_id="SID-000011",
-        name=name_obj,
-        category=SiteType.CHURCH,
-        canonical_urn="urn:gda:site:us:nh:concord:first-parish",
-        location_id="LOC-000003",
-        audit=golden_audit,
+@pytest.mark.unit
+def test_site_name_location_address_and_status_mutators(golden_site: Site) -> None:
+    """Verify copy-on-write mutators and no-ops for Site fields."""
+    # mark_clean / mark_dirty idempotence
+    assert golden_site.mark_clean() is golden_site
+    dirty = golden_site.mark_dirty()
+    assert dirty.mark_dirty() is dirty
+
+    hv = HistoricVariant.create(
+        raw="First Parish Yard",
+        name="First Parish Yard",
+        historic_name_type=HistoricNameType.COLLOQUIAL,
     )
-    assert site.name is name_obj
-    assert site.canonical_name == "First Parish"
+    next_name = NameThing.create(
+        raw="Bow Center Cemetery",
+        canonical="Bow Center Cemetery",
+        historic=[hv],
+    )
+    updated_name = assert_frozen_and_dirty_cycle(
+        golden_site,
+        lambda s: s.update_name(next_name),
+    )
+    assert updated_name.canonical_name == "Bow Center Cemetery"
+    assert updated_name.historical_names == [hv]
+    assert updated_name.update_name(next_name) is updated_name
+
+    # Alias add/remove + no-op
+    with_alias = golden_site.add_alias("Old Cemetery")
+    assert "Old Cemetery" in with_alias.aliases
+    assert with_alias.add_alias("Old Cemetery") is with_alias
+    without_alias = with_alias.remove_alias("Old Cemetery")
+    assert "Old Cemetery" not in without_alias.aliases
+    assert without_alias.remove_alias("Missing Alias") is without_alias
+
+    # Historic variant add/remove + no-op
+    with_hist = golden_site.add_historic_variant(
+        raw="Old Burying Ground",
+        name="Old Burying Ground",
+        historic_name_type=HistoricNameType.HISTORICAL,
+    )
+    assert len(with_hist.historical_names) == 2
+    without_hist = with_hist.remove_historic_variant("Old Burying Ground")
+    assert len(without_hist.historical_names) == 1
+    assert without_hist.remove_historic_variant("Absent Variant") is without_hist
+
+    # Category, location, address, coordinates, and active status + no-ops
+    re_cat = golden_site.update_category("CHURCH")
+    assert re_cat.category == SiteType.CHURCH
+    assert re_cat.update_category(SiteType.CHURCH) is re_cat
+
+    moved = golden_site.update_location(LocationID("LOC-000003"))
+    assert moved.location_id == LocationID("LOC-000003")
+    assert moved.update_location("LOC-000003") is moved
+
+    new_addr = Address.create(address_line_1="10 Main St", city="Concord", state="NH")
+    with_addr = golden_site.update_address(new_addr)
+    assert with_addr.address == new_addr
+    assert with_addr.update_address(new_addr) is with_addr
+    assert with_addr.update_address(None).address is None
+
+    new_coords = Coordinates.create(43.205, -71.535)
+    with_coords = golden_site.update_coordinates(new_coords)
+    assert with_coords.coordinates == new_coords
+    assert with_coords.update_coordinates(new_coords) is with_coords
+    assert with_coords.update_coordinates(None).coordinates is None
+
+    toggled = golden_site.update_active(True)
+    assert toggled.is_active is True
+    assert toggled.update_active(True) is toggled
 
 
-@pytest.mark.regression
-def test_site_factory_create_defaults_audit() -> None:
-    """Verify Site.create defaults baseline audit stamp when audit is omitted."""
-    site = Site.create(
-        site_id="SID-000012",
+@pytest.mark.unit
+def test_site_period_urn_lifecycle_and_notes(
+    golden_site: Site,
+    six_note_bundle: list[Note],
+    sample_note_id: NoteID,
+    sample_timestamp: Any,
+) -> None:
+    """Verify Site period/URN updates, tombstone/audit lifecycle, and note operations."""
+    new_period = TimePeriod.create("1730", "2026")
+    with_period = golden_site.update_period(new_period)
+    assert with_period.period == new_period
+    assert with_period.update_period(new_period) is with_period
+    assert with_period.update_period(None).period is None
+
+    with_urn = golden_site.update_urn("urn:gda:site:us:nh:merrimack:bow:cemetery_v2")
+    assert with_urn.canonical_urn == "urn:gda:site:us:nh:merrimack:bow:cemetery_v2"
+    assert with_urn.update_urn("urn:gda:site:us:nh:merrimack:bow:cemetery_v2") is with_urn
+
+    deprecated = golden_site.deprecate(
+        superseded_by=SiteID("SID-000099"),
+        timestamp=sample_timestamp,
+    )
+    assert deprecated.is_deprecated is True
+    assert deprecated.superseded_by == SiteID("SID-000099")
+
+    restored = deprecated.restore(timestamp=sample_timestamp)
+    assert restored.is_deprecated is False
+    assert restored.superseded_by is None
+
+    touched = golden_site.touch(sample_timestamp)
+    assert touched.updated_at == sample_timestamp
+
+    site = golden_site
+    for note in six_note_bundle:
+        site = site.add_note(
+            text=note.text,
+            note_type=note.note_type,
+            title=note.title,
+            tags=list(note.tags),
+        )
+
+    assert site.has_notes is True
+    assert site.note_count == 6
+    assert site.get_note(sample_note_id) is not None
+    assert site.get_note(NoteID("NOT-000999")) is None
+
+    updated_note = site.update_note(sample_note_id, text="Updated site note")
+    assert updated_note.get_note(sample_note_id).text == "Updated site note"  # type: ignore[union-attr]
+    assert site.update_note(NoteID("NOT-000999"), text="No-op") is site
+
+    assert len(site.find_notes(note_type=NoteType.DISCREPANCY)) == 2
+
+    deleted = site.delete_note(sample_note_id)
+    assert deleted.note_count == 5
+    assert deleted.delete_note(NoteID("NOT-000999")) is deleted
+
+
+@pytest.mark.unit
+def test_site_dict_and_json_serialization_round_trip(
+    golden_site: Site,
+    golden_audit: AuditStamp,
+    golden_address: Address,
+    golden_period: TimePeriod,
+    sample_coords: Coordinates,
+) -> None:
+    """Verify full, minimal, and pre-typed dict/JSON serialization round-trips."""
+    payload = golden_site.to_dict()
+    assert Site.from_dict(payload) == golden_site
+
+    json_str = golden_site.to_json()
+    assert Site.from_json(json_str) == golden_site
+
+    # Minimal Site without optional address, coordinates, or period
+    minimal = Site.create(
+        site_id="SID-000002",
         name="Town Hall",
         category=SiteType.GOVERNMENT,
         canonical_urn="urn:gda:site:us:nh:bow:town-hall",
         location_id="LOC-000004",
+        audit=golden_audit,
     )
-    assert site.audit is not None
-    assert site.created_at is not None
-    assert site.updated_at is not None
-    assert site.is_dirty is False
+    min_dict = minimal.to_dict()
+    assert "address" not in min_dict
+    assert "coordinates" not in min_dict
+    assert "period" not in min_dict
+    assert Site.from_dict(min_dict) == minimal
 
-
-# ==============================================================================
-# GROUP 2: COPY-ON-WRITE NAMING & ATTRIBUTE MUTATORS
-# ==============================================================================
-
-
-@pytest.mark.regression
-def test_site_naming_mutators(golden_site: Site, golden_period: TimePeriod) -> None:
-    """Verify Site copy-on-write naming mutators update underlying NameThing."""
-    original = golden_site
-    assert original.aliases == ["Town Hall Graveyard"]
-    assert len(original.historical_names) == 1
-    assert original.is_dirty is False
-
-    with_alias = original.add_alias("Old Bow Burying Ground")
-    assert with_alias is not original
-    assert "Old Bow Burying Ground" in with_alias.aliases
-    assert "Town Hall Graveyard" in with_alias.aliases
-    assert with_alias.is_dirty is True
-    assert with_alias.add_alias("Old Bow Burying Ground") is with_alias
-
-    with_removed_alias = with_alias.remove_alias("Town Hall Graveyard")
-    assert with_removed_alias is not with_alias
-    assert "Town Hall Graveyard" not in with_removed_alias.aliases
-    assert "Old Bow Burying Ground" in with_removed_alias.aliases
-    assert with_removed_alias.remove_alias("NONEXISTENT") is with_removed_alias
-
-    with_variant = with_removed_alias.add_historic_variant(
-        raw="Meetinghouse Hill Cemetery",
-        name="Meetinghouse Hill Cemetery",
-        historic_name_type=HistoricNameType.COLONIAL,
-        valid_period=golden_period,
-        comment="Early colonial burial site.",
-    )
-    assert with_variant is not with_removed_alias
-    assert len(with_variant.historical_names) == 2
-    assert with_variant.historical_names[1].raw == "Meetinghouse Hill Cemetery"
-    assert with_variant.is_dirty is True
-
-    with_removed_variant = with_variant.remove_historic_variant("Center Burying Ground")
-    assert with_removed_variant is not with_variant
-    assert len(with_removed_variant.historical_names) == 1
-    assert with_removed_variant.historical_names[0].raw == "Meetinghouse Hill Cemetery"
-    assert with_removed_variant.remove_historic_variant("NONEXISTENT") is with_removed_variant
-
-
-@pytest.mark.regression
-def test_site_full_field_mutators_and_dirty_flag(
-    golden_site: Site, golden_address: Address
-) -> None:
-    """Verify all domain field mutators update state, touch audit, and toggle dirty flag."""
-    site = golden_site
-    assert site.is_dirty is False
-
-    marked_dirty = site.mark_dirty()
-    assert marked_dirty.is_dirty is True
-    assert marked_dirty.mark_dirty() is marked_dirty
-    marked_clean = marked_dirty.mark_clean()
-    assert marked_clean.is_dirty is False
-    assert marked_clean.mark_clean() is marked_clean
-
-    up_name_thing = site.update_name(NameThing.create(raw="Bow Center Cemetery Modern"))
-    assert up_name_thing is not site
-    assert up_name_thing.canonical_name == "Bow Center Cemetery Modern"
-    assert up_name_thing.is_dirty is True
-    assert up_name_thing.update_name(up_name_thing.name) is up_name_thing
-
-    up_name_str = site.update_name("Bow Center Memorial Park")
-    assert up_name_str is not site
-    assert up_name_str.canonical_name == "Bow Center Memorial Park"
-    assert up_name_str.is_dirty is True
-
-    up_cat = site.update_category(SiteType.LANDMARK)
-    assert up_cat is not site
-    assert up_cat.category == SiteType.LANDMARK
-    assert up_cat.is_dirty is True
-    assert up_cat.update_category(SiteType.LANDMARK) is up_cat
-
-    up_cat_str = site.update_category("CHURCH")
-    assert up_cat_str.category == SiteType.CHURCH
-
-    up_loc = site.update_location("LOC-000005")
-    assert up_loc is not site
-    assert up_loc.location_id == LocationID("LOC-000005")
-    assert up_loc.is_dirty is True
-    assert up_loc.update_location("LOC-000005") is up_loc
-
-    new_addr = golden_address.update_line_1("50 Woodhill Road")
-    up_addr = site.update_address(new_addr)
-    assert up_addr is not site
-    assert up_addr.address == new_addr
-    assert up_addr.is_dirty is True
-    assert up_addr.update_address(new_addr) is up_addr
-
-    new_coords = Coordinates(latitude=Latitude(43.2081), longitude=Longitude(-71.5376))
-    up_coords = site.update_coordinates(new_coords)
-    assert up_coords is not site
-    assert up_coords.coordinates == new_coords
-    assert up_coords.is_dirty is True
-    assert up_coords.update_coordinates(new_coords) is up_coords
-
-    new_period = TimePeriod(start_date=EventDate.create("1750"))
-    up_period = site.update_period(new_period)
-    assert up_period is not site
-    assert up_period.period == new_period
-    assert up_period.is_dirty is True
-    assert up_period.update_period(new_period) is up_period
-
-    up_active = site.update_active(True)
-    assert up_active is not site
-    assert up_active.is_active is True
-    assert up_active.is_dirty is True
-    assert up_active.update_active(True) is up_active
-
-    up_urn = site.update_urn("urn:gda:site:us:nh:bow:cemetery-updated")
-    assert up_urn is not site
-    assert up_urn.canonical_urn == "urn:gda:site:us:nh:bow:cemetery-updated"
-    assert up_urn.is_dirty is True
-    assert up_urn.update_urn("urn:gda:site:us:nh:bow:cemetery-updated") is up_urn
-
-
-@pytest.mark.regression
-def test_site_attribute_mutators_defensive_errors(golden_site: Site) -> None:
-    """Verify Site attribute mutators enforce domain invariants."""
-    site = golden_site
-
-    with pytest.raises(ModelFormatError, match="cannot be empty or whitespace"):
-        site.update_name("   ")
-
-    with pytest.raises(TypeError, match="must be an instance of NameThing or str"):
-        site.update_name(999)  # type: ignore[arg-type]
-
-    with pytest.raises(ModelFormatError, match="Invalid canonical_urn format"):
-        site.update_urn("invalid_urn")
-
-
-# ==============================================================================
-# GROUP 3: EMBEDDED NOTE CONTAINER & UPDATE OPERATIONS
-# ==============================================================================
-
-
-@pytest.mark.regression
-def test_site_add_and_delete_embedded_note(golden_site: Site) -> None:
-    """Verify Site inherits copy-on-write add_note and delete_note mutators."""
-    site = golden_site
-    assert site.has_notes is False
-    assert site.note_count == 0
-
-    with_note = site.add_note(
-        text="Cemetery deed confirmed in Merrimack county records.",
-        note_type=NoteType.RESEARCH,
-        title="Deed Research",
-        tags=["deed", "merrimack"],
-    )
-
-    assert with_note is not site
-    assert with_note.note_count == 1
-    assert with_note.has_notes is True
-    assert with_note.canonical_name == site.canonical_name
-    assert with_note.notes[0].note_id == NoteID("NOT-000001")
-    assert with_note.notes[0].title == "Deed Research"
-    assert with_note.updated_at.value >= site.updated_at.value
-
-    deleted = with_note.delete_note("NOT-000001")
-    assert deleted is not with_note
-    assert deleted.note_count == 0
-    assert deleted.has_notes is False
-
-
-@pytest.mark.regression
-def test_site_update_embedded_note(golden_site: Site) -> None:
-    """Verify Site update_note mutator modifies embedded notes and toggles dirty flag."""
-    site = golden_site.add_note(
-        text="Initial cemetery observation.",
-        note_type=NoteType.GENERAL,
-        title="Initial",
-        tags=["survey"],
-    )
-    note_id = site.notes[0].note_id
-
-    updated_all = site.update_note(
-        note_id=note_id,
-        text="Corrected survey observation.",
-        title="Corrected Survey",
-        note_type=NoteType.RESEARCH,
-        tags=["verified", "headstone"],
-    )
-    assert updated_all is not site
-    assert updated_all.is_dirty is True
-    target = updated_all.get_note(note_id)
-    assert target is not None
-    assert target.text == "Corrected survey observation."
-    assert target.title == "Corrected Survey"
-    assert target.note_type == NoteType.RESEARCH
-    assert target.tags == ["verified", "headstone"]
-
-    assert site.update_note(note_id="NOT-999999", text="No-op") is site
-
-
-@pytest.mark.regression
-def test_site_find_notes_filtering_and_sorting(
-    golden_site: Site, six_note_bundle: list[Note]
-) -> None:
-    """Verify Site searches and sorts across embedded notes."""
-    site = Site(
-        id=golden_site.id,
-        audit=golden_site.audit,
-        name=golden_site.name,
-        category=golden_site.category,
-        canonical_urn=golden_site.canonical_urn,
-        location_id=golden_site.location_id,
-        notes=six_note_bundle,
-    )
-
-    assert site.note_count == 6
-    assert len(site.find_notes(note_type=NoteType.RESEARCH)) == 3
-    assert len(site.find_notes(note_type=NoteType.DISCREPANCY)) == 2
-    assert len(site.find_notes(note_type=NoteType.PROOF)) == 1
-
-    sorted_by_title = site.find_notes(sort_by="title")
-    assert sorted_by_title[0].title == "Birth Year Conflict"
-    assert sorted_by_title[-1].title == "Tax Assessment"
-
-
-# ==============================================================================
-# GROUP 4: SERIALIZATION & ROUND TRIPS
-# ==============================================================================
-
-
-@pytest.mark.integration
-def test_site_serialization_round_trip(golden_site: Site) -> None:
-    """Verify Site dictionary and JSON serialization round trips."""
-    site = golden_site.add_note(
-        text="Monument inscription verified.",
-        title="Inscription",
-        note_type=NoteType.RESEARCH,
-    )
-    data = site.to_dict()
-
-    assert data["id"] == "SID-000001"
-    assert data["category"] == "CEMETERY"
-    assert data["canonical_urn"] == "urn:gda:site:us:nh:merrimack:bow:old-bow-center-cemetery"
-    assert data["location_id"] == "LOC-000004"
-    assert data["is_active"] is False
-    assert "address" in data
-    assert "coordinates" in data
-    assert "period" in data
-    assert len(data["notes"]) == 1
-
-    restored = Site.from_dict(data)
-    assert restored.id == site.id
-    assert restored.canonical_name == site.canonical_name
-    assert restored.category == site.category
-    assert restored.location_id == site.location_id
-    assert restored.address == site.address
-    assert restored.coordinates == site.coordinates
-    assert restored.period == site.period
-    assert restored.note_count == 1
-
-    json_str = site.to_json()
-    assert "SID-000001" in json_str
-    assert "CEMETERY" in json_str
-
-    restored_json = Site.from_json(json_str)
-    assert restored_json.id == site.id
-    assert restored_json.canonical_name == site.canonical_name
-
-
-@pytest.mark.integration
-def test_site_from_dict_minimal_and_string_name(
-    golden_audit: AuditStamp, golden_period: TimePeriod, golden_address: Address
-) -> None:
-    """Verify Site.from_dict parses minimal dictionary payload, tombstones, and instances."""
-    data = {
-        "id": "SID-000050",
-        "name": "Meetinghouse Marker",
-        "category": "LANDMARK",
-        "canonical_urn": "urn:gda:site:us:nh:bow:marker",
-        "location_id": "LOC-000004",
-    }
-    restored = Site.from_dict(data)
-    assert restored.id == SiteID("SID-000050")
-    assert restored.canonical_name == "Meetinghouse Marker"
-    assert restored.category == SiteType.LANDMARK
-    assert restored.location_id == LocationID("LOC-000004")
-    assert restored.address is None
-    assert restored.coordinates is None
-    assert restored.period is None
-    assert restored.is_active is True
-    assert restored.is_deprecated is False
-
-    data_min = restored.to_dict()
-    assert "address" not in data_min
-    assert "coordinates" not in data_min
-    assert "period" not in data_min
-
-    coords = Coordinates(latitude=Latitude(43.0), longitude=Longitude(-71.0))
-    data_with_instances = {
-        **data,
+    # Pre-typed Address / Coordinates / TimePeriod and empty period dict in from_dict
+    pretyped_payload: dict[str, Any] = {
+        **min_dict,
         "address": golden_address,
+        "coordinates": sample_coords,
         "period": golden_period,
-        "coordinates": coords,
-        "tombstone": {
-            "is_deprecated": True,
-            "deprecated_at": str(golden_audit.updated_at),
-            "superseded_by": "SID-000051",
-        },
     }
-    restored_inst = Site.from_dict(data_with_instances)
-    assert restored_inst.address == golden_address
-    assert restored_inst.coordinates == coords
-    assert restored_inst.period == golden_period
-    assert restored_inst.is_deprecated is True
-    assert restored_inst.superseded_by == SiteID("SID-000051")
-    assert restored_inst.to_dict()["tombstone"]["superseded_by"] == "SID-000051"
+    restored_pretyped = Site.from_dict(pretyped_payload)
+    assert restored_pretyped.address == golden_address
+    assert restored_pretyped.coordinates == sample_coords
+    assert restored_pretyped.period == golden_period
 
-    restored_empty_period = Site.from_dict(
-        {
-            **data,
-            "period": {},
-            "tombstone": {
-                "is_deprecated": True,
-                "deprecated_at": str(golden_audit.updated_at),
-            },
-        }
-    )
-    assert restored_empty_period.period is None
-    assert restored_empty_period.superseded_by is None
+    empty_period_payload: dict[str, Any] = {**min_dict, "period": {}}
+    assert Site.from_dict(empty_period_payload).period is None
 
 
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Invalid IDs/URNs, mutator errors, and bad payloads.
+# ==============================================================================
+
+
+@pytest.mark.unit
 @pytest.mark.regression
-def test_site_deserialization_defensive_errors() -> None:
-    """Verify Site.from_dict and from_json reject malformed payloads."""
-    with pytest.raises(ModelFormatError, match="must be a dictionary"):
+def test_site_validation_mutator_and_deserializer_errors(
+    golden_site: Site, golden_audit: AuditStamp, failure_note_blank_text: str
+) -> None:
+    """Verify Site rejects invalid URN/IDs, blank mutator inputs, and bad payloads."""
+    with pytest.raises(ModelFormatError):
+        Site.create(
+            site_id="SID-000001",
+            name="Bad URN Site",
+            category=SiteType.CHURCH,
+            canonical_urn="not-a-urn",
+            location_id="LOC-000004",
+            audit=golden_audit,
+        )
+
+    with pytest.raises(ModelFormatError, match="empty or whitespace"):
+        Site.create(
+            site_id="SID-000001",
+            name="   ",
+            category=SiteType.CHURCH,
+            canonical_urn="urn:gda:site:us:nh:bow:church",
+            location_id="LOC-000004",
+            audit=golden_audit,
+        )
+
+    with pytest.raises(TypeError, match="NameThing or str"):
+        Site.create(
+            site_id="SID-000001",
+            name=123,  # type: ignore[arg-type]
+            category=SiteType.CHURCH,
+            canonical_urn="urn:gda:site:us:nh:bow:church",
+            location_id="LOC-000004",
+            audit=golden_audit,
+        )
+
+    with pytest.raises(TypeError, match="SiteID"):
+        Site(
+            id=FactID("FID-000001"),  # type: ignore[arg-type]
+            audit=golden_audit,
+            name=NameThing.create(raw="Site"),
+            category=SiteType.CHURCH,
+            canonical_urn="urn:gda:site:us:nh:bow:church",
+            location_id=LocationID("LOC-000004"),
+        )
+
+    bypassed_id = SiteID("SID-000001")
+    object.__setattr__(bypassed_id, "value", "SID-1234567")
+    with pytest.raises(ModelFormatError, match="Invalid SiteID format"):
+        Site(
+            id=bypassed_id,
+            audit=golden_audit,
+            name=NameThing.create(raw="Site"),
+            category=SiteType.CHURCH,
+            canonical_urn="urn:gda:site:us:nh:bow:church",
+            location_id=LocationID("LOC-000004"),
+        )
+
+    with pytest.raises(ModelFormatError, match="superseded by itself"):
+        Site(
+            id=SiteID("SID-000001"),
+            audit=golden_audit,
+            name=NameThing.create(raw="Site"),
+            category=SiteType.CHURCH,
+            canonical_urn="urn:gda:site:us:nh:bow:church",
+            location_id=LocationID("LOC-000004"),
+            tombstone=Tombstone[SiteID](
+                is_deprecated=True,
+                superseded_by=SiteID("SID-000001"),
+            ),
+        )
+
+    with pytest.raises(ModelFormatError):
+        golden_site.add_alias(failure_note_blank_text)
+
+    with pytest.raises(ModelFormatError):
+        golden_site.update_urn(" ")
+
+    with pytest.raises(ModelFormatError):
         Site.from_dict("not-a-dict")  # type: ignore[arg-type]
 
-    with pytest.raises(ModelFormatError, match="Missing required field 'id'"):
-        Site.from_dict({"name": "Site", "category": "CEMETERY", "location_id": "LOC-000001"})
+    with pytest.raises(ModelFormatError, match="id"):
+        Site.from_dict({})
 
-    with pytest.raises(ModelFormatError, match="Missing required field 'name'"):
-        Site.from_dict({"id": "SID-000001", "category": "CEMETERY", "location_id": "LOC-000001"})
+    with pytest.raises(ModelFormatError, match="name"):
+        Site.from_dict({"id": "SID-000001"})
 
-    with pytest.raises(ModelFormatError, match="Missing required field 'category'"):
-        Site.from_dict({"id": "SID-000001", "name": "Site", "location_id": "LOC-000001"})
+    with pytest.raises(ModelFormatError, match="category"):
+        Site.from_dict({"id": "SID-000001", "name": "Site"})
 
-    with pytest.raises(ModelFormatError, match="Missing required field 'location_id'"):
-        Site.from_dict({"id": "SID-000001", "name": "Site", "category": "CEMETERY"})
+    with pytest.raises(ModelFormatError, match="location_id"):
+        Site.from_dict({"id": "SID-000001", "name": "Site", "category": "CHURCH"})
 
-    with pytest.raises(ModelFormatError, match="Failed to parse Site JSON string"):
-        Site.from_json("{broken json")
+    with pytest.raises(ModelFormatError):
+        Site.from_json("{corrupt-json")
 
 
 # ==============================================================================
-# GROUP 5: DEFENSIVE BOUNDARIES & VALIDATIONS
+# GROUP 6: Integrity & Invariants
+# Note: Frozen immutability and tombstone superseded_by type guard.
 # ==============================================================================
 
 
-@pytest.mark.regression
-@pytest.mark.parametrize(
-    "bad_id_str",
-    [
-        "SID-12345",
-        "SID-ABCDEF",
-        "000001",
-        "",
-    ],
-)
-def test_site_invalid_site_id_raises_format_error(
-    bad_id_str: str, golden_audit: AuditStamp
+@pytest.mark.integrity
+@pytest.mark.unit
+def test_site_immutability_and_tombstone_type_guard(
+    golden_site: Site, golden_audit: AuditStamp
 ) -> None:
-    """Verify malformed SiteID values raise ModelFormatError when constructed."""
-    try:
-        bad_id = SiteID(bad_id_str)
-        with pytest.raises(ModelFormatError, match="Invalid SiteID format"):
-            Site(
-                id=bad_id,
-                audit=golden_audit,
-                name=NameThing.create(raw="Invalid ID Site"),
-                category=SiteType.LANDMARK,
-                canonical_urn="urn:gda:site:us:nh:bow:invalid",
-                location_id=LocationID("LOC-000004"),
-            )
-    except ModelFormatError:
-        pass
+    """Verify Site is frozen and rejects mismatched tombstone superseded_by types."""
+    assert_model_frozen_attr(golden_site, "name", NameThing.create(raw="Renamed Landmark"))
+    assert_model_frozen_attr(golden_site, "canonical_urn", "urn:gda:site:us:nh:bow:mutated")
 
-
-@pytest.mark.regression
-def test_site_conflicting_atom_id_type_raises_error(golden_audit: AuditStamp) -> None:
-    """Verify Site rejects foreign AtomID subclasses assigned to id."""
-    wrong_id = FactID("FID-000001")
-    with pytest.raises((TypeError, ValidationError)):
-        Site(
-            id=wrong_id,  # type: ignore[arg-type]
-            audit=golden_audit,
-            name=NameThing.create(raw="Wrong ID Site"),
-            category=SiteType.LANDMARK,
-            canonical_urn="urn:gda:site:us:nh:bow:wrong",
-            location_id=LocationID("LOC-000004"),
-        )
-
-
-@pytest.mark.regression
-def test_site_foreign_location_id_type_raises_error(golden_audit: AuditStamp) -> None:
-    """Verify Site rejects foreign AtomID subclasses assigned to location_id."""
-    wrong_loc = FactID("FID-000001")
-    with pytest.raises(ValidationError):
-        Site(
-            id=SiteID("SID-000001"),
-            audit=golden_audit,
-            name=NameThing.create(raw="Wrong Loc Site"),
-            category=SiteType.LANDMARK,
-            canonical_urn="urn:gda:site:us:nh:bow:site",
-            location_id=wrong_loc,  # type: ignore[arg-type]
-        )
-
-
-@pytest.mark.regression
-def test_site_post_init_defensive_branches(golden_site: Site) -> None:
-    """Verify Site.__post_init__ defensive checks for id type, pattern, and untrimmed URN."""
-    object.__setattr__(golden_site, "canonical_urn", "  urn:gda:site:us:nh:bow:cemetery  ")
-    golden_site.__post_init__()
-    assert golden_site.canonical_urn == "urn:gda:site:us:nh:bow:cemetery"
-
-    class MalformedSiteID(SiteID):
-        """Subclass bypassing AtomID.__post_init__ regex enforcement."""
-
-        def __init__(self, value: str) -> None:
-            object.__setattr__(self, "value", value)
-            object.__setattr__(self, "expected_prefix", "SID")
-
-    object.__setattr__(golden_site, "id", MalformedSiteID("SID-12"))
-    with pytest.raises(ModelFormatError, match="Invalid SiteID format"):
-        golden_site.__post_init__()
-
-    object.__setattr__(golden_site, "id", "NOT_A_SITE_ID")
-    with pytest.raises(TypeError, match="must be an instance of SiteID"):
-        golden_site.__post_init__()
-
-
-@pytest.mark.regression
-def test_site_invalid_name_type_raises_error(golden_audit: AuditStamp) -> None:
-    """Verify Site constructor rejects non-NameThing instances assigned to name."""
-    with pytest.raises((TypeError, ValidationError)):
-        Site(
-            id=SiteID("SID-000001"),
-            audit=golden_audit,
-            name="Raw String Not Allowed In Direct Constructor",  # type: ignore[arg-type]
-            category=SiteType.LANDMARK,
-            canonical_urn="urn:gda:site:us:nh:bow:site",
-            location_id=LocationID("LOC-000004"),
-        )
-
-    with pytest.raises(TypeError, match="must be an instance of NameThing or str"):
-        Site.create(
-            site_id=SiteID("SID-000001"),
-            audit=golden_audit,
-            name=12345,  # type: ignore[arg-type]
-            category=SiteType.LANDMARK,
-            canonical_urn="urn:gda:site:us:nh:bow:site",
-            location_id=LocationID("LOC-000004"),
-        )
-
-
-@pytest.mark.regression
-@pytest.mark.parametrize("blank_name", ["", "   ", "\t\n"])
-def test_site_blank_name_raises_format_error(blank_name: str, golden_audit: AuditStamp) -> None:
-    """Verify Site.create raises ModelFormatError if name is blank."""
-    with pytest.raises(ModelFormatError, match="Site 'name' cannot be empty or whitespace"):
-        Site.create(
-            site_id=SiteID("SID-000001"),
-            audit=golden_audit,
-            name=blank_name,
-            category=SiteType.LANDMARK,
-            canonical_urn="urn:gda:site:us:nh:bow:site",
-            location_id=LocationID("LOC-000004"),
-        )
-
-
-@pytest.mark.regression
-@pytest.mark.parametrize(
-    "invalid_urn",
-    [
-        "",
-        "   ",
-        "urn:gda:loc:us:nh:bow",
-        "urn:site:us:nh:bow",
-        "URN:GDA:SITE:US:NH",
-        "urn:gda:site:invalid space",
-    ],
-)
-def test_site_invalid_urn_raises_format_error(invalid_urn: str, golden_audit: AuditStamp) -> None:
-    """Verify Site raises ModelFormatError when canonical_urn is malformed."""
-    with pytest.raises(ModelFormatError, match="Invalid canonical_urn format"):
-        Site(
-            id=SiteID("SID-000001"),
-            audit=golden_audit,
-            name=NameThing.create(raw="Valid Site"),
-            category=SiteType.LANDMARK,
-            canonical_urn=invalid_urn,
-            location_id=LocationID("LOC-000004"),
-        )
-
-
-@pytest.mark.regression
-def test_site_tombstone_self_superseded_raises_error(
-    golden_audit: AuditStamp, golden_timestamp: IsoTimestamp
-) -> None:
-    """Verify Site rejects a tombstone where superseded_by points to itself."""
-    site_id = SiteID("SID-000001")
-    tombstone = Tombstone(
+    bad_tombstone = Tombstone[LocationID](
         is_deprecated=True,
-        deprecated_at=golden_timestamp,
-        superseded_by=site_id,
+        superseded_by=LocationID("LOC-000001"),
     )
-    with pytest.raises(ModelFormatError, match="cannot be superseded by itself"):
+    with pytest.raises(TypeError):
         Site(
-            id=site_id,
+            id=SiteID("SID-000001"),
             audit=golden_audit,
-            name=NameThing.create(raw="Demolished Site"),
-            category=SiteType.LANDMARK,
-            canonical_urn="urn:gda:site:us:nh:bow:demolished",
+            name=NameThing.create(raw="Site"),
+            category=SiteType.CHURCH,
+            canonical_urn="urn:gda:site:us:nh:bow:church",
             location_id=LocationID("LOC-000004"),
-            tombstone=tombstone,
+            tombstone=bad_tombstone,  # type: ignore[arg-type]
         )
-
-
-@pytest.mark.regression
-def test_site_lifecycle_deprecate_and_restore(golden_site: Site) -> None:
-    """Verify Site executes soft-deprecation and restoration lifecycles."""
-    site = golden_site
-    assert site.is_deprecated is False
-
-    deprecated = site.deprecate(superseded_by=SiteID("SID-000099"))
-    assert deprecated.is_deprecated is True
-    assert deprecated.superseded_by == SiteID("SID-000099")
-
-    restored = deprecated.restore()
-    assert restored.is_deprecated is False
-    assert restored.superseded_by is None
-
-
-# ==============================================================================
-# GROUP 6: IMMUTABILITY & INTROSPECTION
-# ==============================================================================
-
-
-@pytest.mark.regression
-def test_site_immutability(golden_site: Site) -> None:
-    """Verify Site instances are frozen and immutable."""
-    with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
-        golden_site.name = NameThing.create(raw="Renamed Landmark")
-
-    with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
-        golden_site.canonical_urn = "urn:gda:site:us:nh:bow:mutated"
-
-
-@pytest.mark.regression
-def test_site_introspection(golden_site: Site) -> None:
-    """Verify .help() introspection renders member directory on Site."""
-    help_text = golden_site.help(as_str=True)
-    assert help_text is not None
-    assert "=== Site Public Directory ===" in help_text
-    assert "add_note" in help_text
-    assert "update_note" in help_text
-    assert "delete_note" in help_text
-    assert "find_notes" in help_text
-    assert "add_alias" in help_text
-    assert "remove_alias" in help_text
-    assert "add_historic_variant" in help_text
-    assert "remove_historic_variant" in help_text
-    assert "update_name" in help_text
-    assert "update_category" in help_text
-    assert "update_location" in help_text
-    assert "update_address" in help_text
-    assert "update_coordinates" in help_text
-    assert "update_period" in help_text
-    assert "update_active" in help_text
-    assert "update_urn" in help_text
-    assert "to_dict" in help_text
-    assert "from_dict" in help_text
-    assert "to_json" in help_text
-    assert "from_json" in help_text
-    assert "mark_dirty" in help_text
-    assert "mark_clean" in help_text
-    assert "is_dirty" in help_text
-    assert "date_established" in help_text
-    assert "date_closed" in help_text

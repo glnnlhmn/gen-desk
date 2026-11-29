@@ -3,12 +3,13 @@
 Genealogical fact and life event entity model representing historical assertions.
 
 Operational Role:
-    Defines the Fact domain entity representing evidentiary assertions anchoring personas
-    and families to temporal events, micro/macro geographic sites, documentary citations,
-    and secondary participants. Inherits BaseEntity[FactID] lifecycle management,
-    audit stamping, soft-deprecation tombstones, and embedded Note collections.
-    Incorporates FactParticipant for contextual participant linkages, copy-on-write
-    mutators, full serialization parity, and explicit in-memory dirty tracking (_dirty).
+    Defines the Fact domain entity representing evidentiary assertions anchoring
+    personas and families to temporal events, micro/macro geographic sites,
+    documentary citations, and secondary participants. Inherits BaseEntity[FactID]
+    lifecycle management, audit stamping, soft-deprecation tombstones, and
+    embedded Note collections. Incorporates FactParticipant for contextual
+    participant linkages, copy-on-write mutators, full serialization parity,
+    and explicit in-memory dirty tracking (_dirty).
 """
 
 from __future__ import annotations
@@ -34,12 +35,16 @@ from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import FactID, FamilyID, IndividualID, LocationID, NoteID, SiteID
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate, TimePeriod
-from gda.model.base.entity import BaseEntity
+from gda.model.base.entity import (
+    BaseEntity,
+    deserialize_entity_envelope,
+    parse_json_object,
+)
 from gda.model.base.note import Note
 from gda.model.base.source import SourceReference
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 __all__ = ["Fact", "FactParticipant"]
 
@@ -55,6 +60,7 @@ _FACT_URN_PATTERN: re.Pattern[str] = ENTITY_URN_REGEXES["FID"]
 
 def _normalize_role(role: AssociatedRole | str) -> AssociatedRole:
     """Resolve enum member or raw string token to canonical AssociatedRole."""
+    # Delegate enum matching to Tier 0 coerce_enum and normalize failure message
     try:
         return coerce_enum(AssociatedRole, role, field_name="role")
     except ModelFormatError as exc:
@@ -63,6 +69,7 @@ def _normalize_role(role: AssociatedRole | str) -> AssociatedRole:
 
 def _normalize_fact_type(fact_type: FactType | str) -> FactType:
     """Resolve enum member or raw string token to canonical FactType."""
+    # Delegate enum matching to Tier 0 coerce_enum and normalize failure message
     try:
         return coerce_enum(FactType, fact_type, field_name="fact_type")
     except ModelFormatError as exc:
@@ -123,6 +130,7 @@ def _resolve_participants_payload(
     if participants is None:
         return []
     resolved: list[FactParticipant] = []
+    # Hydrate dict items while passing pre-validated FactParticipant objects through
     for p in participants:
         if isinstance(p, FactParticipant):
             resolved.append(p)
@@ -140,6 +148,7 @@ def _resolve_citations_payload(
     if citations is None:
         return []
     resolved: list[SourceReference] = []
+    # Hydrate dict items while passing pre-validated SourceReference objects through
     for c in citations:
         if isinstance(c, SourceReference):
             resolved.append(c)
@@ -205,26 +214,23 @@ class FactParticipant(IntrospectableMixin):
             if isinstance(individual_id, IndividualID)
             else IndividualID(individual_id)
         )
-        resolved_role = _normalize_role(role)
         return cls(
             individual_id=resolved_id,
-            role=resolved_role,
+            role=_normalize_role(role),
             notes=_opt_clean_str(notes),
         )
 
     def update_role(self, role: AssociatedRole | str) -> Self:
         """Return a new immutable copy with updated participation role."""
         resolved_role = _normalize_role(role)
-        if resolved_role == self.role:
-            return self
-        return replace(self, role=resolved_role)
+        # Preserve object identity on no-op role updates
+        return self if resolved_role == self.role else replace(self, role=resolved_role)
 
     def update_notes(self, notes: str | None) -> Self:
         """Return a new immutable copy with updated notes."""
         clean = _opt_clean_str(notes)
-        if clean == self.notes:
-            return self
-        return replace(self, notes=clean)
+        # Preserve object identity on no-op note updates
+        return self if clean == self.notes else replace(self, notes=clean)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize FactParticipant to a dictionary."""
@@ -232,6 +238,7 @@ class FactParticipant(IntrospectableMixin):
             "individual_id": self.individual_id.value,
             "role": self.role.value,
         }
+        # Omit optional notes key when unset to keep payloads compact
         if self.notes is not None:
             data["notes"] = self.notes
         return data
@@ -257,11 +264,7 @@ class FactParticipant(IntrospectableMixin):
     @classmethod
     def from_json(cls, payload: str) -> FactParticipant:
         """Deserialize a JSON string directly into a FactParticipant instance."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse FactParticipant JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_object(payload, entity_name="FactParticipant"))
 
     def __str__(self) -> str:
         suffix = f" ({self.notes})" if self.notes else ""
@@ -274,6 +277,7 @@ class FactParticipant(IntrospectableMixin):
         )
 
     def __lt__(self, other: Any) -> bool:
+        # Order deterministically by individual_id first, then role token
         if isinstance(other, FactParticipant):
             if self.individual_id != other.individual_id:
                 return self.individual_id < other.individual_id
@@ -286,8 +290,8 @@ class FactParticipant(IntrospectableMixin):
 # ==============================================================================
 
 
-def _validate_fact_identity_and_text(fact: Fact) -> None:
-    """Validate FactID prefix, canonical URN syntax, and non-empty title."""
+def _validate_fact_id_and_urn(fact: Fact) -> None:
+    """Validate FactID prefix and normalize canonical URN syntax."""
     if not isinstance(fact.id, FactID):
         raise TypeError(f"Fact 'id' must be an instance of FactID, got {type(fact.id).__name__}.")
 
@@ -301,12 +305,17 @@ def _validate_fact_identity_and_text(fact: Fact) -> None:
             f"Invalid canonical_urn format: '{fact.canonical_urn}'. "
             "Must match 'urn:gda:fact:<slug>'."
         )
+    # Normalize leading/trailing URN whitespace on frozen instances during init
     if clean_urn != fact.canonical_urn:
         object.__setattr__(fact, "canonical_urn", clean_urn)
 
+
+def _validate_fact_title(fact: Fact) -> None:
+    """Validate and normalize non-empty Fact title text."""
     clean_title = fact.title.strip() if fact.title else ""
     if not clean_title:
         raise ModelFormatError("Fact 'title' cannot be empty or whitespace.")
+    # Normalize leading/trailing title whitespace on frozen instances during init
     if clean_title != fact.title:
         object.__setattr__(fact, "title", clean_title)
 
@@ -411,8 +420,13 @@ class Fact(BaseEntity[FactID]):
     def __post_init__(self) -> None:
         """Enforce domain invariants, participant uniqueness, and relational integrity."""
         super().__post_init__()
-        _validate_fact_identity_and_text(self)
+        _validate_fact_id_and_urn(self)
+        _validate_fact_title(self)
         _validate_fact_relationships(self)
+
+    # ==========================================================================
+    # PROPERTIES
+    # ==========================================================================
 
     @property
     def participant_ids(self) -> list[IndividualID]:
@@ -447,6 +461,7 @@ class Fact(BaseEntity[FactID]):
     @property
     def year_lower_bound(self) -> int | None:
         """Extract earliest calendar year from date atom or time period bounds."""
+        # Extract start year from either single EventDate or bounded TimePeriod
         if isinstance(self.date, EventDate):
             return parse_iso_date_parts(self.date.date.value)[0]
         if isinstance(self.date, TimePeriod) and self.date.start_date is not None:
@@ -456,8 +471,13 @@ class Fact(BaseEntity[FactID]):
     @property
     def sort_key(self) -> tuple[str, int, str, str]:
         """Deterministic ordering: subject ID, year lower bound, fact type, fact ID."""
+        # Place undated facts after dated facts using 9999 sentinel
         yr = self.year_lower_bound if self.year_lower_bound is not None else 9999
         return (self.primary_subject_id.value, yr, self.fact_type.value, self.id.value)
+
+    # ==========================================================================
+    # FACTORY
+    # ==========================================================================
 
     @classmethod
     def create(
@@ -501,10 +521,13 @@ class Fact(BaseEntity[FactID]):
             _dirty=False,
         )
 
-    # --- Lifecycle & Copy-on-Write Mutators ---
+    # ==========================================================================
+    # LIFECYCLE & COPY-ON-WRITE MUTATORS
+    # ==========================================================================
 
     def _mutate(self, **changes: Any) -> Self:
         """Return a touched, dirty-marked immutable copy with applied field changes."""
+        # Centralize audit timestamp refresh and dirty-bit flagging for all mutators
         return replace(
             self,
             **changes,
@@ -580,6 +603,7 @@ class Fact(BaseEntity[FactID]):
         """Return a new immutable copy appending a secondary participant."""
         new_part = FactParticipant.create(individual_id, role, notes)
 
+        # Reject adding the primary subject as a secondary participant
         if (
             isinstance(self.primary_subject_id, IndividualID)
             and new_part.individual_id == self.primary_subject_id
@@ -588,6 +612,7 @@ class Fact(BaseEntity[FactID]):
                 "Primary subject cannot also be listed as a secondary participant."
             )
 
+        # Preserve identity on exact duplicate, reject conflicting role/notes
         for p in self.participants:
             if p.individual_id == new_part.individual_id:
                 if p.role == new_part.role and p.notes == new_part.notes:
@@ -603,9 +628,9 @@ class Fact(BaseEntity[FactID]):
         """Return a new immutable copy with targeted secondary participant removed."""
         target_str = str(individual_id)
         filtered = [p for p in self.participants if p.individual_id.value != target_str]
-        if len(filtered) == len(self.participants):
-            return self
-        return self._mutate(participants=filtered)
+        return (
+            self if len(filtered) == len(self.participants) else self._mutate(participants=filtered)
+        )
 
     def update_participant_role(
         self,
@@ -619,6 +644,7 @@ class Fact(BaseEntity[FactID]):
         found = False
         new_participants: list[FactParticipant] = []
 
+        # Rebuild participant list immutably while updating only the targeted entry
         for p in self.participants:
             if p.individual_id.value == target_str:
                 found = True
@@ -644,17 +670,17 @@ class Fact(BaseEntity[FactID]):
             if isinstance(citation, SourceReference)
             else SourceReference.from_dict(citation)
         )
-        if resolved in self.citations:
-            return self
-        return self._mutate(citations=[*self.citations, resolved])
+        return (
+            self
+            if resolved in self.citations
+            else self._mutate(citations=[*self.citations, resolved])
+        )
 
     def remove_citation(self, citation_text: str) -> Self:
         """Return a new immutable copy with targeted citation removed by text."""
         clean = citation_text.strip()
         filtered = [c for c in self.citations if c.citation_text != clean]
-        if len(filtered) == len(self.citations):
-            return self
-        return self._mutate(citations=filtered)
+        return self if len(filtered) == len(self.citations) else self._mutate(citations=filtered)
 
     def update_note(
         self,
@@ -674,7 +700,9 @@ class Fact(BaseEntity[FactID]):
         )
         return self if updated is self else replace(updated, _dirty=True)
 
-    # --- Serialization & Deserialization ---
+    # ==========================================================================
+    # SERIALIZATION & DESERIALIZATION
+    # ==========================================================================
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize Fact entity to a dictionary payload."""
@@ -691,6 +719,7 @@ class Fact(BaseEntity[FactID]):
             "notes": [n.to_dict() for n in self.notes],
         }
 
+        # Include optional temporal, spatial, and descriptive fields only when populated
         if self.date is not None:
             data["date"] = self.date.to_dict()
         if self.location_id is not None:
@@ -720,9 +749,8 @@ class Fact(BaseEntity[FactID]):
         if not all((fact_type, title, subject)):
             raise ModelFormatError("Fact requires 'fact_type', 'title', and 'primary_subject_id'.")
 
-        audit_raw = data.get("audit")
-        tomb_raw = data.get("tombstone")
-        notes_raw = data.get("notes", [])
+        # Reuse shared BaseEntity envelope deserializer (CIU-B3B-001)
+        audit_obj, tombstone_obj, notes_list = deserialize_entity_envelope(data, id_cls=FactID)
 
         return cls.create(
             fact_id=str(raw_id),
@@ -738,11 +766,9 @@ class Fact(BaseEntity[FactID]):
             narrative=data.get("narrative"),
             participants=_parse_dict_participants(data.get("participants", [])),
             citations=_parse_dict_citations(data.get("citations", [])),
-            audit=AuditStamp.from_dict(audit_raw) if isinstance(audit_raw, dict) else None,
-            tombstone=(
-                Tombstone.from_dict(tomb_raw, id_cls=FactID) if isinstance(tomb_raw, dict) else None
-            ),
-            notes=[Note.from_dict(n) for n in notes_raw if isinstance(n, dict)],
+            audit=audit_obj,
+            tombstone=tombstone_obj,
+            notes=notes_list,
         )
 
     def to_json(self) -> str:
@@ -752,11 +778,7 @@ class Fact(BaseEntity[FactID]):
     @classmethod
     def from_json(cls, payload: str) -> Fact:
         """Deserialize a JSON string directly into a Fact instance."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse Fact JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_object(payload, entity_name="Fact"))
 
     def __str__(self) -> str:
         date_str = f" on {self.date}" if self.date else ""

@@ -572,7 +572,9 @@ def test_fact_from_dict_minimal_and_tombstone() -> None:
         "primary_subject_id": "IND-000001",
         "date": {"start_date": "1850-01-01"},
     }
-    assert Fact.from_dict(data_start_only).date.start_date is not None
+    start_date_obj = Fact.from_dict(data_start_only).date
+    assert isinstance(start_date_obj, TimePeriod)
+    assert start_date_obj.start_date is not None
 
     data_end_only = {
         "id": "FID-000035",
@@ -582,7 +584,9 @@ def test_fact_from_dict_minimal_and_tombstone() -> None:
         "primary_subject_id": "IND-000001",
         "date": {"end_date": "1860-01-01"},
     }
-    assert Fact.from_dict(data_end_only).date.end_date is not None
+    end_date_obj = Fact.from_dict(data_end_only).date
+    assert isinstance(end_date_obj, TimePeriod)
+    assert end_date_obj.end_date is not None
 
     data_min = {
         "id": "FID-000032",

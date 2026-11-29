@@ -1,15 +1,18 @@
 """Path: tests/test_gda/test_model/test_entity/conftest.py
 
-Shared pytest fixtures for the gda.model.entity verification suite.
+Shared pytest fixtures and entity helpers for the gda.model.entity suite.
 
 Operational Role:
-    Centralizes all domain entity test fixtures (Fact, Family, Individual,
-    Location, Site, citations, names, and date bounds) in conftest.py.
-    Inherits golden_timestamp, golden_audit, and golden_time_period from
-    tests/test_gda/test_model/conftest.py.
+    Centralizes domain entity fixtures (Fact, Family, Individual, Location,
+    Site, citations, names, notes, and date bounds) and entity-specific
+    dirty-state mutator assertion helpers. Inherits shared model fixtures and
+    assert_model_frozen_attr from tests/test_gda/test_model/conftest.py.
 """
 
 from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
 
 import pytest
 
@@ -43,7 +46,22 @@ from gda.model.entity.individual import Individual
 from gda.model.entity.location import Location
 from gda.model.entity.site import Site
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.3"
+
+
+def assert_frozen_and_dirty_cycle(entity: Any, mutator: Callable[[Any], Any]) -> Any:
+    """Assert copy-on-write mutator marks entity dirty and supports clean/dirty toggles."""
+    assert entity.is_dirty is False
+    updated = mutator(entity)
+    assert updated is not entity
+    assert updated.is_dirty is True
+
+    cleaned = updated.mark_clean()
+    assert cleaned.is_dirty is False
+
+    re_dirtied = cleaned.mark_dirty()
+    assert re_dirtied.is_dirty is True
+    return updated
 
 
 @pytest.fixture

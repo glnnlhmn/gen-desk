@@ -34,17 +34,26 @@ from gda.model.atom.gender import GenderAtom
 from gda.model.atom.id import IndividualID, LocationID, NoteID, SiteID
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
-from gda.model.base.entity import BaseEntity
+from gda.model.base.entity import (
+    BaseEntity,
+    deserialize_entity_envelope,
+    parse_json_object,
+)
 from gda.model.base.name import NamePerson
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 __all__ = ["Individual"]
 
 _INDIVIDUAL_ID_PATTERN: re.Pattern[str] = ENTITY_ID_REGEXES["IND"]
 _INDIVIDUAL_URN_PATTERN: re.Pattern[str] = ENTITY_URN_REGEXES["IND"]
+
+
+# ==============================================================================
+# MODULE-LEVEL COERCION & VALIDATION HELPERS
+# ==============================================================================
 
 
 def _resolve_vital_date(
@@ -104,6 +113,32 @@ def _resolve_person_name(name: NamePerson | str) -> NamePerson:
     raise TypeError(
         f"Individual 'name' must be an instance of NamePerson or str, got {type(name).__name__}."
     )
+
+
+def _validate_vital_bounds(ind: Individual) -> None:
+    """Enforce living/deceased consistency and chronological birth-before-death bounds."""
+    if not ind.is_deceased:
+        if ind.death_date is not None:
+            raise ModelFormatError(
+                "Individual cannot define death_date while is_deceased is False."
+            )
+        if ind.death_place_id is not None:
+            raise ModelFormatError(
+                "Individual cannot define death_place_id while is_deceased is False."
+            )
+
+    b_year = ind.birth_year
+    d_year = ind.death_year
+    if b_year is not None and d_year is not None and d_year < b_year:
+        raise ModelRangeError(
+            f"Death year ({d_year}) cannot precede birth year ({b_year}).",
+            details={"birth_year": b_year, "death_year": d_year},
+        )
+
+
+# ==============================================================================
+# INDIVIDUAL DOMAIN ENTITY
+# ==============================================================================
 
 
 @dataclass(
@@ -184,23 +219,11 @@ class Individual(BaseEntity[IndividualID]):
         ):
             raise ModelFormatError("Individual cannot be superseded by itself.")
 
-        if not self.is_deceased:
-            if self.death_date is not None:
-                raise ModelFormatError(
-                    "Individual cannot define death_date while is_deceased is False."
-                )
-            if self.death_place_id is not None:
-                raise ModelFormatError(
-                    "Individual cannot define death_place_id while is_deceased is False."
-                )
+        _validate_vital_bounds(self)
 
-        b_year = self.birth_year
-        d_year = self.death_year
-        if b_year is not None and d_year is not None and d_year < b_year:
-            raise ModelRangeError(
-                f"Death year ({d_year}) cannot precede birth year ({b_year}).",
-                details={"birth_year": b_year, "death_year": d_year},
-            )
+    # ==========================================================================
+    # PROPERTIES
+    # ==========================================================================
 
     @property
     def canonical_name(self) -> str:
@@ -282,6 +305,10 @@ class Individual(BaseEntity[IndividualID]):
         birth_year_key = self.birth_year if self.birth_year is not None else 9999
         return (surname_key, given_key, birth_year_key, self.id.value)
 
+    # ==========================================================================
+    # FACTORY
+    # ==========================================================================
+
     @classmethod
     def create(
         cls,
@@ -304,33 +331,26 @@ class Individual(BaseEntity[IndividualID]):
             if isinstance(individual_id, IndividualID)
             else IndividualID(individual_id)
         )
-        resolved_name = _resolve_person_name(name)
-        resolved_gender = _resolve_gender(gender)
-        resolved_birth_date = _resolve_vital_date(birth_date)
-        resolved_death_date = _resolve_vital_date(death_date)
-        resolved_birth_place = _resolve_place_id(birth_place_id)
-        resolved_death_place = _resolve_place_id(death_place_id)
-        resolved_deceased = is_deceased if is_deceased is not None else True
-
-        resolved_audit = audit if audit is not None else AuditStamp.now()
-        resolved_tombstone = tombstone if tombstone is not None else Tombstone[IndividualID]()
-        resolved_notes = list(notes) if notes is not None else []
 
         return cls(
             id=resolved_id,
-            name=resolved_name,
+            name=_resolve_person_name(name),
             canonical_urn=canonical_urn.strip() if canonical_urn else "",
-            gender=resolved_gender,
-            birth_date=resolved_birth_date,
-            death_date=resolved_death_date,
-            birth_place_id=resolved_birth_place,
-            death_place_id=resolved_death_place,
-            is_deceased=resolved_deceased,
-            audit=resolved_audit,
-            tombstone=resolved_tombstone,
-            notes=resolved_notes,
+            gender=_resolve_gender(gender),
+            birth_date=_resolve_vital_date(birth_date),
+            death_date=_resolve_vital_date(death_date),
+            birth_place_id=_resolve_place_id(birth_place_id),
+            death_place_id=_resolve_place_id(death_place_id),
+            is_deceased=is_deceased if is_deceased is not None else True,
+            audit=audit if audit is not None else AuditStamp.now(),
+            tombstone=tombstone if tombstone is not None else Tombstone[IndividualID](),
+            notes=list(notes) if notes is not None else [],
             _dirty=False,
         )
+
+    # ==========================================================================
+    # COPY-ON-WRITE MUTATORS
+    # ==========================================================================
 
     def mark_clean(self) -> Self:
         """Return a new immutable copy marking entity as clean (persisted to storage)."""
@@ -504,6 +524,10 @@ class Individual(BaseEntity[IndividualID]):
             return self
         return replace(updated, _dirty=True)
 
+    # ==========================================================================
+    # SERIALIZATION
+    # ==========================================================================
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize Individual entity, domain attributes, and embedded notes to a dictionary."""
         data: dict[str, Any] = {
@@ -545,18 +569,9 @@ class Individual(BaseEntity[IndividualID]):
             else NamePerson.create(raw=str(raw_name))
         )
 
-        audit_payload = data.get("audit")
-        audit_obj = AuditStamp.from_dict(audit_payload) if isinstance(audit_payload, dict) else None
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=IndividualID)
-            if isinstance(tombstone_payload, dict)
-            else None
+        audit_obj, tombstone_obj, notes_list = deserialize_entity_envelope(
+            data, id_cls=IndividualID
         )
-
-        notes_payload = data.get("notes", [])
-        notes_list = [Note.from_dict(n) for n in notes_payload if isinstance(n, dict)]
 
         return cls.create(
             individual_id=str(raw_id),
@@ -580,11 +595,7 @@ class Individual(BaseEntity[IndividualID]):
     @classmethod
     def from_json(cls, payload: str) -> Individual:
         """Deserialize a JSON string directly into an Individual instance."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse Individual JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_object(payload, entity_name="Individual"))
 
     def __str__(self) -> str:
         """Render concise human-readable individual summary."""

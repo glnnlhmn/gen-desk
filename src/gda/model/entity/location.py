@@ -4,12 +4,12 @@ Jurisdictional boundary and administrative entity model.
 
 Operational Role:
     Defines the Location domain entity representing administrative jurisdictions
-    (countries, statoids, counties, civil townships, municipalities, unincorporated places).
-    Inherits lifecycle management, audit timestamps, soft-deprecation tombstones, and
-    copy-on-write embedded Note collections from BaseEntity[LocationID]. Incorporates
-    the NameThing value object for canonical and multi-phase historical naming,
-    Coordinates from gda.model.base.geo, explicit dirty state tracking (_dirty),
-    and full dictionary/JSON serialization parity.
+    (countries, statoids, counties, civil townships, municipalities, unincorporated
+    places). Inherits lifecycle management, audit timestamps, soft-deprecation
+    tombstones, and copy-on-write embedded Note collections from
+    BaseEntity[LocationID]. Incorporates NameThing for canonical and historical
+    naming, Coordinates from gda.model.base.geo, explicit dirty state tracking
+    (_dirty), and full dictionary/JSON serialization parity.
 """
 
 from __future__ import annotations
@@ -31,20 +31,30 @@ from gda.core.errors import ModelFormatError
 from gda.core.types import ENTITY_ID_REGEXES, ENTITY_URN_REGEXES
 from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import LocationID, NoteID
+from gda.model.base._coerce import coerce_model_enum
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import TimePeriod
-from gda.model.base.entity import BaseEntity
+from gda.model.base.entity import (
+    BaseEntity,
+    deserialize_entity_envelope,
+    parse_json_object,
+)
 from gda.model.base.geo import Coordinates
 from gda.model.base.name import HistoricVariant, NameThing
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = ["Location"]
 
 _LOCATION_ID_PATTERN: re.Pattern[str] = ENTITY_ID_REGEXES["LOC"]
 _LOCATION_URN_PATTERN: re.Pattern[str] = ENTITY_URN_REGEXES["LOC"]
+
+
+# ==============================================================================
+# MODULE-LEVEL COERCION & VALIDATION HELPERS
+# ==============================================================================
 
 
 def _resolve_location_name(name: NameThing | str) -> NameThing:
@@ -64,10 +74,49 @@ def _resolve_location_name(name: NameThing | str) -> NameThing:
 def _resolve_location_id_list(
     items: Sequence[LocationID | str] | None,
 ) -> list[LocationID]:
-    """Coerce an optional sequence of LocationID or string tokens into a list of LocationID."""
+    """Coerce an optional sequence of LocationID or string tokens into LocationIDs."""
     if items is None:
         return []
     return [item if isinstance(item, LocationID) else LocationID(item) for item in items]
+
+
+def _coerce_optional_period(raw: Any) -> TimePeriod | None:
+    """Coerce a TimePeriod instance or populated dict into TimePeriod | None."""
+    if isinstance(raw, TimePeriod):
+        return raw
+    if isinstance(raw, dict) and (
+        raw.get("start_date") is not None or raw.get("end_date") is not None
+    ):
+        return TimePeriod.from_dict(raw)
+    return None
+
+
+def _coerce_optional_coordinates(raw: Any) -> Coordinates | None:
+    """Coerce a Coordinates instance or dict into Coordinates | None."""
+    if isinstance(raw, Coordinates):
+        return raw
+    if isinstance(raw, dict):
+        return Coordinates.from_dict(raw)
+    return None
+
+
+def _validate_location_relations(loc: Location) -> None:
+    """Enforce non-self-referential parent/lineage links and list uniqueness."""
+    if loc.parent_id is not None and loc.parent_id == loc.id:
+        raise ModelFormatError("Location cannot be its own parent.")
+    if loc.id in loc.predecessor_ids:
+        raise ModelFormatError("Location cannot reference itself in predecessor_ids.")
+    if loc.id in loc.successor_ids:
+        raise ModelFormatError("Location cannot reference itself in successor_ids.")
+    if len(loc.predecessor_ids) != len(set(loc.predecessor_ids)):
+        raise ModelFormatError("Duplicate entries found in predecessor_ids.")
+    if len(loc.successor_ids) != len(set(loc.successor_ids)):
+        raise ModelFormatError("Duplicate entries found in successor_ids.")
+
+
+# ==============================================================================
+# LOCATION DOMAIN ENTITY
+# ==============================================================================
 
 
 @dataclass(
@@ -154,20 +203,11 @@ class Location(BaseEntity[LocationID]):
         ):
             raise ModelFormatError("Location cannot be superseded by itself.")
 
-        if self.parent_id is not None and self.parent_id == self.id:
-            raise ModelFormatError("Location cannot be its own parent.")
+        _validate_location_relations(self)
 
-        if self.id in self.predecessor_ids:
-            raise ModelFormatError("Location cannot reference itself in predecessor_ids.")
-
-        if self.id in self.successor_ids:
-            raise ModelFormatError("Location cannot reference itself in successor_ids.")
-
-        if len(self.predecessor_ids) != len(set(self.predecessor_ids)):
-            raise ModelFormatError("Duplicate entries found in predecessor_ids.")
-
-        if len(self.successor_ids) != len(set(self.successor_ids)):
-            raise ModelFormatError("Duplicate entries found in successor_ids.")
+    # ==========================================================================
+    # PROPERTIES
+    # ==========================================================================
 
     @property
     def canonical_name(self) -> str:
@@ -204,6 +244,10 @@ class Location(BaseEntity[LocationID]):
         """Deterministic ordering key sorting by hierarchy tier then canonical name."""
         return (self.category_rank, self.name.canonical.lower())
 
+    # ==========================================================================
+    # FACTORY
+    # ==========================================================================
+
     @classmethod
     def create(
         cls,
@@ -227,29 +271,21 @@ class Location(BaseEntity[LocationID]):
             location_id if isinstance(location_id, LocationID) else LocationID(location_id)
         )
         resolved_name = _resolve_location_name(name)
-        resolved_cat = (
-            category
-            if isinstance(category, JurisdictionCategory)
-            else JurisdictionCategory(category.strip().upper())
-        )
+        resolved_cat = coerce_model_enum(JurisdictionCategory, category, field_name="category")
         resolved_parent = (
             parent_id
             if parent_id is None or isinstance(parent_id, LocationID)
             else LocationID(parent_id)
         )
 
-        resolved_audit = audit if audit is not None else AuditStamp.now()
-        resolved_tombstone = tombstone if tombstone is not None else Tombstone[LocationID]()
-        resolved_notes = list(notes) if notes is not None else []
-
         return cls(
             id=resolved_id,
             name=resolved_name,
             category=resolved_cat,
             canonical_urn=canonical_urn.strip() if canonical_urn else "",
-            audit=resolved_audit,
-            tombstone=resolved_tombstone,
-            notes=resolved_notes,
+            audit=audit if audit is not None else AuditStamp.now(),
+            tombstone=tombstone if tombstone is not None else Tombstone[LocationID](),
+            notes=list(notes) if notes is not None else [],
             parent_id=resolved_parent,
             predecessor_ids=_resolve_location_id_list(predecessor_ids),
             successor_ids=_resolve_location_id_list(successor_ids),
@@ -259,6 +295,10 @@ class Location(BaseEntity[LocationID]):
             coordinates=coordinates,
             _dirty=False,
         )
+
+    # ==========================================================================
+    # COPY-ON-WRITE MUTATORS
+    # ==========================================================================
 
     def mark_clean(self) -> Self:
         """Return a new immutable copy marking entity as clean (persisted to storage)."""
@@ -345,11 +385,7 @@ class Location(BaseEntity[LocationID]):
 
     def update_category(self, category: JurisdictionCategory | str) -> Self:
         """Return a new immutable copy with updated jurisdictional category."""
-        res_cat = (
-            category
-            if isinstance(category, JurisdictionCategory)
-            else JurisdictionCategory(category.strip().upper())
-        )
+        res_cat = coerce_model_enum(JurisdictionCategory, category, field_name="category")
         if res_cat == self.category:
             return self
         return replace(
@@ -515,6 +551,10 @@ class Location(BaseEntity[LocationID]):
             return self
         return replace(updated, _dirty=True)
 
+    # ==========================================================================
+    # SERIALIZATION
+    # ==========================================================================
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize Location entity to a dictionary payload."""
         data: dict[str, Any] = {
@@ -545,49 +585,19 @@ class Location(BaseEntity[LocationID]):
             raise ModelFormatError("Location payload must be a dictionary.")
 
         raw_id = data.get("id")
+        raw_name = data.get("name")
+        raw_category = data.get("category")
         if not raw_id:
             raise ModelFormatError("Missing required field 'id' for Location.")
-
-        raw_name = data.get("name")
         if not raw_name:
             raise ModelFormatError("Missing required field 'name' for Location.")
-
-        raw_category = data.get("category")
         if not raw_category:
             raise ModelFormatError("Missing required field 'category' for Location.")
 
         resolved_name: NameThing | str = (
             NameThing.from_dict(raw_name) if isinstance(raw_name, dict) else raw_name
         )
-
-        raw_period = data.get("period")
-        resolved_period: TimePeriod | None = None
-        if isinstance(raw_period, TimePeriod):
-            resolved_period = raw_period
-        elif isinstance(raw_period, dict) and (
-            raw_period.get("start_date") is not None or raw_period.get("end_date") is not None
-        ):
-            resolved_period = TimePeriod.from_dict(raw_period)
-
-        raw_coords = data.get("coordinates")
-        resolved_coords: Coordinates | None = None
-        if isinstance(raw_coords, Coordinates):
-            resolved_coords = raw_coords
-        elif isinstance(raw_coords, dict):
-            resolved_coords = Coordinates.from_dict(raw_coords)
-
-        audit_payload = data.get("audit")
-        audit_obj = AuditStamp.from_dict(audit_payload) if isinstance(audit_payload, dict) else None
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=LocationID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
-
-        notes_payload = data.get("notes", [])
-        notes_list = [Note.from_dict(n) for n in notes_payload if isinstance(n, dict)]
+        audit_obj, tombstone_obj, notes_list = deserialize_entity_envelope(data, id_cls=LocationID)
 
         return cls.create(
             location_id=str(raw_id),
@@ -602,8 +612,8 @@ class Location(BaseEntity[LocationID]):
             successor_ids=data.get("successor_ids"),
             is_primary_local_authority=bool(data.get("is_primary_local_authority", False)),
             is_unincorporated=bool(data.get("is_unincorporated", False)),
-            period=resolved_period,
-            coordinates=resolved_coords,
+            period=_coerce_optional_period(data.get("period")),
+            coordinates=_coerce_optional_coordinates(data.get("coordinates")),
         )
 
     def to_json(self) -> str:
@@ -613,11 +623,7 @@ class Location(BaseEntity[LocationID]):
     @classmethod
     def from_json(cls, payload: str) -> Location:
         """Deserialize a JSON string directly into a Location instance."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse Location JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_object(payload, entity_name="Location"))
 
     def __str__(self) -> str:
         """Render concise human-readable jurisdictional representation."""

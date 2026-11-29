@@ -6,13 +6,15 @@ Operational Role:
     Defines EntityLifecycleMixin providing unified audit management, tombstone
     deprecation, and copy-on-write container operations for embedded Note value
     objects. Defines generic BaseEntity parameterized by AtomID subclasses for
-    canonical domain entities, and BaseEntityGUID for primary source, media, and
-    citation assets with strict RFC 4122 UUIDv4 validation.
+    canonical domain entities, BaseEntityGUID for primary source/media assets
+    with strict RFC 4122 UUIDv4 validation, and shared entity deserialization
+    helpers (CIU-B3B-001).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import json
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import Any, Literal, Self, cast
 
@@ -34,7 +36,7 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.util.id import smart
 
-__version__ = "1.0.0+build.10"
+__version__ = "1.0.0+build.11"
 
 __all__ = [
     "BaseEntity",
@@ -50,6 +52,38 @@ _NOTE_SORT_KEYS: dict[str, Callable[[Note], Any]] = {
     "title": lambda n: (n.title or "").lower(),
     "id": lambda n: str(n.note_id),
 }
+
+
+def deserialize_entity_envelope[ID_T: AtomID](
+    data: Mapping[str, Any],
+    *,
+    id_cls: type[ID_T],
+) -> tuple[AuditStamp | None, Tombstone[ID_T] | None, list[Note]]:
+    """Deserialize shared audit, tombstone, and notes fields from an entity dict payload."""
+    audit_payload = data.get("audit")
+    audit_obj = AuditStamp.from_dict(audit_payload) if isinstance(audit_payload, dict) else None
+
+    tombstone_payload = data.get("tombstone")
+    tombstone_obj = (
+        Tombstone.from_dict(tombstone_payload, id_cls=id_cls)
+        if isinstance(tombstone_payload, dict)
+        else None
+    )
+
+    notes_payload = data.get("notes", [])
+    notes_list = [Note.from_dict(n) for n in notes_payload if isinstance(n, dict)]
+    return audit_obj, tombstone_obj, notes_list
+
+
+def parse_json_object(payload: str, *, entity_name: str) -> dict[str, Any]:
+    """Parse a JSON string into a dictionary or raise ModelFormatError."""
+    try:
+        data = json.loads(payload)
+    except Exception as exc:
+        raise ModelFormatError(f"Failed to parse {entity_name} JSON string: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ModelFormatError(f"{entity_name} payload must be a dictionary.")
+    return data
 
 
 def _apply_note_updates(
