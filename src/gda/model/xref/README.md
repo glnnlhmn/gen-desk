@@ -5,7 +5,7 @@
 Tier-4 decoupled, immutable relational edge dataclasses connecting individuals, families, organizations, facts, locations, sites, sources, media, and surnames with deterministic compound keys.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_xref/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -27,4 +27,4 @@ Exports: `FactParticipantXRef`, `IndividualFamilyXRef`, `IndividualOrganizationX
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 52fe2ed48953c2ba -->
+<!-- gdrm-hash: 0ef08a62ec980478 -->

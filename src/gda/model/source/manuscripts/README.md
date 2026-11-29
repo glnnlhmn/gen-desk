@@ -5,7 +5,7 @@
 Inscribed family Bible vital registers, personal diaries, correspondence, and unpublished genealogical manuscripts.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_manuscripts/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -20,4 +20,4 @@ Exports: `BibleRegisterEntry`, `FamilyBibleRecord`, `NarrativeManuscriptRecord`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 4c8dc396d081f8f6 -->
+<!-- gdrm-hash: 3178fb503236b135 -->

@@ -5,7 +5,7 @@
 Agricultural, manufacturing, mortality, slave, and 1890 veterans supplemental census schedule records and line entries.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_enumerated/census/supplemental/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -23,4 +23,4 @@ Exports: `AgriculturalScheduleEntry`, `AgriculturalScheduleRecord`, `Manufacturi
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: e72d0c3089baafac -->
+<!-- gdrm-hash: 743b361b98f0eb84 -->

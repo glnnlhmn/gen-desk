@@ -5,7 +5,7 @@
 Documentary membership certificates, lodge initiation/demit records, and multi-entry institutional membership rosters.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_orgs/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -20,4 +20,4 @@ Exports: `OrganizationMembershipRecord`, `OrganizationRosterEntry`, `Organizatio
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 301340c22ac57f21 -->
+<!-- gdrm-hash: 7f81a003e34b32b1 -->

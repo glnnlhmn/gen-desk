@@ -5,7 +5,7 @@
 Lossless bidirectional relational row-to-model mappers translating the six core domain entities (Location, Site, Organization, Individual, Family, Fact) to and from flattened SQLite rows.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_db/test_mapper/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -29,4 +29,4 @@ Exports: `AcademicCredentialRecordMapper`, `BaptismRecordMapper`, `BaseRowMapper
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: a565e21e5f244db4 -->
+<!-- gdrm-hash: 5509f526e58a8727 -->

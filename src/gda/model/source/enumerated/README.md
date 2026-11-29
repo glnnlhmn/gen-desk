@@ -5,7 +5,7 @@
 Multi-entry tabular roll and schedule records encompassing US Federal Census population and supplemental schedules, city/county directories, and tax assessment lists.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_enumerated/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -24,4 +24,4 @@ Exports: `AgriculturalScheduleEntry`, `AgriculturalScheduleRecord`, `AssessedPro
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: a5b57b23b8db79f4 -->
+<!-- gdrm-hash: b9b7e04ad2a225fb -->

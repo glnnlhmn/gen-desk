@@ -5,7 +5,7 @@
 Battlefield casualty reports, combat injury logs, prisoner-of-war internment records, and national cemetery military burials.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_military/casualty/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -22,4 +22,4 @@ Exports: `CasualtyCategory`, `CombatCasualtyRecord`, `IntermentCemeteryType`, `M
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 25c1c2d6c124c3a7 -->
+<!-- gdrm-hash: dad636540ca3fc04 -->

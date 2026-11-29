@@ -5,7 +5,7 @@
 Real property deeds, grantor/grantee conveyances, metes-and-bounds / PLSS parcel descriptions, and sovereign land patents.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_land/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -20,4 +20,4 @@ Exports: `DeedParty`, `LandDeedRecord`, `LandGrantRecord`, `LandParcel`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: d0a7d2f1881e098e -->
+<!-- gdrm-hash: 62d8902e6170c8dd -->

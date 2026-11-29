@@ -5,7 +5,7 @@
 Real and personal property tax assessment rolls, poll tax lists, and Pennsylvania Septennial Census enumerations.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_enumerated/taxes/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -20,4 +20,4 @@ Exports: `AssessedProperty`, `SeptennialCensusRecord`, `TaxAssessmentRecord`, `T
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 4f5ce1c98a3fea4c -->
+<!-- gdrm-hash: 916d4c3360ed78b0 -->

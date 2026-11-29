@@ -5,7 +5,7 @@
 Versioned SQLite DDL migration scripts (v001_places through v005_indexes) provisioning flattened analytical entity tables, relational foreign keys, and B-Tree performance indexes.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_db/test_schema/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -29,4 +29,4 @@ Exports: `MIGRATION_REGISTRY`, `Migration`, `v001_places`, `v002_organizations`,
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 02674e0c41930207 -->
+<!-- gdrm-hash: 87ec1d90adfa7d87 -->

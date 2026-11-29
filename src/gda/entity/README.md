@@ -5,7 +5,7 @@
 Top-level package facade uniting the six in-memory domain entity collection managers (Facts, Families, Individuals, Locations, Organizations, Sites), relational validators, graveyard lifecycle operators, and persistence gateways.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_entity/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -26,4 +26,4 @@ Exports: `FactError`, `FactNotFoundError`, `FactValidationError`, `Facts`, `Fami
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: a3fcbf5530f90d45 -->
+<!-- gdrm-hash: c67f3d5cffdc753f -->

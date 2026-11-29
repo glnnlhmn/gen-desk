@@ -5,7 +5,7 @@
 SQLite persistence foundation uniting DatabaseSessionManager (WAL mode, foreign keys, atomic transactions, nested savepoints), SchemaManager, modular analytical DDL migrations, bidirectional entity RowMappers, and the DatabaseError hierarchy.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_db/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -24,4 +24,4 @@ Exports: `BaseRowMapper`, `ConnectionTimeoutError`, `ConstraintViolationError`, 
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: c7fc34b313dfb2f9 -->
+<!-- gdrm-hash: a7ee715394315301 -->

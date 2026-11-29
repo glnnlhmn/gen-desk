@@ -5,7 +5,7 @@
 Civil and parish birth, baptism, marriage, divorce, and death certificates and register entries.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_vital/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -23,4 +23,4 @@ Exports: `BaptismRecord`, `BirthRecord`, `DeathRecord`, `DivorceRecord`, `Marria
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: a6cfc84ae5a36e6c -->
+<!-- gdrm-hash: d2444c32836b973a -->

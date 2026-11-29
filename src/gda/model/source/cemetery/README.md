@@ -5,7 +5,7 @@
 Gravestone marker transcriptions, multi-interment memorials, plot registries, and sexton burial ledger records.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_cemetery/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -20,4 +20,4 @@ Exports: `CemeteryMarkerRecord`, `CemeteryPlotEntry`, `CemeteryRegistryRecord`, 
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 9915f6ac68149b2e -->
+<!-- gdrm-hash: 37815f1b814d2363 -->

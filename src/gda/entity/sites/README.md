@@ -5,7 +5,7 @@
 Authoritative in-memory collection, governing LocationID and SiteType bucket indexing, multi-entity alias lookup, graveyard lifecycle, and persistence gateway for physical Site entities.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_entity/test_sites/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -22,4 +22,4 @@ Exports: `SiteError`, `SiteNotFoundError`, `SiteValidationError`, `Sites`, `can_
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: fa9250c873d9c18e -->
+<!-- gdrm-hash: 99eceeb76d800a18 -->

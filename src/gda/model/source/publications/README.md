@@ -5,7 +5,7 @@
 Published newspaper clippings, obituaries, marriage/legal notices, periodical articles, and master publication catalog entries.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_publications/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -21,4 +21,4 @@ Exports: `NewspaperClipRecord`, `PeriodicalArticleRecord`, `Publication`, `Publi
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 8bf7d668f3e70522 -->
+<!-- gdrm-hash: bfd19da71253993d -->

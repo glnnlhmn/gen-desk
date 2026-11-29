@@ -5,7 +5,7 @@
 General evidentiary source records for bespoke or uncategorized historical artifacts not covered by specialized domain schemas.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_other/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -19,4 +19,4 @@ Exports: `OtherMiscellaneousRecord`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 655af78e3f1dd6ee -->
+<!-- gdrm-hash: 04bffc9abfd9330b -->

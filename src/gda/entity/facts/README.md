@@ -5,7 +5,7 @@
 Authoritative in-memory collection, secondary subject/type/location/site/participant indexing, outbound FK verification, graveyard lifecycle, and persistence gateway for Fact entities.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_entity/test_facts/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -22,4 +22,4 @@ Exports: `FactError`, `FactNotFoundError`, `FactValidationError`, `Facts`, `can_
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 5d6c1fa55a013e6f -->
+<!-- gdrm-hash: 1aed8fcc27874784 -->

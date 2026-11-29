@@ -5,7 +5,7 @@
 Authoritative in-memory collection, 5-tier Pattern 1-7 jurisdictional hierarchy builder, multi-hop cycle and root validator, atomic child-reparenting graveyard lifecycle, and persistence gateway for Location entities.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_entity/test_locations/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -22,4 +22,4 @@ Exports: `LocationError`, `LocationHierarchyError`, `LocationNotFoundError`, `Lo
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 5b919bcd66c9afb4 -->
+<!-- gdrm-hash: 16e1b40c1db04075 -->

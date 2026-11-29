@@ -5,7 +5,7 @@
 Ship passenger arrival manifests, border crossings, declarations of intention, petitions, and naturalization certificates.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_immigration/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -20,4 +20,4 @@ Exports: `ImmigrationManifestRecord`, `ManifestPassenger`, `NaturalizationRecord
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 1fadf873bda25580 -->
+<!-- gdrm-hash: 1b18f7c94efa2124 -->

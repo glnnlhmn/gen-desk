@@ -5,7 +5,7 @@
 Pure string-level identifier primitives for 6+ digit SmartID formatting, parsing, verification, and high-water sequence scanning (smart) alongside lowercase RFC 4122 UUIDv4 minting and verification (source).
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_util/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -20,4 +20,4 @@ Modules export public interfaces explicitly declared in `__all__`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: f4be891875e5d836 -->
+<!-- gdrm-hash: 9b10421596c98d47 -->

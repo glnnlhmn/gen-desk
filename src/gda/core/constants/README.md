@@ -5,7 +5,7 @@
 Immutable bounds, code sets, and era year sets. Covers domain limits, military draft and service ranges, and census schedule years.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_core/test_constants/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -21,4 +21,4 @@ Exports: `CENSUS_SHEET_SIDES`, `CIVIL_WAR_DRAFT_YEARS`, `COLONIAL_MILITIA_MAX_YE
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 1afcec6962d466dc -->
+<!-- gdrm-hash: 3200b6f1f38e07fd -->

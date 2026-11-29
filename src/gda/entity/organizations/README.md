@@ -5,7 +5,7 @@
 Authoritative in-memory collection supporting standalone local chapters and parent/child hierarchies, multi-entity alias indexing, atomic child-reparenting retirement, and persistence gateway for Organization entities.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_entity/test_organizations/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -22,4 +22,4 @@ Exports: `OrganizationError`, `OrganizationHierarchyError`, `OrganizationNotFoun
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: bde0fc9adda000a8 -->
+<!-- gdrm-hash: 02576d0060d6b37d -->

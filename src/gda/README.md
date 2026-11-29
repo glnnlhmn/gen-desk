@@ -5,7 +5,7 @@
 Top-level shared domain framework uniting core primitives, controlled enumerations, atomic/Safe-Backup I/O, helper utilities, the five-pillar domain model suite, in-memory domain entity collection managers, and the SQLite analytical database layer.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -29,4 +29,4 @@ Exports: `core`, `db`, `entity`, `io`, `model`, `util`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: f4dcca20c36bb6ae -->
+<!-- gdrm-hash: 6df6964a865ffc53 -->

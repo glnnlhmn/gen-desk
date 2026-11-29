@@ -5,7 +5,7 @@
 Unified Tier-3 documentary SourceRecord and EnumeratedRollRecord suite spanning all 12 historical and evidentiary domains.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -32,4 +32,4 @@ Exports: `AcademicCredentialRecord`, `AgriculturalScheduleEntry`, `AgriculturalS
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 60cd13168c1acd36 -->
+<!-- gdrm-hash: 4c7882d9c4c0d6fa -->

@@ -5,7 +5,7 @@
 Valor citations, campaign medals, unit commendations, wound badges, and military decoration source records.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_military/awards/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -19,4 +19,4 @@ Exports: `AwardScope`, `MilitaryAwardRecord`, `MilitaryAwardTier`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 007b3193ad8846bb -->
+<!-- gdrm-hash: 5f51b1b1c28404b8 -->

@@ -5,7 +5,7 @@
 Enlistment contracts, company muster rolls, naval service postings, and formal separation/discharge certificates.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_military/service/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -21,4 +21,4 @@ Exports: `EnlistmentMusterRecord`, `MilitaryBranch`, `MilitaryServiceRecord`, `M
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 8d3321ecc6d148c9 -->
+<!-- gdrm-hash: 7d45854f3673c891 -->

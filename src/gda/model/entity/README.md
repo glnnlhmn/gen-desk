@@ -5,7 +5,7 @@
 Tier-3 master domain entities extending BaseEntity and enforcing relational integrity, temporal bounds, lineage hierarchies, and participant linkages (Fact, Family, Individual, Location, Organization, Site).
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_entity/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -24,4 +24,4 @@ Exports: `Fact`, `FactParticipant`, `Family`, `Individual`, `Location`, `Organiz
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: d3b1c0acf07f07bd -->
+<!-- gdrm-hash: 6bc5076053e1e146 -->

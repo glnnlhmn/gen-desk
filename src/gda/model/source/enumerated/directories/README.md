@@ -5,7 +5,7 @@
 Historical city, county, and business directory roll records capturing residential addresses, occupations, and spousal listings.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_enumerated/directories/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -19,4 +19,4 @@ Exports: `DirectoryEntry`, `DirectoryRollRecord`, `ResidentialStatus`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 4dc099d2af46ab7f -->
+<!-- gdrm-hash: ed6229e39617c303 -->

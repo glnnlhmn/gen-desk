@@ -5,7 +5,7 @@
 Colonial militia rolls, Civil War draft consolidations, WWI and WWII draft registration cards, and modern Selective Service records.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_military/draft/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -24,4 +24,4 @@ Exports: `CivilWarConscriptionAllegiance`, `CivilWarDraftRecord`, `CivilWarEnrol
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: b5c23541acdd5dd9 -->
+<!-- gdrm-hash: 967b9bb1a6af8474 -->

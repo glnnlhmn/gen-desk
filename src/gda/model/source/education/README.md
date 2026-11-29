@@ -5,7 +5,7 @@
 Academic diplomas, degree conferrals, institutional enrollment records, and scholastic achievement certificates.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_education/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -19,4 +19,4 @@ Exports: `AcademicCredentialRecord`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 61546693a02beff9 -->
+<!-- gdrm-hash: 1de0adeccf0c8ff9 -->

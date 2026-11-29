@@ -5,7 +5,7 @@
 Authoritative in-memory collection, birth/married surname and multi-entity alias indexing, vital place FK verification, graveyard lifecycle, and persistence gateway for Individual entities.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_entity/test_individuals/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -22,4 +22,4 @@ Exports: `IndividualError`, `IndividualNotFoundError`, `IndividualValidationErro
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 76d2220f6901d6d4 -->
+<!-- gdrm-hash: a5056046bfc48d26 -->

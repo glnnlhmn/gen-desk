@@ -5,7 +5,7 @@
 Era-specific US Federal Census population schedule records and household/person line entries from 1790 through 1950.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_enumerated/census/population/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -27,4 +27,4 @@ Exports: `HouseholdTallyEntry`, `Population1850_1870Entry`, `Population1880Entry
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 7cf5d5d3b078421c -->
+<!-- gdrm-hash: c78533b0d5673246 -->

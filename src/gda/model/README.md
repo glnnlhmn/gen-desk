@@ -5,7 +5,7 @@
 Five-pillar structural data model hierarchy uniting atomic primitives (atom), composite base structures (base), canonical graph entities (entity), documentary source records (source), and derived cross-reference edges (xref).
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -25,4 +25,4 @@ Exports: `atom`, `base`, `entity`, `source`, `xref`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 61564e8d14997f5b -->
+<!-- gdrm-hash: 1352afc4236af9db -->

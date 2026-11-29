@@ -5,7 +5,7 @@
 Evidentiary military source record models encompassing conscription, active service, pensions, bounty land, casualties, burials, and valor awards.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_military/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -25,4 +25,4 @@ Exports: `AwardScope`, `BountyLandAct`, `BountyLandWarrantRecord`, `CasualtyCate
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 2d4d9a93b736cd8a -->
+<!-- gdrm-hash: d6f52f593d490865 -->

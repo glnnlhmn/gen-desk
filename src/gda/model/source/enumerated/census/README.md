@@ -5,7 +5,7 @@
 Shared base abstractions and enumeration district metadata for population and non-population census schedules.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_enumerated/census/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -23,4 +23,4 @@ Exports: `AgriculturalScheduleEntry`, `AgriculturalScheduleRecord`, `CensusLineE
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: f20b3720c843ee8a -->
+<!-- gdrm-hash: 236731b5878e44d1 -->

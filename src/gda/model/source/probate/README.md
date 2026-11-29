@@ -5,7 +5,7 @@
 Last wills and testaments, codicils, testamentary bequests, letters of administration, and itemized estate appraisals.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_probate/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -20,4 +20,4 @@ Exports: `EstateInventoryRecord`, `InventoryLineItem`, `ProbateLedgerEntry`, `Pr
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: b96ae7a52e096983 -->
+<!-- gdrm-hash: ca100756db2e2015 -->

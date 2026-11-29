@@ -5,7 +5,7 @@
 Governs SQLite schema version discovery, idempotent migration execution, and atomic DDL bootstrap via SchemaManager.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_db/test_schema/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -22,4 +22,4 @@ Exports: `MIGRATION_REGISTRY`, `Migration`, `SchemaManager`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 9d511c8a9120e410 -->
+<!-- gdrm-hash: 353cf1d3bfc90644 -->

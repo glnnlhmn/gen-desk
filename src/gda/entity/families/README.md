@@ -5,7 +5,7 @@
 Authoritative in-memory collection, spousal partner and filial child indexing, union classification queries, graveyard lifecycle, and persistence gateway for Family entities.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.0% Statement & Branch Coverage
+- **Quality Gate:** 100.00% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_entity/test_families/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -22,4 +22,4 @@ Exports: `Families`, `FamilyError`, `FamilyNotFoundError`, `FamilyValidationErro
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: e2d077169bcabd93 -->
+<!-- gdrm-hash: cf18e31ce8f79650 -->
