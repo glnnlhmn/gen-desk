@@ -3,10 +3,10 @@
 Normalized UTF-8 text and markdown atomic persistence engine.
 
 Operational Role:
-    Provides canonical UTF-8 reading and writing for textual documents,
-    narratives, markdown files, and transcripts within the digital archive.
-    Integrates with GDABackupManager for pre-write Safe Backups and utilizes
-    atomic_write_text to ensure failure-resilient filesystem commits.
+    Provides canonical, line-ending preserving UTF-8 reading and writing for
+    textual documents, narratives, markdown files, and transcripts within the
+    digital archive. Integrates with GDABackupManager for pre-write Safe
+    Backups and utilizes atomic_write_text for failure-resilient commits.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from gda.io.atomic import atomic_write_text
 from gda.io.backup import GDABackupManager
 from gda.io.errors import FileReadError
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 __all__ = [
     "GDATextIO",
@@ -26,35 +26,45 @@ __all__ = [
 
 
 class GDATextIO(IntrospectableMixin):
-    """Engine for normalized text and markdown atomic file operations."""
+    """Engine for line-ending preserving text and markdown atomic file operations."""
 
     DEFAULT_ENCODING: str = "utf-8"
 
     @classmethod
-    def read(cls, file_path: Path | str, encoding: str = DEFAULT_ENCODING) -> str:
+    def read(
+        cls,
+        file_path: Path | str,
+        encoding: str = DEFAULT_ENCODING,
+        newline: str | None = "",
+    ) -> str:
         """Read a text or markdown file from disk into a string.
 
-        Args:
-            file_path: Source text file path.
-            encoding: Text character encoding (defaults to 'utf-8').
-
-        Returns:
-            Decoded text string.
+        Defaults to newline="" so original line endings (LF or CRLF) are
+        preserved verbatim on Windows.
 
         Raises:
             FileReadError: If file is missing, points to a directory, or decode fails.
         """
         target = Path(file_path).resolve()
-        # Guard against missing files or directory paths
         if not target.exists():
-            raise FileReadError(f"Target text file '{target}' does not exist.")
+            raise FileReadError(
+                f"Target text file '{target}' does not exist.",
+                details={"path": str(target)},
+            )
         if target.is_dir():
-            raise FileReadError(f"Target text path '{target}' is a directory.")
+            raise FileReadError(
+                f"Target text path '{target}' is a directory.",
+                details={"path": str(target)},
+            )
 
         try:
-            return target.read_text(encoding=encoding)
+            with target.open("r", encoding=encoding, newline=newline) as stream:
+                return stream.read()
         except (OSError, UnicodeDecodeError) as err:
-            raise FileReadError(f"Failed to read text file '{target}': {err}") from err
+            raise FileReadError(
+                f"Failed to read text file '{target}': {err}",
+                details={"path": str(target)},
+            ) from err
 
     @classmethod
     def write(
@@ -62,20 +72,14 @@ class GDATextIO(IntrospectableMixin):
         file_path: Path | str,
         content: str,
         encoding: str = DEFAULT_ENCODING,
+        newline: str | None = "",
         create_backup: bool = False,
         backup_dir: Path | str | None = None,
     ) -> Path:
         """Write string content atomically to disk with optional Safe Backup.
 
-        Args:
-            file_path: Target destination path.
-            content: Verbatim text string to persist.
-            encoding: Text character encoding (defaults to 'utf-8').
-            create_backup: When True, creates a Safe Backup of existing file first.
-            backup_dir: Custom destination directory for snapshots.
-
-        Returns:
-            Resolved Path of the written text file.
+        Defaults to newline="" so line endings in content are written verbatim
+        without Windows CRLF translation.
 
         Raises:
             BackupError: If create_backup is True and snapshot generation fails.
@@ -83,8 +87,7 @@ class GDATextIO(IntrospectableMixin):
         """
         target = Path(file_path).resolve()
 
-        # Create pre-write snapshot if requested and target already exists on disk
         if create_backup and target.exists():
             GDABackupManager.create_backup(target_path=target, backup_dir=backup_dir)
 
-        return atomic_write_text(target, content, encoding=encoding)
+        return atomic_write_text(target, content, encoding=encoding, newline=newline)

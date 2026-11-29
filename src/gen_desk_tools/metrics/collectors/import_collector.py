@@ -29,7 +29,7 @@ from gen_desk_tools.metrics.collectors.radon_collector import discover_batch_fil
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 __all__ = [
     "ImportEdgeRecord",
@@ -43,6 +43,7 @@ _LAYER_PREFIXES: tuple[tuple[str, str], ...] = (
     ("gda.core", "gda.core"),
     ("gda.enums", "gda.enums"),
     ("gda.io", "gda.io"),
+    ("gda.util", "gda.util"),
     ("gda.model", "gda.model"),
     ("gda", "gda.other"),
     ("cli", "cli"),
@@ -57,8 +58,11 @@ _ALLOWED_INTERNAL_TARGETS: dict[str, frozenset[str]] = {
     "gda.core": frozenset({"gda.core"}),
     "gda.enums": frozenset({"gda.enums"}),
     "gda.io": frozenset({"gda.core", "gda.io"}),
-    "gda.model": frozenset({"gda.core", "gda.enums", "gda.model"}),
-    "gda.other": frozenset({"gda.core", "gda.enums", "gda.io", "gda.model", "gda.other"}),
+    "gda.util": frozenset({"gda.core", "gda.util"}),
+    "gda.model": frozenset({"gda.core", "gda.enums", "gda.util", "gda.model"}),
+    "gda.other": frozenset(
+        {"gda.core", "gda.enums", "gda.io", "gda.util", "gda.model", "gda.other"}
+    ),
 }
 
 

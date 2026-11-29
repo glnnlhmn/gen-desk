@@ -4,9 +4,10 @@ Deterministic JSON serialization and atomic persistence engine.
 
 Operational Role:
     Provides canonical JSON encoding, decoding, and filesystem persistence for
-    the digital archive. Enforces deterministic serialization invariants (UTF-8,
-    2-space indentation, sorted keys, unescaped Unicode, trailing newline) and
-    manages optional Safe Backup generation before committing changes atomically.
+    the digital archive. Accepts Windows UTF-8 BOM-prefixed files on read via
+    utf-8-sig, enforces strict RFC 8259 deterministic serialization on write
+    (UTF-8, 2-space indent, sorted keys, unescaped Unicode, LF line endings,
+    allow_nan=False, trailing newline), and manages optional Safe Backups.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from gda.io.atomic import atomic_write_text
 from gda.io.backup import GDABackupManager
 from gda.io.errors import FileReadError, SerializationError
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 __all__ = [
     "GDAJsonIO",
@@ -34,34 +35,39 @@ class GDAJsonIO(IntrospectableMixin):
 
     @classmethod
     def read(cls, file_path: Path | str) -> Any:
-        """Read and parse a UTF-8 JSON file from disk into native structures.
-
-        Args:
-            file_path: Source JSON file path.
-
-        Returns:
-            Parsed JSON data structure (dict, list, or primitive).
+        """Read and parse a UTF-8 JSON file (with optional BOM) into native structures.
 
         Raises:
             FileReadError: If the file does not exist, is a directory, or fails to read.
-            SerializationError: If the file contents are malformed JSON.
+            SerializationError: If the file contents are empty or malformed JSON.
         """
         target = Path(file_path).resolve()
-        # Verify target file exists and is not a directory prior to reading
         if not target.exists():
-            raise FileReadError(f"Target JSON file '{target}' does not exist.")
+            raise FileReadError(
+                f"Target JSON file '{target}' does not exist.",
+                details={"path": str(target)},
+            )
         if target.is_dir():
-            raise FileReadError(f"Target JSON path '{target}' is a directory.")
+            raise FileReadError(
+                f"Target JSON path '{target}' is a directory.",
+                details={"path": str(target)},
+            )
 
         try:
-            content = target.read_text(encoding="utf-8")
+            content = target.read_text(encoding="utf-8-sig")
         except (OSError, UnicodeDecodeError) as err:
-            raise FileReadError(f"Failed to read JSON file '{target}': {err}") from err
+            raise FileReadError(
+                f"Failed to read JSON file '{target}': {err}",
+                details={"path": str(target)},
+            ) from err
 
         try:
             return json.loads(content)
         except json.JSONDecodeError as err:
-            raise SerializationError(f"Failed to decode JSON from '{target}': {err}") from err
+            raise SerializationError(
+                f"Failed to decode JSON from '{target}': {err}",
+                details={"path": str(target)},
+            ) from err
 
     @classmethod
     def write(
@@ -73,31 +79,16 @@ class GDAJsonIO(IntrospectableMixin):
         create_backup: bool = False,
         backup_dir: Path | str | None = None,
     ) -> Path:
-        """Serialize data to UTF-8 JSON and commit to disk atomically.
-
-        Enforces deterministic formatting: sorted keys, specified indent,
-        unescaped Unicode characters, and a terminal newline. Optionally creates
-        a Safe Backup snapshot prior to destructive overwriting.
-
-        Args:
-            file_path: Target destination path for JSON persistence.
-            data: Native Python structure to serialize.
-            indent: Number of spaces for structural indentation.
-            sort_keys: Whether mapping keys are sorted alphabetically.
-            create_backup: When True, creates a Safe Backup of existing file first.
-            backup_dir: Custom destination directory for snapshots.
-
-        Returns:
-            Resolved Path of the written JSON file.
+        """Serialize data to strict deterministic UTF-8 LF JSON and commit atomically.
 
         Raises:
-            SerializationError: If data cannot be serialized to JSON.
+            SerializationError: If data cannot be serialized (or contains NaN/Infinity).
             BackupError: If create_backup is True and snapshot generation fails.
             AtomicWriteError: If atomic staging or replacement fails.
         """
         target = Path(file_path).resolve()
 
-        # --- Step 1: Deterministic Serialization ---
+        # --- Step 1: Deterministic RFC 8259 Serialization ---
         try:
             serialized = (
                 json.dumps(
@@ -105,17 +96,19 @@ class GDAJsonIO(IntrospectableMixin):
                     indent=indent,
                     sort_keys=sort_keys,
                     ensure_ascii=False,
+                    allow_nan=False,
                 )
                 + "\n"
             )
         except (TypeError, ValueError) as err:
             raise SerializationError(
-                f"Failed to serialize data to JSON for '{target}': {err}"
+                f"Failed to serialize data to JSON for '{target}': {err}",
+                details={"path": str(target)},
             ) from err
 
         # --- Step 2: Optional Pre-Write Safe Backup ---
         if create_backup and target.exists():
             GDABackupManager.create_backup(target_path=target, backup_dir=backup_dir)
 
-        # --- Step 3: Atomic Disk Commit ---
-        return atomic_write_text(target, serialized, encoding="utf-8")
+        # --- Step 3: Atomic Disk Commit (LF line endings) ---
+        return atomic_write_text(target, serialized, encoding="utf-8", newline="\n")

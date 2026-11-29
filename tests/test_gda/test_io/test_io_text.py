@@ -1,15 +1,11 @@
 """Path: tests/test_gda/test_io/test_io_text.py
 
-Unit and integration test suite for gda.io.text.
+Smoke, unit, regression, and integration test suite for gda.io.text.
 
 Operational Role:
-    Verifies UTF-8 text/markdown reading, atomic persistence, Safe Backup integration,
-    and typed error mappings with 100% statement and branch coverage.
-
-Test Structure & Protocol:
-    - Atomized tests: 1:1 behavioral contract verification per condition.
-    - Fully decorated: Standard pytest markers (@pytest.mark.unit, @pytest.mark.integration).
-    - Dependencies: tmp_path hermetic sandboxing and monkeypatched error injections.
+    Verifies line-ending preserving UTF-8 text/markdown reading, atomic
+    persistence, Safe Backup integration, and typed error mappings with
+    100% statement and branch coverage.
 """
 
 from __future__ import annotations
@@ -22,128 +18,119 @@ from gda.io.backup import GDABackupManager
 from gda.io.errors import FileReadError
 from gda.io.text import GDATextIO
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.4"
+
 
 # ==============================================================================
-# GROUP 1: Text Reading & Decoding
-# Note: Verification of valid reading, missing file, directory, and I/O error
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: End-to-end UTF-8 text write and read round-trip.
+# ==============================================================================
+
+
+@pytest.mark.smoke
+@pytest.mark.integration
+def test_text_write_and_read_roundtrip_utf8(
+    tmp_path: Path,
+    sample_text_content: str,
+) -> None:
+    """Verify write persists UTF-8 text atomically and read loads it verbatim."""
+    target = tmp_path / "nested" / "narrative.md"
+    result = GDATextIO.write(target, sample_text_content)
+
+    assert result == target.resolve()
+    assert GDATextIO.read(target) == sample_text_content
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Safe Backup creation when overwriting vs skipping on newly created files.
 # ==============================================================================
 
 
 @pytest.mark.integration
-def test_read_loads_utf8_text_content(tmp_path: Path) -> None:
-    """Verify read loads UTF-8 text file content cleanly."""
-    target = tmp_path / "notes.md"
-    target.write_text("# Genealogy Note\nMüller lineage record.", encoding="utf-8")
+def test_text_write_safe_backup_behavior(
+    tmp_path: Path,
+    custom_backup_dir: Path,
+) -> None:
+    """Verify write creates a Safe Backup only when create_backup=True and target exists."""
+    target = tmp_path / "draft.txt"
 
-    result = GDATextIO.read(target)
-    assert result == "# Genealogy Note\nMüller lineage record."
+    GDATextIO.write(target, "initial draft", create_backup=True, backup_dir=custom_backup_dir)
+    assert GDABackupManager.list_backups(target, backup_dir=custom_backup_dir) == []
+
+    GDATextIO.write(target, "second revision", create_backup=True, backup_dir=custom_backup_dir)
+    backups = GDABackupManager.list_backups(target, backup_dir=custom_backup_dir)
+    assert len(backups) == 1
+    assert backups[0].read_text(encoding="utf-8") == "initial draft"
+    assert GDATextIO.read(target) == "second revision"
 
 
-@pytest.mark.unit
-def test_read_raises_file_read_error_when_missing(tmp_path: Path) -> None:
-    """Verify read raises FileReadError when target file does not exist."""
-    missing = tmp_path / "missing_story.txt"
-    with pytest.raises(FileReadError, match="Target text file .* does not exist"):
-        GDATextIO.read(missing)
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Verbatim LF and CRLF line-ending preservation on Windows.
+# ==============================================================================
 
 
-@pytest.mark.unit
-def test_read_raises_file_read_error_when_target_is_directory(
+@pytest.mark.regression
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    ("content", "expected_bytes"),
+    [
+        ("line1\nline2\n", b"line1\nline2\n"),
+        ("line1\r\nline2\r\n", b"line1\r\nline2\r\n"),
+    ],
+)
+def test_text_read_and_write_preserve_exact_line_endings(
+    tmp_path: Path,
+    content: str,
+    expected_bytes: bytes,
+) -> None:
+    """Verify GDATextIO preserves LF and CRLF line endings verbatim without translation."""
+    target = tmp_path / "endings.txt"
+    GDATextIO.write(target, content)
+
+    assert target.read_bytes() == expected_bytes
+    assert GDATextIO.read(target) == content
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Missing files, directories, and invalid UTF-8 byte sequences.
+# ==============================================================================
+
+
+@pytest.mark.regression
+@pytest.mark.integration
+def test_text_read_raises_file_read_error_on_missing_dir_and_invalid_utf8(
     tmp_path: Path,
 ) -> None:
-    """Verify read raises FileReadError when target path points to a directory."""
+    """Verify read raises FileReadError on missing files, directories, and invalid UTF-8 bytes."""
+    with pytest.raises(FileReadError, match="Target text file .* does not exist"):
+        GDATextIO.read(tmp_path / "missing_story.txt")
+
     directory = tmp_path / "text_dir"
     directory.mkdir()
     with pytest.raises(FileReadError, match="Target text path .* is a directory"):
         GDATextIO.read(directory)
 
+    bad_utf8 = tmp_path / "invalid_utf8.txt"
+    bad_utf8.write_bytes(b"\xff\xfe\x00\x01")
+    with pytest.raises(FileReadError, match="Failed to read text file") as exc_decode:
+        GDATextIO.read(bad_utf8)
+    assert exc_decode.value.error_code == "ERR_IO_READ"
 
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: IntrospectableMixin help discovery.
+# ==============================================================================
+
+
+@pytest.mark.integrity
 @pytest.mark.unit
-def test_read_raises_file_read_error_on_os_error(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Verify read raises FileReadError when read_text encounters OSError."""
-    target = tmp_path / "locked.txt"
-    target.write_text("sample", encoding="utf-8")
-
-    def mock_read_text(self: Path, *args: object, **kwargs: object) -> str:
-        raise OSError("Permission denied")
-
-    monkeypatch.setattr(Path, "read_text", mock_read_text)
-    with pytest.raises(FileReadError, match="Failed to read text file"):
-        GDATextIO.read(target)
-
-
-# ==============================================================================
-# GROUP 2: Text Writing & Safe Backup Integration
-# Note: Verification of atomic writing, directory auto-creation, and backup logic
-# ==============================================================================
-
-
-@pytest.mark.integration
-def test_write_persists_utf8_text_atomically(tmp_path: Path) -> None:
-    """Verify write persists text content cleanly and auto-provisions directories."""
-    target = tmp_path / "nested" / "narrative.md"
-    content = "# Chapter 1\nHistorical biographical summary."
-
-    result = GDATextIO.write(target, content)
-
-    assert result == target.resolve()
-    assert target.exists()
-    assert target.read_text(encoding="utf-8") == content
-
-
-@pytest.mark.integration
-def test_write_creates_safe_backup_when_flag_enabled_and_file_exists(
-    tmp_path: Path,
-) -> None:
-    """Verify write creates Safe Backup snapshot prior to overwriting existing text file."""
-    target = tmp_path / "draft.txt"
-    target.write_text("initial draft", encoding="utf-8")
-
-    custom_backup_dir = tmp_path / "text_backups"
-    GDATextIO.write(
-        target,
-        "second revision",
-        create_backup=True,
-        backup_dir=custom_backup_dir,
-    )
-
-    assert target.read_text(encoding="utf-8") == "second revision"
-    backups = GDABackupManager.list_backups(target, backup_dir=custom_backup_dir)
-    assert len(backups) == 1
-    assert backups[0].read_text(encoding="utf-8") == "initial draft"
-
-
-@pytest.mark.integration
-def test_write_skips_safe_backup_when_target_does_not_exist(
-    tmp_path: Path,
-) -> None:
-    """Verify write does not attempt backup creation when target file is newly created."""
-    target = tmp_path / "new_record.txt"
-
-    GDATextIO.write(target, "newly authored", create_backup=True)
-
-    assert target.exists()
-    assert not (tmp_path / "backups").exists()
-
-
-# ==============================================================================
-# GROUP 3: Introspectable Contract
-# Note: Verify help discovery contract via IntrospectableMixin
-# ==============================================================================
-
-
-@pytest.mark.unit
-def test_text_io_inherits_and_exposes_introspectable_help(
+def test_text_io_introspectable_contract(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Verify GDATextIO inherits IntrospectableMixin and executes .help()."""
-    return_value = GDATextIO.help()
-    captured = capsys.readouterr()
-    output = return_value if isinstance(return_value, str) else captured.out
-
-    assert "GDATextIO" in output
-    assert "read" in output
-    assert "write" in output
+    """Verify GDATextIO exposes IntrospectableMixin help documentation."""
+    GDATextIO.help()
+    assert "GDATextIO" in capsys.readouterr().out

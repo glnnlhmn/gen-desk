@@ -20,13 +20,26 @@ from pathlib import Path
 
 from gda.core.introspectable import IntrospectableMixin
 from gda.io.atomic import AtomicWriter, atomic_write_stream
-from gda.io.errors import BackupError
+from gda.io.errors import BackupError, GDAIOError
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = [
     "GDABackupManager",
 ]
+
+
+def _parse_backup_entry(
+    filename: str,
+    pattern: re.Pattern[str],
+) -> tuple[str, int] | None:
+    """Extract (timestamp_str, collision_counter) from a matching backup filename."""
+    match = pattern.match(filename)
+    if match is None:
+        return None
+    timestamp_str = match.group(1)
+    counter = int(match.group(2)) if match.group(2) else 0
+    return timestamp_str, counter
 
 
 class GDABackupManager(IntrospectableMixin):
@@ -38,32 +51,21 @@ class GDABackupManager(IntrospectableMixin):
 
     @classmethod
     def _stream_file_chunks(cls, file_path: Path) -> Generator[bytes]:
-        """Yield binary chunks of a file without exhausting system memory.
-
-        Args:
-            file_path: Source file path to read in chunks.
-
-        Yields:
-            Byte chunks of length CHUNK_SIZE.
-        """
+        """Yield binary chunks of a file without exhausting system memory."""
         with open(file_path, "rb") as stream:
             while chunk := stream.read(cls.CHUNK_SIZE):
                 yield chunk
 
     @classmethod
     def resolve_backup_dir(
-        cls, target_path: Path | str, backup_dir: Path | str | None = None
+        cls,
+        target_path: Path | str,
+        backup_dir: Path | str | None = None,
     ) -> Path:
         """Resolve and ensure the target backup directory.
 
-        Args:
-            target_path: File path targeted for backup operations.
-            backup_dir: Optional explicit destination directory for snapshots.
-                If omitted, defaults to a sibling 'backups/' directory relative
-                to target_path.parent.
-
-        Returns:
-            Resolved Path of the ensured backup directory.
+        Defaults to a sibling 'backups/' directory relative to target_path.parent
+        when backup_dir is None.
         """
         target = Path(target_path).resolve()
         destination = (
@@ -72,69 +74,58 @@ class GDABackupManager(IntrospectableMixin):
         return AtomicWriter.ensure_directory(destination)
 
     @classmethod
-    def create_backup(cls, target_path: Path | str, backup_dir: Path | str | None = None) -> Path:
+    def create_backup(
+        cls,
+        target_path: Path | str,
+        backup_dir: Path | str | None = None,
+    ) -> Path:
         """Create an atomic timestamped snapshot of a target file.
 
-        Generates snapshot filenames formatted as:
-            [filename].[YYYYMMDD_HHMMSS].bk
-        or with a collision counter if multiple snapshots occur in the same second:
-            [filename].[YYYYMMDD_HHMMSS]_[counter].bk
-
-        Args:
-            target_path: File path to snapshot. Must exist on disk.
-            backup_dir: Optional custom destination folder for the backup.
-
-        Returns:
-            Path of the generated backup snapshot.
+        Generates `[filename].[YYYYMMDD_HHMMSS].bk`, appending a monotonic
+        `_[counter]` suffix if multiple snapshots occur within the same second.
 
         Raises:
             BackupError: If the target does not exist, is a directory, or copying fails.
         """
         target = Path(target_path).resolve()
         if not target.exists():
-            raise BackupError(f"Cannot create backup: target file '{target}' does not exist.")
+            raise BackupError(
+                f"Cannot create backup: target file '{target}' does not exist.",
+                details={"target": str(target)},
+            )
         if target.is_dir():
-            raise BackupError(f"Cannot create backup: target path '{target}' is a directory.")
+            raise BackupError(
+                f"Cannot create backup: target path '{target}' is a directory.",
+                details={"target": str(target)},
+            )
 
         destination_dir = cls.resolve_backup_dir(target, backup_dir)
         timestamp = datetime.now(UTC).strftime(cls.TIMESTAMP_FORMAT)
         base_name = f"{target.name}.{timestamp}"
 
-        candidate_name = f"{base_name}{cls.BACKUP_EXT}"
-        candidate_path = destination_dir / candidate_name
-
+        candidate_path = destination_dir / f"{base_name}{cls.BACKUP_EXT}"
         counter = 1
         while candidate_path.exists():
-            candidate_name = f"{base_name}_{counter}{cls.BACKUP_EXT}"
-            candidate_path = destination_dir / candidate_name
+            candidate_path = destination_dir / f"{base_name}_{counter}{cls.BACKUP_EXT}"
             counter += 1
 
         try:
             atomic_write_stream(candidate_path, cls._stream_file_chunks(target))
-        except Exception as err:
+        except (GDAIOError, OSError) as err:
             raise BackupError(
-                f"Failed to create backup of '{target}' at '{candidate_path}': {err}"
+                f"Failed to create backup of '{target}' at '{candidate_path}': {err}",
+                details={"target": str(target), "backup": str(candidate_path)},
             ) from err
 
         return candidate_path
 
     @classmethod
     def list_backups(
-        cls, target_path: Path | str, backup_dir: Path | str | None = None
+        cls,
+        target_path: Path | str,
+        backup_dir: Path | str | None = None,
     ) -> list[Path]:
-        """Discover matching snapshots for a target file sorted chronologically.
-
-        Sorts snapshots newest first using a natural sort key on the timestamp
-        and the subsecond collision counter.
-
-        Args:
-            target_path: File path whose backups are to be discovered.
-            backup_dir: Optional custom directory to search. Defaults to 'backups/'
-                sibling directory.
-
-        Returns:
-            List of backup Path objects sorted newest first.
-        """
+        """Discover matching snapshots for a target file sorted newest first."""
         target = Path(target_path).resolve()
         destination = (
             Path(backup_dir).resolve() if backup_dir is not None else target.parent / "backups"
@@ -148,43 +139,59 @@ class GDABackupManager(IntrospectableMixin):
 
         matches: list[tuple[tuple[str, int], Path]] = []
         for child in destination.iterdir():
-            if child.is_file():
-                match = pattern.match(child.name)
-                if match:
-                    timestamp_str = match.group(1)
-                    counter = int(match.group(2)) if match.group(2) else 0
-                    matches.append(((timestamp_str, counter), child))
+            if not child.is_file():
+                continue
+            sort_key = _parse_backup_entry(child.name, pattern)
+            if sort_key is not None:
+                matches.append((sort_key, child))
 
         matches.sort(key=lambda item: item[0], reverse=True)
         return [item[1] for item in matches]
 
     @classmethod
-    def restore_backup(cls, backup_path: Path | str, target_path: Path | str) -> Path:
+    def restore_backup(
+        cls,
+        backup_path: Path | str,
+        target_path: Path | str,
+        *,
+        create_backup: bool = False,
+        backup_dir: Path | str | None = None,
+    ) -> Path:
         """Atomically restore a snapshot file to the target destination.
 
         Args:
             backup_path: Source snapshot file path.
             target_path: Canonical destination path to overwrite atomically.
-
-        Returns:
-            Resolved Path of the restored destination file.
+            create_backup: When True and target_path already exists, create a
+                pre-restore Safe Backup snapshot before overwriting.
+            backup_dir: Optional destination folder for the pre-restore snapshot.
 
         Raises:
-            BackupError: If backup_path does not exist or atomic restoration fails.
+            BackupError: If backup_path is missing/directory or restoration fails.
         """
         backup = Path(backup_path).resolve()
         target = Path(target_path).resolve()
 
         if not backup.exists():
-            raise BackupError(f"Cannot restore backup: source '{backup}' does not exist.")
+            raise BackupError(
+                f"Cannot restore backup: source '{backup}' does not exist.",
+                details={"backup": str(backup), "target": str(target)},
+            )
         if backup.is_dir():
-            raise BackupError(f"Cannot restore backup: source '{backup}' is a directory.")
+            raise BackupError(
+                f"Cannot restore backup: source '{backup}' is a directory.",
+                details={"backup": str(backup), "target": str(target)},
+            )
+
+        if create_backup and target.exists():
+            cls.create_backup(target_path=target, backup_dir=backup_dir)
 
         try:
             atomic_write_stream(target, cls._stream_file_chunks(backup))
-        except Exception as err:
+        except (GDAIOError, OSError) as err:
             raise BackupError(
-                f"Failed to restore backup from '{backup}' to '{target}': {err}"
+                f"Failed to restore backup from '{backup}' to '{target}': {err}",
+                details={"backup": str(backup), "target": str(target)},
             ) from err
 
         return target

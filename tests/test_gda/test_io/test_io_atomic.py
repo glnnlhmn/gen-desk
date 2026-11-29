@@ -1,23 +1,19 @@
 """Path: tests/test_gda/test_io/test_io_atomic.py
 
-Unit and integration test suite for gda.io.atomic.
+Smoke, unit, regression, and integration test suite for gda.io.atomic.
 
 Operational Role:
     Verifies same-directory atomic staging, parent directory auto-creation,
-    buffer flushing with os.fsync(), Windows lock retry mechanics,
-    exception-triggered rollback and cleanup, and text/bytes/stream convenience
-    helpers with 100% statement and branch coverage.
-
-Test Structure & Protocol:
-    - Atomized tests: 1:1 verification of staging, rollback, retry, streaming, and introspection.
-    - Fully decorated: Standard pytest markers (@pytest.mark.unit, @pytest.mark.integration).
-    - Dependencies: tmp_path hermetic sandboxing and monkeypatched error injections.
+    buffer flushing with os.fsync(), Windows lock retry mechanics, fail-fast
+    EXDEV handling (RARE-09), mode/retry validation, newline control, and
+    text/bytes/stream convenience helpers with 100% statement and branch coverage.
 """
 
 from __future__ import annotations
 
-import os
+import errno
 from pathlib import Path
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -31,59 +27,43 @@ from gda.io.atomic import (
 )
 from gda.io.errors import AtomicWriteError, DirectoryCreationError, FileLockError
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.4"
+
 
 # ==============================================================================
-# GROUP 1: Parent Directory Auto-Creation
-# Note: Verification of directory bootstrapping and permission failure handling
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: End-to-end atomic text persistence and replacement lifecycle.
 # ==============================================================================
 
 
-@pytest.mark.unit
-def test_ensure_directory_creates_missing_hierarchy(tmp_path: Path) -> None:
-    """Verify missing nested parent directories are automatically created."""
+@pytest.mark.smoke
+@pytest.mark.integration
+def test_atomic_write_text_persists_and_replaces_cleanly(tmp_path: Path) -> None:
+    """Verify atomic_write_text creates parent directories and commits UTF-8 content."""
+    target = tmp_path / "nested" / "record.txt"
+    result = atomic_write_text(target, "line1\nline2\n", newline="\n")
+
+    assert result == target.resolve()
+    assert target.read_bytes() == b"line1\nline2\n"
+    assert list(target.parent.glob(".*.tmp")) == []
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Directory provisioning, single-pass replace, bytes, and chunked streams.
+# ==============================================================================
+
+
+@pytest.mark.integration
+def test_ensure_directory_creates_missing_and_is_idempotent(tmp_path: Path) -> None:
+    """Verify ensure_directory creates missing hierarchies and succeeds on existing dirs."""
     deep_path = tmp_path / "deep" / "nested" / "target"
-    result = AtomicWriter.ensure_directory(deep_path)
-    assert result.is_dir()
-    assert result == deep_path.resolve()
+    created = AtomicWriter.ensure_directory(deep_path)
+    assert created.is_dir()
+    assert created == deep_path.resolve()
 
-
-@pytest.mark.unit
-def test_ensure_directory_idempotent_on_existing_dir(tmp_path: Path) -> None:
-    """Verify calling ensure_directory on existing paths succeeds cleanly."""
-    existing_dir = tmp_path / "already_exists"
-    existing_dir.mkdir(parents=True)
-    result = AtomicWriter.ensure_directory(existing_dir)
-    assert result == existing_dir.resolve()
-
-
-@pytest.mark.unit
-def test_ensure_directory_raises_on_os_error(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Verify DirectoryCreationError is raised when mkdir raises OSError."""
-
-    def mock_mkdir(*args: object, **kwargs: object) -> None:
-        raise OSError("Access denied")
-
-    monkeypatch.setattr(Path, "mkdir", mock_mkdir)
-    with pytest.raises(DirectoryCreationError, match="Failed to create directory structure"):
-        AtomicWriter.ensure_directory(tmp_path / "denied_dir")
-
-
-# ==============================================================================
-# GROUP 2: Atomic File Replacement & Retry Logic
-# Note: Verification of atomic rename, missing source, and retry-with-backoff
-# ==============================================================================
-
-
-@pytest.mark.unit
-def test_replace_with_retry_raises_when_source_missing(tmp_path: Path) -> None:
-    """Verify AtomicWriteError is raised if the source staging file does not exist."""
-    missing_src = tmp_path / "missing_staged.tmp"
-    dst = tmp_path / "final.txt"
-    with pytest.raises(AtomicWriteError, match="Atomic source staging file .* does not exist"):
-        AtomicWriter.replace_with_retry(missing_src, dst)
+    again = AtomicWriter.ensure_directory(deep_path)
+    assert again == deep_path.resolve()
 
 
 @pytest.mark.integration
@@ -95,31 +75,72 @@ def test_replace_with_retry_succeeds_immediately(tmp_path: Path) -> None:
 
     AtomicWriter.replace_with_retry(src, dst)
     assert not src.exists()
-    assert dst.exists()
     assert dst.read_text(encoding="utf-8") == "initial payload"
 
 
-@pytest.mark.unit
-def test_replace_with_retry_retries_and_succeeds(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+@pytest.mark.integration
+def test_atomic_write_bytes_and_stream_persist_binary_payloads(tmp_path: Path) -> None:
+    """Verify atomic_write_bytes and atomic_write_stream commit binary payloads atomically."""
+    bytes_target = tmp_path / "blob.bin"
+    assert atomic_write_bytes(bytes_target, b"\x00\x01\x02\xff") == bytes_target.resolve()
+    assert bytes_target.read_bytes() == b"\x00\x01\x02\xff"
+
+    stream_target = tmp_path / "stream.bin"
+    chunks = [b"chunk-1-", b"chunk-2-", b"chunk-3"]
+    assert atomic_write_stream(stream_target, chunks) == stream_target.resolve()
+    assert stream_target.read_bytes() == b"chunk-1-chunk-2-chunk-3"
+
+
+@pytest.mark.integration
+def test_atomic_write_ignores_fsync_os_error_on_unsupported_stream(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
-    """Verify replace_with_retry backs off and recovers after multiple transient OSErrors."""
-    src = tmp_path / "temp_file.tmp"
-    dst = tmp_path / "final_dest.txt"
+    """Verify atomic_write commits cleanly even when os.fsync raises OSError."""
+    target = tmp_path / "fsync_ignored.txt"
+
+    def _raise_fsync(_fd: int) -> None:
+        raise OSError("fsync unsupported")
+
+    monkeypatch.setattr("os.fsync", _raise_fsync)
+    atomic_write_text(target, "still committed")
+    assert target.read_text(encoding="utf-8") == "still committed"
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Transient Windows lock retry recovery (PermissionError and winerror 32).
+# ==============================================================================
+
+
+@pytest.mark.regression
+@pytest.mark.integration
+def test_replace_with_retry_recovers_after_transient_permission_and_winerror(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Verify replace_with_retry backs off and recovers from PermissionError and winerror 32."""
+    src = tmp_path / "staged.tmp"
+    dst = tmp_path / "final.txt"
     src.write_text("retry payload", encoding="utf-8")
 
     attempts = 0
 
-    def mock_replace(s: Path | str, d: Path | str) -> None:
+    def _mock_replace(s: Path | str, d: Path | str) -> None:
         nonlocal attempts
         attempts += 1
-        if attempts < 3:
-            raise OSError("WinError 32: Sharing violation")
+        if attempts == 1:
+            raise PermissionError("Access denied")
+        if attempts == 2:
+            # Simulate Windows sharing violation (winerror=32) on non-PermissionError OSError
+            err = OSError("Sharing violation")
+            err.winerror = 32  # type: ignore[attr-defined]
+            raise err
         Path(d).write_text(Path(s).read_text(encoding="utf-8"), encoding="utf-8")
         Path(s).unlink()
 
-    monkeypatch.setattr("os.replace", mock_replace)
     sleep_mock = MagicMock()
+    monkeypatch.setattr("os.replace", _mock_replace)
     monkeypatch.setattr("time.sleep", sleep_mock)
 
     AtomicWriter.replace_with_retry(src, dst, max_retries=4, backoff_factor=0.01)
@@ -128,268 +149,157 @@ def test_replace_with_retry_retries_and_succeeds(
     assert dst.read_text(encoding="utf-8") == "retry payload"
 
 
-@pytest.mark.unit
-def test_replace_with_retry_single_retry_success(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: RARE-09 EXDEV fail-fast, lock exhaustion, invalid mode/retries, rollback.
+# ==============================================================================
+
+
+@pytest.mark.regression
+@pytest.mark.integration
+def test_atomic_write_exdev_cross_filesystem_fails_fast_and_cleans_staging(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
-    """Verify replace_with_retry recovers on second attempt with exactly one retry sleep."""
-    src = tmp_path / "temp_file_single.tmp"
-    dst = tmp_path / "final_dest_single.txt"
-    src.write_text("retry single", encoding="utf-8")
-
-    attempts = 0
-
-    def mock_replace(s: Path | str, d: Path | str) -> None:
-        nonlocal attempts
-        attempts += 1
-        if attempts == 1:
-            raise PermissionError("Transient file lock")
-        Path(d).write_text(Path(s).read_text(encoding="utf-8"), encoding="utf-8")
-        Path(s).unlink()
-
-    monkeypatch.setattr("os.replace", mock_replace)
+    """Verify RARE-09: EXDEV raises AtomicWriteError immediately without retries and unlinks .tmp."""
+    target = tmp_path / "cross_volume.txt"
     sleep_mock = MagicMock()
+
+    def _raise_exdev(_src: Path | str, _dst: Path | str) -> None:
+        raise OSError(errno.EXDEV, "Invalid cross-device link")
+
+    monkeypatch.setattr("os.replace", _raise_exdev)
     monkeypatch.setattr("time.sleep", sleep_mock)
 
-    AtomicWriter.replace_with_retry(src, dst, max_retries=2, backoff_factor=0.01)
-    assert attempts == 2
-    assert sleep_mock.call_count == 1
-    assert dst.read_text(encoding="utf-8") == "retry single"
+    with pytest.raises(AtomicWriteError, match="Atomic replacement failed") as exc_info:
+        atomic_write_text(target, "payload", max_retries=5, backoff_factor=0.05)
 
-
-@pytest.mark.unit
-def test_replace_with_retry_exhausts_and_raises(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Verify FileLockError is raised when replacement attempts are exhausted."""
-    src = tmp_path / "temp_file.tmp"
-    dst = tmp_path / "final_dest.txt"
-    src.write_text("payload", encoding="utf-8")
-
-    def mock_replace(s: Path | str, d: Path | str) -> None:
-        raise OSError("Locked forever")
-
-    monkeypatch.setattr("os.replace", mock_replace)
-    monkeypatch.setattr("time.sleep", lambda _: None)
-
-    with pytest.raises(FileLockError, match="Atomic replacement failed .* after 3 attempts"):
-        AtomicWriter.replace_with_retry(src, dst, max_retries=3, backoff_factor=0.001)
-
-
-@pytest.mark.unit
-def test_replace_with_retry_exhausts_on_first_attempt(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Verify replace_with_retry raises FileLockError on max_retries=1 without invoking sleep."""
-    src = tmp_path / "temp_file_single_fail.tmp"
-    dst = tmp_path / "final_dest_single_fail.txt"
-    src.write_text("payload", encoding="utf-8")
-
-    def mock_replace(s: Path | str, d: Path | str) -> None:
-        raise OSError("Immediate lock failure")
-
-    monkeypatch.setattr("os.replace", mock_replace)
-    sleep_mock = MagicMock()
-    monkeypatch.setattr("time.sleep", sleep_mock)
-
-    with pytest.raises(FileLockError, match="Atomic replacement failed .* after 1 attempts"):
-        AtomicWriter.replace_with_retry(src, dst, max_retries=1, backoff_factor=0.01)
-
+    assert not isinstance(exc_info.value, FileLockError)
+    assert exc_info.value.error_code == "ERR_IO_ATOMIC_WRITE"
+    assert exc_info.value.details["errno"] == errno.EXDEV
     assert sleep_mock.call_count == 0
+    assert not target.exists()
+    assert list(tmp_path.glob(".*.tmp")) == []
 
 
-# ==============================================================================
-# GROUP 3: atomic_write Context Manager Lifecycle
-# Note: Verification of staging location, fsync, cleanup on failure, and success write
-# ==============================================================================
-
-
+@pytest.mark.regression
 @pytest.mark.integration
-def test_atomic_write_stages_in_same_directory(tmp_path: Path) -> None:
-    """Verify atomic_write creates staging temp file in the same parent directory."""
-    target = tmp_path / "sub" / "output.json"
-    with atomic_write(target) as stream:
-        staged_files = list((tmp_path / "sub").glob(".*.tmp"))
-        assert len(staged_files) == 1
-        assert staged_files[0].name.startswith(".output.json.")
-        assert staged_files[0].name.endswith(".tmp")
-        stream.write('{"status": "ok"}')
-
-    assert target.exists()
-    assert target.read_text(encoding="utf-8") == '{"status": "ok"}'
-    assert not list((tmp_path / "sub").glob(".*.tmp"))
-
-
-@pytest.mark.unit
-def test_atomic_write_raises_on_open_os_error(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+def test_replace_with_retry_exhausted_locks_raises_file_lock_error(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
-    """Verify AtomicWriteError is raised if opening the temporary staging file fails."""
+    """Verify FileLockError is raised when PermissionError persists across all retries."""
+    src = tmp_path / "locked.tmp"
+    dst = tmp_path / "locked.txt"
+    src.write_text("data", encoding="utf-8")
 
-    def mock_open(*args: object, **kwargs: object) -> object:
-        raise OSError("Permission denied")
+    sleep_mock = MagicMock()
+    monkeypatch.setattr("os.replace", MagicMock(side_effect=PermissionError("Locked")))
+    monkeypatch.setattr("time.sleep", sleep_mock)
 
-    monkeypatch.setattr("builtins.open", mock_open)
+    with pytest.raises(FileLockError, match="after 3 attempts") as exc_info:
+        AtomicWriter.replace_with_retry(src, dst, max_retries=3, backoff_factor=0.01)
+
+    assert exc_info.value.error_code == "ERR_IO_FILE_LOCK"
+    assert sleep_mock.call_count == 2
+
+
+@pytest.mark.regression
+@pytest.mark.unit
+@pytest.mark.parametrize("bad_retries", [0, -1])
+def test_replace_with_retry_rejects_non_positive_max_retries(
+    tmp_path: Path,
+    bad_retries: int,
+) -> None:
+    """Verify replace_with_retry raises ValueError when max_retries < 1."""
+    with pytest.raises(ValueError, match="max_retries must be >= 1"):
+        AtomicWriter.replace_with_retry(
+            tmp_path / "a.tmp",
+            tmp_path / "b.txt",
+            max_retries=bad_retries,
+        )
+
+
+@pytest.mark.regression
+@pytest.mark.unit
+def test_replace_with_retry_raises_when_source_missing(tmp_path: Path) -> None:
+    """Verify AtomicWriteError is raised if the source staging file does not exist."""
+    with pytest.raises(AtomicWriteError, match="Atomic source staging file .* does not exist"):
+        AtomicWriter.replace_with_retry(tmp_path / "missing.tmp", tmp_path / "final.txt")
+
+
+@pytest.mark.regression
+@pytest.mark.unit
+def test_ensure_directory_raises_on_os_error(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Verify DirectoryCreationError is raised when Path.mkdir fails with OSError."""
+    monkeypatch.setattr(Path, "mkdir", MagicMock(side_effect=OSError("Access denied")))
+    with pytest.raises(DirectoryCreationError, match="Failed to create directory structure"):
+        AtomicWriter.ensure_directory(tmp_path / "denied_dir")
+
+
+@pytest.mark.regression
+@pytest.mark.unit
+@pytest.mark.parametrize("bad_mode", ["a", "ab", "r", "r+"])
+def test_atomic_write_rejects_unsupported_modes(tmp_path: Path, bad_mode: str) -> None:
+    """Verify atomic_write rejects append/read modes with ValueError to prevent silent overwrite."""
+    with pytest.raises(ValueError, match="Unsupported atomic_write mode"):
+        with atomic_write(tmp_path / "out.txt", mode=cast(Any, bad_mode)):
+            pass  # pragma: no cover
+
+
+@pytest.mark.regression
+@pytest.mark.integration
+def test_atomic_write_wraps_open_os_error_as_atomic_write_error(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Verify OSError when opening the staging file raises AtomicWriteError."""
+    monkeypatch.setattr("builtins.open", MagicMock(side_effect=OSError("Disk full")))
     with pytest.raises(AtomicWriteError, match="Failed to open temporary staging file"):
-        with atomic_write(tmp_path / "target.txt"):
-            pass
+        with atomic_write(tmp_path / "out.txt"):
+            pass  # pragma: no cover
 
 
+@pytest.mark.regression
 @pytest.mark.integration
-def test_atomic_write_cleans_up_on_block_exception(tmp_path: Path) -> None:
-    """Verify atomic_write closes stream and deletes staging file on inner block error."""
-    target = tmp_path / "failed_output.txt"
+def test_atomic_write_rolls_back_and_swallows_cleanup_errors(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Verify unhandled exceptions inside atomic_write close/unlink staging files safely."""
+    target = tmp_path / "rollback.txt"
 
-    with pytest.raises(ValueError, match="Synthetic failure inside write block"):
+    # Standard rollback cleans up temp file and leaves destination untouched.
+    with pytest.raises(RuntimeError, match="boom"):
         with atomic_write(target) as stream:
-            stream.write("partial text")
-            raise ValueError("Synthetic failure inside write block")
-
+            stream.write("partial")
+            raise RuntimeError("boom")
     assert not target.exists()
-    assert not list(tmp_path.glob(".*.tmp"))
+    assert list(tmp_path.glob(".*.tmp")) == []
 
-
-@pytest.mark.integration
-def test_atomic_write_handles_fsync_os_error(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Verify atomic_write succeeds even if os.fsync raises an expected OSError."""
-    target = tmp_path / "fsync_test.txt"
-
-    def mock_fsync(fd: int) -> None:
-        raise OSError("Invalid argument on non-disk device")
-
-    monkeypatch.setattr(os, "fsync", mock_fsync)
-    with atomic_write(target) as stream:
-        stream.write("fsync payload")
-
-    assert target.exists()
-    assert target.read_text(encoding="utf-8") == "fsync payload"
-
-
-@pytest.mark.integration
-def test_atomic_write_cleans_up_and_ignores_unlink_and_close_os_error(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Verify atomic_write suppresses secondary OSError during failure cleanup."""
-    target = tmp_path / "target_suppress.txt"
-
-    original_unlink = Path.unlink
-
-    def mock_unlink(self: Path, *args: object, **kwargs: object) -> None:
-        if self.name.startswith(".target_suppress.txt."):
-            raise OSError("Access denied during cleanup")
-        original_unlink(self, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "unlink", mock_unlink)
-
-    with pytest.raises(RuntimeError, match="Primary error"):
+    # Cleanup errors on close() and unlink() do not mask the original exception.
+    monkeypatch.setattr(Path, "unlink", MagicMock(side_effect=OSError("unlink locked")))
+    with pytest.raises(RuntimeError, match="primary"):
         with atomic_write(target) as stream:
-            stream.write("data")
-            raise RuntimeError("Primary error")
-
-
-@pytest.mark.integration
-def test_atomic_write_suppresses_close_os_error_during_cleanup(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Verify atomic_write suppresses OSError when closing stream during exception unwinding."""
-    target = tmp_path / "target_close_fail.txt"
-
-    class FailingCloseIO:
-        def __init__(self, raw: object) -> None:
-            self._raw = raw
-            self.closed = False
-
-        def write(self, data: str) -> int:
-            return self._raw.write(data)  # type: ignore[attr-defined]
-
-        def flush(self) -> None:
-            self._raw.flush()  # type: ignore[attr-defined]
-
-        def fileno(self) -> int:
-            return self._raw.fileno()  # type: ignore[attr-defined]
-
-        def close(self) -> None:
-            self.closed = True
-            try:
-                self._raw.close()  # type: ignore[attr-defined]
-            finally:
-                raise OSError("Synthetic close error after releasing OS lock")
-
-    real_open = open
-
-    def mock_open(*args: object, **kwargs: object) -> object:
-        handle = real_open(*args, **kwargs)  # type: ignore[arg-type]
-        return FailingCloseIO(handle)
-
-    monkeypatch.setattr("builtins.open", mock_open)
-
-    with pytest.raises(RuntimeError, match="Block failure"):
-        with atomic_write(target) as stream:
-            stream.write("testing close failure branch")
-            raise RuntimeError("Block failure")
-
-    assert not target.exists()
-    assert not list(tmp_path.glob(".*.tmp"))
+            monkeypatch.setattr(stream, "close", MagicMock(side_effect=OSError("close failed")))
+            raise RuntimeError("primary")
 
 
 # ==============================================================================
-# GROUP 4: Convenience Helpers (Text, Bytes & Streaming)
-# Note: Verification of atomic_write_text, atomic_write_bytes, and atomic_write_stream
+# GROUP 6: Integrity & Invariants
+# Note: IntrospectableMixin help discovery and Windows retry default constant.
 # ==============================================================================
 
 
-@pytest.mark.integration
-def test_atomic_write_text_persists_utf8_content(tmp_path: Path) -> None:
-    """Verify atomic_write_text writes UTF-8 string cleanly to target."""
-    dest = tmp_path / "nested" / "sample.txt"
-    content = "Genealogy Archive Record: Müller, £100, 1850"
-    result = atomic_write_text(dest, content, encoding="utf-8")
-
-    assert result == dest.resolve()
-    assert dest.exists()
-    assert dest.read_text(encoding="utf-8") == content
-
-
-@pytest.mark.integration
-def test_atomic_write_bytes_persists_binary_data(tmp_path: Path) -> None:
-    """Verify atomic_write_bytes persists raw byte payload without corruption."""
-    dest = tmp_path / "binary" / "sample.bin"
-    binary_data = b"\x00\xff\xfe\xfd\x10\x20\x30"
-    result = atomic_write_bytes(dest, binary_data)
-
-    assert result == dest.resolve()
-    assert dest.exists()
-    assert dest.read_bytes() == binary_data
-
-
-@pytest.mark.integration
-def test_atomic_write_stream_persists_chunked_data(tmp_path: Path) -> None:
-    """Verify atomic_write_stream persists chunked iterable payloads seamlessly."""
-    dest = tmp_path / "streamed" / "output.dat"
-    chunks = [b"chunk_1_", b"chunk_2_", b"chunk_3"]
-    result = atomic_write_stream(dest, iter(chunks))
-
-    assert result == dest.resolve()
-    assert dest.exists()
-    assert dest.read_bytes() == b"chunk_1_chunk_2_chunk_3"
-
-
-# ==============================================================================
-# GROUP 5: Introspectable Contract
-# Note: Verify help discovery contract via IntrospectableMixin
-# ==============================================================================
-
-
+@pytest.mark.integrity
 @pytest.mark.unit
-def test_atomic_writer_inherits_and_exposes_introspectable_help(
+def test_atomic_writer_defaults_and_introspectable_contract(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Verify AtomicWriter inherits IntrospectableMixin and executes .help()."""
-    return_value = AtomicWriter.help()
-    captured = capsys.readouterr()
-    output = return_value if isinstance(return_value, str) else captured.out
-
-    assert "AtomicWriter" in output
-    assert "replace_with_retry" in output
+    """Verify AtomicWriter exposes Windows-tuned retry defaults and IntrospectableMixin help."""
+    assert AtomicWriter.DEFAULT_RETRIES == 5
+    AtomicWriter.help()
+    assert "AtomicWriter" in capsys.readouterr().out

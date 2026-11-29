@@ -1,15 +1,11 @@
 """Path: tests/test_gda/test_io/test_io_errors.py
 
-Unit test suite for the gda.io exception hierarchy.
+Unit and integrity test suite for the gda.io exception hierarchy.
 
 Operational Role:
-    Verifies class inheritance contracts, exception instantiation, message
-    propagation, and clean integration with gda.core.errors.GenealogyDeskError.
-
-Test Structure & Protocol:
-    - Atomized tests: 1:1 behavioral contract verification per exception type.
-    - Fully decorated: Decorated with @pytest.mark.unit.
-    - Dependencies: Pure in-memory unit tests; zero physical disk I/O.
+    Verifies class inheritance contracts, canonical ClassVar default error codes,
+    exit code 4 alignment, details isolation, and integration with
+    gda.core.errors.GenealogyDeskError.
 """
 
 from __future__ import annotations
@@ -27,72 +23,53 @@ from gda.io.errors import (
     SerializationError,
 )
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
+
 
 # ==============================================================================
-# GROUP 1: Exception Hierarchy & Inheritance Contracts
-# Note: Verify inheritance boundaries from GenealogyDeskError, GDAIOError & AtomicWriteError
+# GROUP 2: Core Logic & Happy Paths
+# Note: Inheritance hierarchy, default error codes, exit code 4, and details.
 # ==============================================================================
 
 
 @pytest.mark.unit
-def test_gda_io_error_inherits_from_genealogy_desk_error() -> None:
-    """Verify GDAIOError inherits from the root framework GenealogyDeskError."""
-    err = GDAIOError("I/O base error")
+@pytest.mark.parametrize(
+    ("exc_cls", "parent_cls", "expected_code"),
+    [
+        (GDAIOError, GenealogyDeskError, "ERR_IO"),
+        (AtomicWriteError, GDAIOError, "ERR_IO_ATOMIC_WRITE"),
+        (FileLockError, AtomicWriteError, "ERR_IO_FILE_LOCK"),
+        (BackupError, GDAIOError, "ERR_IO_BACKUP"),
+        (FileReadError, GDAIOError, "ERR_IO_READ"),
+        (SerializationError, GDAIOError, "ERR_IO_SERIALIZATION"),
+        (DirectoryCreationError, GDAIOError, "ERR_IO_DIR_CREATE"),
+    ],
+)
+def test_io_error_hierarchy_sets_canonical_codes_and_exit_code(
+    exc_cls: type[GDAIOError],
+    parent_cls: type[GenealogyDeskError],
+    expected_code: str,
+) -> None:
+    """Verify every gda.io exception inherits cleanly and sets its default code and exit code 4."""
+    err = exc_cls("I/O failure", details={"path": "data/test.json"})
+
+    assert isinstance(err, parent_cls)
     assert isinstance(err, GenealogyDeskError)
-    assert str(err) == "I/O base error"
+    assert str(err) == "I/O failure"
+    assert err.error_code == expected_code
+    assert err.exit_code == 4
+    assert err.details == {"path": "data/test.json"}
 
 
 @pytest.mark.unit
-def test_atomic_write_error_inherits_from_gda_io_error() -> None:
-    """Verify AtomicWriteError subclasses GDAIOError and preserves message."""
-    err = AtomicWriteError("Failed staging atomic file")
-    assert isinstance(err, GDAIOError)
-    assert isinstance(err, GenealogyDeskError)
-    assert str(err) == "Failed staging atomic file"
-
-
-@pytest.mark.unit
-def test_file_lock_error_inherits_from_atomic_write_error() -> None:
-    """Verify FileLockError subclasses AtomicWriteError and GDAIOError."""
-    err = FileLockError("Lock acquisition timeout")
-    assert isinstance(err, AtomicWriteError)
-    assert isinstance(err, GDAIOError)
-    assert isinstance(err, GenealogyDeskError)
-    assert str(err) == "Lock acquisition timeout"
-
-
-@pytest.mark.unit
-def test_backup_error_inherits_from_gda_io_error() -> None:
-    """Verify BackupError subclasses GDAIOError and preserves message."""
-    err = BackupError("Failed backup snapshot")
-    assert isinstance(err, GDAIOError)
-    assert isinstance(err, GenealogyDeskError)
-    assert str(err) == "Failed backup snapshot"
-
-
-@pytest.mark.unit
-def test_file_read_error_inherits_from_gda_io_error() -> None:
-    """Verify FileReadError subclasses GDAIOError and preserves message."""
-    err = FileReadError("Failed reading file")
-    assert isinstance(err, GDAIOError)
-    assert isinstance(err, GenealogyDeskError)
-    assert str(err) == "Failed reading file"
-
-
-@pytest.mark.unit
-def test_serialization_error_inherits_from_gda_io_error() -> None:
-    """Verify SerializationError subclasses GDAIOError and preserves message."""
-    err = SerializationError("Syntax serialization failure")
-    assert isinstance(err, GDAIOError)
-    assert isinstance(err, GenealogyDeskError)
-    assert str(err) == "Syntax serialization failure"
-
-
-@pytest.mark.unit
-def test_directory_creation_error_inherits_from_gda_io_error() -> None:
-    """Verify DirectoryCreationError subclasses GDAIOError and preserves message."""
-    err = DirectoryCreationError("Permission denied creating parent")
-    assert isinstance(err, GDAIOError)
-    assert isinstance(err, GenealogyDeskError)
-    assert str(err) == "Permission denied creating parent"
+def test_io_error_supports_custom_error_code_and_exit_code_override() -> None:
+    """Verify gda.io exceptions honor explicit error_code and exit_code keyword overrides."""
+    err = FileReadError(
+        "Custom read error",
+        error_code="ERR_IO_CUSTOM",
+        exit_code=9,
+        details={"target": "archive.db"},
+    )
+    assert err.error_code == "ERR_IO_CUSTOM"
+    assert err.exit_code == 9
+    assert err.details == {"target": "archive.db"}

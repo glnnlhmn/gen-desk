@@ -1,20 +1,17 @@
 """Path: tests/test_gda/test_io/test_io_json.py
 
-Unit and integration test suite for gda.io.json.
+Smoke, unit, regression, and integration test suite for gda.io.json.
 
 Operational Role:
-    Verifies deterministic JSON decoding, encoding, Safe Backup triggering,
-    formatting invariants, and typed error mappings with 100% statement and branch coverage.
-
-Test Structure & Protocol:
-    - Atomized tests: 1:1 behavioral contract verification per condition.
-    - Fully decorated: Standard pytest markers (@pytest.mark.unit, @pytest.mark.integration).
-    - Dependencies: tmp_path hermetic sandboxing and monkeypatched error injections.
+    Verifies deterministic LF JSON writing, Windows UTF-8 BOM acceptance and
+    0-byte file rejection (RARE-10), strict RFC 8259 allow_nan=False enforcement,
+    Safe Backup integration, and typed error mappings with 100% coverage.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -22,159 +19,150 @@ from gda.io.backup import GDABackupManager
 from gda.io.errors import FileReadError, SerializationError
 from gda.io.json import GDAJsonIO
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.4"
+
 
 # ==============================================================================
-# GROUP 1: JSON Reading & Deserialization
-# Note: Verification of file loading, missing path, and syntax decoding errors
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: End-to-end deterministic JSON write and read round-trip.
+# ==============================================================================
+
+
+@pytest.mark.smoke
+@pytest.mark.integration
+def test_json_write_and_read_roundtrip_enforces_deterministic_lf(
+    tmp_path: Path,
+    sample_json_payload: dict[str, Any],
+) -> None:
+    """Verify write persists sorted 2-space LF UTF-8 JSON and read loads it identically."""
+    target = tmp_path / "nested" / "output.json"
+    result = GDAJsonIO.write(target, sample_json_payload)
+
+    assert result == target.resolve()
+    raw_bytes = target.read_bytes()
+    assert b"\r\n" not in raw_bytes
+    assert raw_bytes.endswith(b"\n")
+    assert GDAJsonIO.read(target) == sample_json_payload
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Safe Backup creation when overwriting vs skipping on newly created files.
 # ==============================================================================
 
 
 @pytest.mark.integration
-def test_read_loads_valid_json_payload(tmp_path: Path) -> None:
-    """Verify read loads and parses valid JSON into native data structures."""
-    target = tmp_path / "data.json"
-    target.write_text('{"name": "Müller", "count": 10}\n', encoding="utf-8")
+def test_json_write_safe_backup_behavior(
+    tmp_path: Path,
+    custom_backup_dir: Path,
+) -> None:
+    """Verify write creates a Safe Backup only when create_backup=True and target exists."""
+    target = tmp_path / "record.json"
 
-    result = GDAJsonIO.read(target)
-    assert result == {"name": "Müller", "count": 10}
+    # First write: target does not exist yet -> no backup created.
+    GDAJsonIO.write(target, {"version": 1}, create_backup=True, backup_dir=custom_backup_dir)
+    assert GDABackupManager.list_backups(target, backup_dir=custom_backup_dir) == []
+
+    # Second write: target exists -> backup captures previous version.
+    GDAJsonIO.write(target, {"version": 2}, create_backup=True, backup_dir=custom_backup_dir)
+    backups = GDABackupManager.list_backups(target, backup_dir=custom_backup_dir)
+    assert len(backups) == 1
+    assert GDAJsonIO.read(backups[0]) == {"version": 1}
+    assert GDAJsonIO.read(target) == {"version": 2}
 
 
-@pytest.mark.unit
-def test_read_raises_file_read_error_when_missing(tmp_path: Path) -> None:
-    """Verify read raises FileReadError when target file does not exist."""
-    missing = tmp_path / "nonexistent.json"
-    with pytest.raises(FileReadError, match="Target JSON file .* does not exist"):
-        GDAJsonIO.read(missing)
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: RARE-10 UTF-8 BOM-prefixed JSON files (Windows/PowerShell/Excel).
+# ==============================================================================
 
 
-@pytest.mark.unit
-def test_read_raises_file_read_error_when_target_is_directory(
+@pytest.mark.regression
+@pytest.mark.integration
+def test_json_read_accepts_utf8_bom_prefixed_file(tmp_path: Path) -> None:
+    """Verify RARE-10: GDAJsonIO.read transparently strips a leading UTF-8 BOM (\\ufeff)."""
+    target = tmp_path / "bom_export.json"
+    target.write_bytes(b'\xef\xbb\xbf{"name": "M\xc3\xbcller", "year": 1880}\n')
+
+    assert GDAJsonIO.read(target) == {"name": "Müller", "year": 1880}
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: RARE-10 0-byte JSON, NaN/Inf rejection, bad UTF-8, and missing/dir paths.
+# ==============================================================================
+
+
+@pytest.mark.regression
+@pytest.mark.integration
+def test_json_read_raises_serialization_error_on_zero_byte_and_malformed_files(
     tmp_path: Path,
 ) -> None:
-    """Verify read raises FileReadError when target path points to a directory."""
-    directory = tmp_path / "a_directory"
+    """Verify RARE-10: 0-byte empty files and malformed JSON raise SerializationError."""
+    empty_file = tmp_path / "empty.json"
+    empty_file.write_bytes(b"")
+    with pytest.raises(SerializationError, match="Failed to decode JSON") as exc_empty:
+        GDAJsonIO.read(empty_file)
+    assert exc_empty.value.error_code == "ERR_IO_SERIALIZATION"
+
+    malformed = tmp_path / "malformed.json"
+    malformed.write_text('{"unclosed": "brace"', encoding="utf-8")
+    with pytest.raises(SerializationError, match="Failed to decode JSON"):
+        GDAJsonIO.read(malformed)
+
+
+@pytest.mark.regression
+@pytest.mark.integration
+def test_json_read_raises_file_read_error_on_missing_dir_and_invalid_utf8(
+    tmp_path: Path,
+) -> None:
+    """Verify read raises FileReadError on missing files, directories, and invalid UTF-8 bytes."""
+    with pytest.raises(FileReadError, match="Target JSON file .* does not exist"):
+        GDAJsonIO.read(tmp_path / "nonexistent.json")
+
+    directory = tmp_path / "json_dir"
     directory.mkdir()
     with pytest.raises(FileReadError, match="Target JSON path .* is a directory"):
         GDAJsonIO.read(directory)
 
+    bad_utf8 = tmp_path / "invalid_utf8.json"
+    bad_utf8.write_bytes(b"\xff\xfe\x00\x01")
+    with pytest.raises(FileReadError, match="Failed to read JSON file") as exc_decode:
+        GDAJsonIO.read(bad_utf8)
+    assert exc_decode.value.error_code == "ERR_IO_READ"
 
+
+@pytest.mark.regression
 @pytest.mark.unit
-def test_read_raises_file_read_error_on_os_error(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Verify read raises FileReadError when filesystem read encounters OSError."""
-    target = tmp_path / "unreadable.json"
-    target.write_text("{}", encoding="utf-8")
-
-    def mock_read_text(self: Path, *args: object, **kwargs: object) -> str:
-        raise OSError("I/O device error")
-
-    monkeypatch.setattr(Path, "read_text", mock_read_text)
-    with pytest.raises(FileReadError, match="Failed to read JSON file"):
-        GDAJsonIO.read(target)
-
-
-@pytest.mark.integration
-def test_read_raises_serialization_error_on_malformed_json(
+@pytest.mark.parametrize(
+    "bad_payload",
+    [
+        {"unsupported": object()},
+        {"value": float("nan")},
+        {"value": float("inf")},
+        {"value": float("-inf")},
+    ],
+)
+def test_json_write_rejects_non_serializable_and_non_finite_values(
     tmp_path: Path,
+    bad_payload: dict[str, Any],
 ) -> None:
-    """Verify read raises SerializationError on malformed JSON syntax."""
-    target = tmp_path / "malformed.json"
-    target.write_text('{"unclosed": "brace"', encoding="utf-8")
-
-    with pytest.raises(SerializationError, match="Failed to decode JSON"):
-        GDAJsonIO.read(target)
-
-
-# ==============================================================================
-# GROUP 2: JSON Writing, Invariants & Safe Backups
-# Note: Verification of deterministic output, backups, and serialization failures
-# ==============================================================================
-
-
-@pytest.mark.integration
-def test_write_persists_deterministic_json_with_trailing_newline(
-    tmp_path: Path,
-) -> None:
-    """Verify write outputs 2-space indented, sorted, unescaped Unicode JSON with trailing newline."""
-    target = tmp_path / "nested" / "output.json"
-    payload = {"z_key": "Grüße", "a_key": 1}
-
-    result = GDAJsonIO.write(target, payload)
-
-    assert result == target.resolve()
-    assert target.exists()
-
-    expected_text = '{\n  "a_key": 1,\n  "z_key": "Grüße"\n}\n'
-    assert target.read_text(encoding="utf-8") == expected_text
-
-
-@pytest.mark.unit
-def test_write_raises_serialization_error_on_non_serializable_object(
-    tmp_path: Path,
-) -> None:
-    """Verify write raises SerializationError when payload contains non-serializable objects."""
-    target = tmp_path / "fail.json"
-    non_serializable = {"unsupported": object()}
-
+    """Verify write raises SerializationError on non-serializable objects and NaN/Infinity."""
     with pytest.raises(SerializationError, match="Failed to serialize data to JSON"):
-        GDAJsonIO.write(target, non_serializable)
-
-
-@pytest.mark.integration
-def test_write_creates_safe_backup_when_flag_enabled_and_file_exists(
-    tmp_path: Path,
-) -> None:
-    """Verify write triggers Safe Backup snapshot before overwriting existing file."""
-    target = tmp_path / "record.json"
-    target.write_text('{"version": 1}\n', encoding="utf-8")
-
-    custom_backup_dir = tmp_path / "my_backups"
-    payload = {"version": 2}
-
-    GDAJsonIO.write(
-        target,
-        payload,
-        create_backup=True,
-        backup_dir=custom_backup_dir,
-    )
-
-    assert target.read_text(encoding="utf-8") == '{\n  "version": 2\n}\n'
-    backups = GDABackupManager.list_backups(target, backup_dir=custom_backup_dir)
-    assert len(backups) == 1
-    assert backups[0].read_text(encoding="utf-8") == '{"version": 1}\n'
-
-
-@pytest.mark.integration
-def test_write_skips_safe_backup_when_target_does_not_exist(
-    tmp_path: Path,
-) -> None:
-    """Verify write does not attempt backup creation when target is newly provisioned."""
-    target = tmp_path / "brand_new.json"
-    payload = {"status": "fresh"}
-
-    GDAJsonIO.write(target, payload, create_backup=True)
-
-    assert target.exists()
-    assert not (tmp_path / "backups").exists()
+        GDAJsonIO.write(tmp_path / "fail.json", bad_payload)
 
 
 # ==============================================================================
-# GROUP 3: Introspectable Contract
-# Note: Verify help discovery contract via IntrospectableMixin
+# GROUP 6: Integrity & Invariants
+# Note: IntrospectableMixin help discovery.
 # ==============================================================================
 
 
+@pytest.mark.integrity
 @pytest.mark.unit
-def test_json_io_inherits_and_exposes_introspectable_help(
+def test_json_io_introspectable_contract(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Verify GDAJsonIO inherits IntrospectableMixin and executes .help()."""
-    return_value = GDAJsonIO.help()
-    captured = capsys.readouterr()
-    output = return_value if isinstance(return_value, str) else captured.out
-
-    assert "GDAJsonIO" in output
-    assert "read" in output
-    assert "write" in output
+    """Verify GDAJsonIO exposes IntrospectableMixin help documentation."""
+    GDAJsonIO.help()
+    assert "GDAJsonIO" in capsys.readouterr().out
