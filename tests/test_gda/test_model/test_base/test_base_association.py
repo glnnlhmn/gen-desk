@@ -60,7 +60,7 @@ def test_associated_individual_init_with_id_and_full_fields(
     id_only = AssociatedIndividual(individual_id=sample_individual_id)
     assert id_only.individual_id == sample_individual_id
     assert id_only.name_raw is None
-    assert str(id_only) == "IND-000101 (OTHER)"
+    assert str(id_only) == "IND-000010 (OTHER)"
 
     full = AssociatedIndividual(
         individual_id=sample_individual_id,

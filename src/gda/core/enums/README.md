@@ -14,7 +14,7 @@ Genealogical enums using GDAStrEnum and GDAIntEnum with coercion helpers. Covers
 | :--- | :--- | :--- |
 | `archival.py` | `1.0.0+build.2` | Controlled enumerations for physical documents, transcripts, and archival artifacts. |
 | `base.py` | `1.0.0+build.1` | Tier 0 base classes for all GDA string and integer enumerations. |
-| `coercion.py` | `1.0.0+build.4` | Canonical Tier 0 enum coercion and token normalization utilities. |
+| `coercion.py` | `1.0.0+build.5` | Canonical Tier 0 enum coercion and token normalization utilities. |
 | `core.py` | `1.0.0+build.6` | Foundational domain classifications, assessment metrics, and certainty scores. |
 | `date.py` | `1.0.0+build.5` | Standardized historical temporal and census enumeration classifications. |
 | `fiscal.py` | `1.0.0+build.2` | Fiscal, taxation, housing tenure, and citizenship status enumerations. |
@@ -33,4 +33,4 @@ Exports: `AffiliationType`, `ArrivalPassageClass`, `AssociatedRole`, `AwardScope
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 4d5fb0edfc16743c -->
+<!-- gdrm-hash: d65b0dd37207c949 -->

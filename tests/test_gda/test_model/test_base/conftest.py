@@ -18,8 +18,7 @@ from gda.core.enums.archival import DocumentSide, Legibility, NoteType, TextQual
 from gda.core.enums.date import DateModifier
 from gda.core.enums.vital import HistoricNameType
 from gda.model.atom.date import DateString, IsoTimestamp
-from gda.model.atom.id import IndividualID, MediaID, NoteID, SiteID, TranscriptID
-from gda.model.atom.urn import SourceURN
+from gda.model.atom.id import IndividualID, MediaID, NoteID, TranscriptID
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate, TimePeriod
 from gda.model.base.entity import BaseEntity
@@ -29,7 +28,7 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.base.transcript import Transcript
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "DummyAuditedEntity",
@@ -37,17 +36,13 @@ __all__ = [
     "event_date_1850",
     "event_date_1910",
     "failure_blank_text",
-    "golden_time_period",
     "sample_audit",
     "sample_entity_with_notes",
     "sample_historic_variant",
-    "sample_individual_id",
     "sample_media",
     "sample_name_person",
     "sample_name_thing",
     "sample_note",
-    "sample_site_id",
-    "sample_source_urn",
     "sample_transcript",
     "ts_created",
     "ts_updated",
@@ -68,21 +63,6 @@ class DummyTombstonedEntity:
 
     id: IndividualID
     tombstone: Tombstone[IndividualID]
-
-
-@pytest.fixture(scope="session")
-def golden_time_period() -> TimePeriod:
-    """Return canonical 1751-1810 TimePeriod fixture for gda.model.base composites."""
-    return TimePeriod(
-        start_date=EventDate(date=DateString("1751"), modifier=DateModifier.EXACT),
-        end_date=EventDate(date=DateString("1810"), modifier=DateModifier.EXACT),
-    )
-
-
-@pytest.fixture
-def sample_individual_id() -> IndividualID:
-    """Return canonical IndividualID."""
-    return IndividualID("IND-000101")
 
 
 @pytest.fixture
@@ -107,18 +87,6 @@ def ts_updated() -> IsoTimestamp:
 def sample_audit(ts_created: IsoTimestamp) -> AuditStamp:
     """Return synchronized AuditStamp."""
     return AuditStamp(created_at=ts_created, updated_at=ts_created)
-
-
-@pytest.fixture
-def sample_site_id() -> SiteID:
-    """Return canonical SiteID."""
-    return SiteID("SID-000888")
-
-
-@pytest.fixture
-def sample_source_urn() -> SourceURN:
-    """Return canonical SourceURN fixture."""
-    return SourceURN("URN:SRC:1917:NH_MERRIMACK:DOC_000101")
 
 
 @pytest.fixture

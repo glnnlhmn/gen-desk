@@ -63,7 +63,10 @@ def test_historic_variant_and_name_thing_mutators_and_roundtrip(
 ) -> None:
     """Verify variant mutators and dict/JSON serialization for HistoricVariant and NameThing."""
     payload = sample_historic_variant.to_dict()
-    assert payload["valid_period"]["start_date"] == {"date": "1751", "modifier": "EXACT"}
+    assert payload["valid_period"]["start_date"] == {
+        "date": "1850-01-01",
+        "modifier": "EXACT",
+    }
     assert HistoricVariant.from_dict(payload) == sample_historic_variant
 
     minimal = HistoricVariant.create(raw="Bow", historic_name_type="colloquial")

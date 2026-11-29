@@ -41,12 +41,13 @@ from gda.model.base.entity import (
     BaseEntity,
     deserialize_entity_envelope,
     parse_json_object,
+    validate_entity_identity_and_urn,
 )
 from gda.model.base.name import HistoricVariant, NameThing
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "Organization",
@@ -212,37 +213,15 @@ class Organization(BaseEntity[OrganizationID]):
     def __post_init__(self) -> None:
         """Enforce domain invariants, institutional hierarchy integrity, and boundary guards."""
         super().__post_init__()
-
-        if not isinstance(self.id, OrganizationID):
-            raise TypeError(
-                f"Organization 'id' must be an instance of OrganizationID, "
-                f"got {type(self.id).__name__}."
-            )
-
-        raw_id = self.id.value
-        if not self._ID_PATTERN.match(raw_id):
-            raise ModelFormatError(
-                f"Invalid OrganizationID format: '{raw_id}'. Must match 'ORG-######'."
-            )
-
-        clean_urn = self.canonical_urn.strip() if self.canonical_urn else ""
-        if not clean_urn or not self._URN_PATTERN.match(clean_urn):
-            raise ModelFormatError(
-                f"Invalid canonical_urn format: '{self.canonical_urn}'. "
-                "Must match 'urn:gda:org:<namespace>'."
-            )
-        # Normalize leading/trailing URN whitespace on frozen instances during init
-        if clean_urn != self.canonical_urn:
-            object.__setattr__(self, "canonical_urn", clean_urn)
-
-        # Guard against self-referential tombstone supersession
-        if (
-            self.tombstone.is_deprecated
-            and self.tombstone.superseded_by is not None
-            and self.tombstone.superseded_by.value == raw_id
-        ):
-            raise ModelFormatError("Organization cannot be superseded by itself.")
-
+        validate_entity_identity_and_urn(
+            self,
+            expected_id_cls=OrganizationID,
+            id_pattern=self._ID_PATTERN,
+            urn_pattern=self._URN_PATTERN,
+            entity_name="Organization",
+            id_format_hint="ORG-######",
+            urn_format_hint="urn:gda:org:<namespace>",
+        )
         _validate_org_relations(self)
 
     # ==========================================================================

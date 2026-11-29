@@ -36,119 +36,16 @@ from gda.model.base.source import SourceReference
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.fact import Fact, FactParticipant
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 
 # ==============================================================================
-# FIXTURES
+# GROUP 1: FACT INITIALIZATION & DEFAULT ACCESSORS
 # ==============================================================================
 
 
-# ==============================================================================
-# GROUP 1: PARTICIPANT VALUE OBJECT TESTS
-# ==============================================================================
-
-
-@pytest.mark.regression
-def test_fact_participant_factory_and_mutators() -> None:
-    """Verify FactParticipant factory instantiation, copy-on-write mutators, and ordering."""
-    p = FactParticipant.create(
-        individual_id="IND-000001",
-        role=AssociatedRole.CLERGY,
-        notes="Officiating minister",
-    )
-    assert p.individual_id == IndividualID("IND-000001")
-    assert p.role == AssociatedRole.CLERGY
-    assert p.notes == "Officiating minister"
-    assert str(p) == f"IND-000001 [{AssociatedRole.CLERGY.value}] (Officiating minister)"
-    assert "FactParticipant(" in repr(p)
-
-    # update_role
-    up_role = p.update_role(AssociatedRole.WITNESS)
-    assert up_role is not p
-    assert up_role.role == AssociatedRole.WITNESS
-    assert up_role.update_role(AssociatedRole.WITNESS) is up_role
-
-    # update_notes
-    up_notes = p.update_notes("New note")
-    assert up_notes is not p
-    assert up_notes.notes == "New note"
-    assert up_notes.update_notes("New note") is up_notes
-
-    # ordering (different individual IDs)
-    p2 = FactParticipant.create("IND-000002", AssociatedRole.WITNESS)
-    assert p < p2
-
-    # ordering tiebreaker (identical individual ID, different roles)
-    p_same_id_clergy = FactParticipant.create("IND-000001", AssociatedRole.CLERGY)
-    p_same_id_witness = FactParticipant.create("IND-000001", AssociatedRole.WITNESS)
-    assert p_same_id_clergy < p_same_id_witness
-
-    # Rich comparison protocol returns NotImplemented for non-participant objects
-    assert p.__lt__("not-a-participant") is NotImplemented
-    with pytest.raises(TypeError):
-        _ = p < "not-a-participant"
-
-
-@pytest.mark.regression
-def test_fact_participant_role_normalization_variants() -> None:
-    """Verify _normalize_role handles canonical uppercase/lowercase tokens including OFFICIAL."""
-    p_by_val = FactParticipant.create("IND-000001", role="witness")
-    assert p_by_val.role == AssociatedRole.WITNESS
-
-    p_official = FactParticipant.create("IND-000001", role="OFFICIAL")
-    assert p_official.role == AssociatedRole.OFFICIAL
-
-    p_officiant = FactParticipant.create("IND-000001", role="OFFICIANT")
-    assert p_officiant.role == AssociatedRole.OFFICIANT
-
-
-@pytest.mark.integration
-def test_fact_participant_serialization_round_trip() -> None:
-    """Verify FactParticipant dictionary and JSON serialization round trip."""
-    p = FactParticipant.create("IND-000005", AssociatedRole.INFORMANT, "Test note")
-    data = p.to_dict()
-    assert data == {
-        "individual_id": "IND-000005",
-        "role": AssociatedRole.INFORMANT.value,
-        "notes": "Test note",
-    }
-
-    restored = FactParticipant.from_dict(data)
-    assert restored == p
-
-    json_str = p.to_json()
-    assert FactParticipant.from_json(json_str) == p
-
-    # to_dict without notes
-    p_no_notes = FactParticipant.create("IND-000006", AssociatedRole.WITNESS)
-    data_no_notes = p_no_notes.to_dict()
-    assert "notes" not in data_no_notes
-    assert FactParticipant.from_dict(data_no_notes).notes is None
-
-
-@pytest.mark.regression
-def test_fact_participant_defensive_errors() -> None:
-    """Verify FactParticipant defensive error handling."""
-    with pytest.raises(ModelFormatError, match="must be a dictionary"):
-        FactParticipant.from_dict("not-a-dict")  # type: ignore[arg-type]
-
-    with pytest.raises(ModelFormatError, match="Missing required field 'individual_id'"):
-        FactParticipant.from_dict({"role": "WITNESS"})
-
-    with pytest.raises(ModelFormatError, match="Failed to parse FactParticipant JSON"):
-        FactParticipant.from_json("{broken-json")
-
-    with pytest.raises(ModelFormatError, match="Cannot normalize"):
-        FactParticipant.create("IND-000001", "NONEXISTENT_ROLE")
-
-
-# ==============================================================================
-# GROUP 2: FACT INITIALIZATION & DEFAULT ACCESSORS
-# ==============================================================================
-
-
-@pytest.mark.regression
+@pytest.mark.unit
+@pytest.mark.smoke
 def test_fact_minimal_instantiation(golden_audit: AuditStamp) -> None:
     """Verify Fact minimal instantiation defaults and collection initializers."""
     fact = Fact(
@@ -183,6 +80,7 @@ def test_fact_minimal_instantiation(golden_audit: AuditStamp) -> None:
     assert "Fact(" in repr(fact)
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_year_lower_bound_variants(valid_fact: Fact) -> None:
     """Verify year_lower_bound extraction across EventDate and TimePeriod."""
@@ -200,6 +98,7 @@ def test_fact_year_lower_bound_variants(valid_fact: Fact) -> None:
     assert fact_no_start.year_lower_bound is None
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_with_time_period_and_family_subject(golden_audit: AuditStamp) -> None:
     """Verify Fact supports TimePeriod spans, FamilyID primary subjects, and year extraction."""
@@ -223,6 +122,7 @@ def test_fact_with_time_period_and_family_subject(golden_audit: AuditStamp) -> N
     assert fact.sort_key == ("FAM-000001", 1910, "TRAVEL", "FID-000003")
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_factory_create_resolutions(golden_audit: AuditStamp) -> None:
     """Verify Fact.create resolves string IDs, string dates, objects, and auto-defaults audit."""
@@ -295,10 +195,11 @@ def test_fact_factory_create_resolutions(golden_audit: AuditStamp) -> None:
 
 
 # ==============================================================================
-# GROUP 3: COPY-ON-WRITE MUTATORS & STATE MANAGEMENT
+# GROUP 2: COPY-ON-WRITE MUTATORS & STATE MANAGEMENT
 # ==============================================================================
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_dirty_flag_transitions(valid_fact: Fact) -> None:
     """Verify mark_dirty and mark_clean state transitions and idempotency."""
@@ -316,6 +217,7 @@ def test_fact_dirty_flag_transitions(valid_fact: Fact) -> None:
     assert marked_clean.mark_clean() is marked_clean
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_attribute_mutators(valid_fact: Fact) -> None:
     """Verify all field mutators produce new immutable copies and toggle dirty flag."""
@@ -377,6 +279,7 @@ def test_fact_attribute_mutators(valid_fact: Fact) -> None:
         fact.update_urn("invalid_urn_slug")
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_participant_and_citation_mutators(valid_fact: Fact) -> None:
     """Verify add/remove/update mutators across participants and citations."""
@@ -427,6 +330,7 @@ def test_fact_participant_and_citation_mutators(valid_fact: Fact) -> None:
     assert rem_cite.remove_citation("NONEXISTENT") is rem_cite
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_update_embedded_note(valid_fact: Fact) -> None:
     """Verify Fact update_note mutator delegates to EntityLifecycleMixin and sets dirty flag."""
@@ -464,10 +368,11 @@ def test_fact_update_embedded_note(valid_fact: Fact) -> None:
 
 
 # ==============================================================================
-# GROUP 4: SERIALIZATION & ROUND TRIPS
+# GROUP 3: SERIALIZATION & ROUND TRIPS
 # ==============================================================================
 
 
+@pytest.mark.unit
 @pytest.mark.integration
 def test_fact_serialization_round_trip(valid_fact: Fact) -> None:
     """Verify Fact dictionary and JSON serialization round trip."""
@@ -498,6 +403,7 @@ def test_fact_serialization_round_trip(valid_fact: Fact) -> None:
     assert Fact.from_json(json_str).id == valid_fact.id
 
 
+@pytest.mark.unit
 @pytest.mark.integration
 def test_fact_serialization_with_time_period_and_minimal_to_dict() -> None:
     """Verify Fact serialization with TimePeriod and minimal to_dict."""
@@ -529,6 +435,7 @@ def test_fact_serialization_with_time_period_and_minimal_to_dict() -> None:
     assert "narrative" not in data_min
 
 
+@pytest.mark.unit
 @pytest.mark.integration
 def test_fact_from_dict_minimal_and_tombstone() -> None:
     """Verify Fact.from_dict with minimal payload and tombstone variants."""
@@ -600,6 +507,7 @@ def test_fact_from_dict_minimal_and_tombstone() -> None:
     assert restored_min.audit is not None
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_deserialization_defensive_errors() -> None:
     """Verify Fact deserialization error boundaries."""
@@ -637,10 +545,11 @@ def test_fact_deserialization_defensive_errors() -> None:
 
 
 # ==============================================================================
-# GROUP 5: DEFENSIVE BOUNDARIES & RELATIONAL INTEGRITY
+# GROUP 4: DEFENSIVE BOUNDARIES & RELATIONAL INTEGRITY
 # ==============================================================================
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_invalid_id_type(golden_audit: AuditStamp) -> None:
     """Verify ValidationError when id is not an instance of FactID."""
@@ -655,9 +564,10 @@ def test_fact_invalid_id_type(golden_audit: AuditStamp) -> None:
         )
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_post_init_defensive_branches(valid_fact: Fact) -> None:
-    """Verify __post_init__ defensive checks for id type, pattern, untrimmed URN, and title."""
+    """Verify __post_init__ defensive checks for id type, untrimmed URN, and title."""
     object.__setattr__(valid_fact, "canonical_urn", "  urn:gda:fact:smith_birth_1842  ")
     object.__setattr__(valid_fact, "title", "  Birth of John Smith  ")
     valid_fact.__post_init__()
@@ -669,6 +579,7 @@ def test_fact_post_init_defensive_branches(valid_fact: Fact) -> None:
         valid_fact.__post_init__()
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_post_init_id_pattern_defensive(valid_fact: Fact) -> None:
     """Verify __post_init__ raises ModelFormatError when raw_id violates regex."""
@@ -683,6 +594,7 @@ def test_fact_post_init_id_pattern_defensive(valid_fact: Fact) -> None:
         valid_fact.__post_init__()
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_empty_title_raises_error(golden_audit: AuditStamp) -> None:
     """Verify Fact raises ModelFormatError when title is empty or whitespace."""
@@ -702,10 +614,11 @@ def test_fact_empty_title_raises_error(golden_audit: AuditStamp) -> None:
             canonical_urn="urn:gda:fact:empty_title",
             fact_type=FactType.BIRTH,
             title="   ",
-            primary_subject_id="IND-000001",
+            primary_subject_id=IndividualID("IND-000001"),
         )
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_invalid_subject_type_raises_error(golden_audit: AuditStamp) -> None:
     """Verify Fact raises TypeError when primary_subject_id is neither IndividualID nor FamilyID."""
@@ -722,6 +635,7 @@ def test_fact_invalid_subject_type_raises_error(golden_audit: AuditStamp) -> Non
         fact.__post_init__()
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_invalid_urn_format(golden_audit: AuditStamp) -> None:
     """Verify ModelFormatError when canonical_urn syntax is malformed."""
@@ -736,6 +650,7 @@ def test_fact_invalid_urn_format(golden_audit: AuditStamp) -> None:
         )
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_self_supersession_forbidden(golden_audit: AuditStamp) -> None:
     """Verify ModelFormatError when tombstone supersedes self."""
@@ -757,6 +672,7 @@ def test_fact_self_supersession_forbidden(golden_audit: AuditStamp) -> None:
         )
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_superseded_by_other_allowed(golden_audit: AuditStamp) -> None:
     """Verify tombstone with valid superseded_by does not raise error."""
@@ -780,6 +696,7 @@ def test_fact_superseded_by_other_allowed(golden_audit: AuditStamp) -> None:
     assert fact.superseded_by == other_fid
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_duplicate_participants_forbidden(golden_audit: AuditStamp) -> None:
     """Verify ModelFormatError when the same individual appears multiple times in participants."""
@@ -801,6 +718,7 @@ def test_fact_duplicate_participants_forbidden(golden_audit: AuditStamp) -> None
         )
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_primary_subject_cannot_be_participant(golden_audit: AuditStamp) -> None:
     """Verify ModelFormatError when primary subject is also listed in participants."""
@@ -831,11 +749,12 @@ def test_fact_primary_subject_cannot_be_participant(golden_audit: AuditStamp) ->
 
 
 # ==============================================================================
-# GROUP 6: IMMUTABILITY & INTROSPECTION
+# GROUP 5: IMMUTABILITY & INTROSPECTION
 # ==============================================================================
 
 
-@pytest.mark.regression
+@pytest.mark.unit
+@pytest.mark.integrity
 def test_fact_immutability(valid_fact: Fact) -> None:
     """Verify Fact instances are frozen and immutable."""
     with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
@@ -845,6 +764,7 @@ def test_fact_immutability(valid_fact: Fact) -> None:
         valid_fact.participants = []
 
 
+@pytest.mark.unit
 @pytest.mark.regression
 def test_fact_introspection(valid_fact: Fact) -> None:
     """Verify .help() introspection renders member directory on Fact."""

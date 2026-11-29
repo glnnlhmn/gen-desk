@@ -36,6 +36,7 @@ __version__ = "1.0.0+build.4"
 
 _EXPECTED_SUBMODULES = {
     "fact",
+    "fact_participant",
     "family",
     "individual",
     "location",

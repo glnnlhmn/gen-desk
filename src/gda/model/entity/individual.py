@@ -38,12 +38,13 @@ from gda.model.base.entity import (
     BaseEntity,
     deserialize_entity_envelope,
     parse_json_object,
+    validate_entity_identity_and_urn,
 )
 from gda.model.base.name import NamePerson
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.8"
+__version__ = "1.0.0+build.9"
 
 __all__ = ["Individual"]
 
@@ -191,34 +192,15 @@ class Individual(BaseEntity[IndividualID]):
     def __post_init__(self) -> None:
         """Enforce domain invariants, regex formatting, and boundary guards."""
         super().__post_init__()
-
-        if not isinstance(self.id, IndividualID):
-            raise TypeError(
-                f"Individual 'id' must be an instance of IndividualID, got {type(self.id).__name__}."
-            )
-
-        raw_id = self.id.value
-        if not self._ID_PATTERN.match(raw_id):
-            raise ModelFormatError(
-                f"Invalid IndividualID format: '{raw_id}'. Must match 'IND-######'."
-            )
-
-        clean_urn = self.canonical_urn.strip() if self.canonical_urn else ""
-        if not clean_urn or not self._URN_PATTERN.match(clean_urn):
-            raise ModelFormatError(
-                f"Invalid canonical_urn format: '{self.canonical_urn}'. "
-                "Must match 'urn:gda:ind:<slug>'."
-            )
-        if clean_urn != self.canonical_urn:
-            object.__setattr__(self, "canonical_urn", clean_urn)
-
-        if (
-            self.tombstone.is_deprecated
-            and self.tombstone.superseded_by is not None
-            and self.tombstone.superseded_by.value == raw_id
-        ):
-            raise ModelFormatError("Individual cannot be superseded by itself.")
-
+        validate_entity_identity_and_urn(
+            self,
+            expected_id_cls=IndividualID,
+            id_pattern=self._ID_PATTERN,
+            urn_pattern=self._URN_PATTERN,
+            entity_name="Individual",
+            id_format_hint="IND-######",
+            urn_format_hint="urn:gda:ind:<slug>",
+        )
         _validate_vital_bounds(self)
 
     # ==========================================================================

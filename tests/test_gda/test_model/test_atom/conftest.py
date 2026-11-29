@@ -57,7 +57,7 @@ from gda.model.atom import (
     VitalCertificateUrn,
 )
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "INVALID_BOOL_VALUES",
@@ -65,31 +65,13 @@ __all__ = [
     "INVALID_NON_STRING_VALUES",
     "PADDED_WHITESPACE_SAMPLES",
     "all_valid_atoms",
-    "sample_birth_year",
     "sample_date_string",
-    "sample_death_year",
-    "sample_fact_id",
     "sample_gender",
-    "sample_individual_id",
     "sample_iso_timestamp",
     "sample_latitude",
     "sample_longitude",
-    "sample_source_id",
-    "sample_source_urn",
     "sample_uuid",
 ]
-
-
-@pytest.fixture
-def sample_individual_id() -> IndividualID:
-    """Return canonical IndividualID fixture."""
-    return IndividualID("IND-000001")
-
-
-@pytest.fixture
-def sample_fact_id() -> FactID:
-    """Return canonical FactID fixture."""
-    return FactID("FID-000001")
 
 
 @pytest.fixture
@@ -99,27 +81,9 @@ def sample_uuid() -> UUIDv4Str:
 
 
 @pytest.fixture
-def sample_source_id() -> SourceID:
-    """Return canonical SourceID fixture."""
-    return SourceID("c9a646d3-9c61-4a70-8b14-c48c8b417c8d")
-
-
-@pytest.fixture
 def sample_gender() -> GenderAtom:
     """Return canonical GenderAtom fixture."""
     return GenderAtom("M")
-
-
-@pytest.fixture
-def sample_birth_year() -> BirthYear:
-    """Return canonical BirthYear fixture."""
-    return BirthYear(1880)
-
-
-@pytest.fixture
-def sample_death_year() -> DeathYear:
-    """Return canonical DeathYear fixture."""
-    return DeathYear(1950)
 
 
 @pytest.fixture
@@ -144,12 +108,6 @@ def sample_date_string() -> DateString:
 def sample_iso_timestamp() -> IsoTimestamp:
     """Return canonical UTC IsoTimestamp fixture."""
     return IsoTimestamp("2026-10-16T12:00:00Z")
-
-
-@pytest.fixture
-def sample_source_urn() -> SourceURN:
-    """Return canonical SourceURN fixture."""
-    return SourceURN("URN:SRC:1917:NH_MERRIMACK:DOC_000101")
 
 
 @pytest.fixture

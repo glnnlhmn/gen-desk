@@ -13,16 +13,16 @@ Operational Role:
 
 from __future__ import annotations
 
-import re
 from collections.abc import Generator
 from datetime import UTC, datetime
 from pathlib import Path
 
 from gda.core.introspectable import IntrospectableMixin
+from gda.core.types import BACKUP_TIMESTAMP_SUFFIX_REGEX
 from gda.io.atomic import AtomicWriter, atomic_write_stream
 from gda.io.errors import BackupError, GDAIOError
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 __all__ = [
     "GDABackupManager",
@@ -31,10 +31,15 @@ __all__ = [
 
 def _parse_backup_entry(
     filename: str,
-    pattern: re.Pattern[str],
+    target_name: str,
+    backup_ext: str,
 ) -> tuple[str, int] | None:
     """Extract (timestamp_str, collision_counter) from a matching backup filename."""
-    match = pattern.match(filename)
+    prefix = f"{target_name}."
+    if not filename.startswith(prefix) or not filename.endswith(backup_ext):
+        return None
+    middle = filename[len(prefix) : len(filename) - len(backup_ext)]
+    match = BACKUP_TIMESTAMP_SUFFIX_REGEX.match(middle)
     if match is None:
         return None
     timestamp_str = match.group(1)
@@ -133,15 +138,11 @@ class GDABackupManager(IntrospectableMixin):
         if not destination.exists() or not destination.is_dir():
             return []
 
-        pattern = re.compile(
-            rf"^{re.escape(target.name)}\.(\d{{8}}_\d{{6}})(?:_(\d+))?{re.escape(cls.BACKUP_EXT)}$"
-        )
-
         matches: list[tuple[tuple[str, int], Path]] = []
         for child in destination.iterdir():
             if not child.is_file():
                 continue
-            sort_key = _parse_backup_entry(child.name, pattern)
+            sort_key = _parse_backup_entry(child.name, target.name, cls.BACKUP_EXT)
             if sort_key is not None:
                 matches.append((sort_key, child))
 

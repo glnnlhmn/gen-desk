@@ -280,8 +280,9 @@ def test_location_embedded_notes_crud_and_search(
     assert loc.get_note(NoteID("NOT-000999")) is None
 
     updated = loc.update_note(sample_note_id, text="Updated town note", tags=["updated"])
-    assert updated.get_note(sample_note_id) is not None
-    assert updated.get_note(sample_note_id).text == "Updated town note"  # type: ignore[union-attr]
+    updated_note = updated.get_note(sample_note_id)
+    assert updated_note is not None
+    assert updated_note.text == "Updated town note"
     assert loc.update_note(NoteID("NOT-000999"), text="No-op") is loc
 
     matches = loc.find_notes(note_type=NoteType.RESEARCH, tag="census", sort_by="title")

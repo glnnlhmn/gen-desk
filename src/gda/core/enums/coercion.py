@@ -12,25 +12,22 @@ Operational Role:
 
 from __future__ import annotations
 
-import re
 from enum import Enum, IntEnum
 from typing import Any
 
 from gda.core.errors import ModelFormatError
-from gda.core.types import is_strict_int
+from gda.core.types import ENUM_KEY_SEPARATOR_REGEX, is_strict_int
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "coerce_enum",
 ]
 
-_SEPARATOR_RE = re.compile(r"[\s\-]+")
-
 
 def _normalize_token(raw: str) -> str:
     """Normalize a string token by stripping whitespace and converting separators to UPPER_SNAKE_CASE."""
-    return _SEPARATOR_RE.sub("_", raw.strip()).upper()
+    return ENUM_KEY_SEPARATOR_REGEX.sub("_", raw.strip()).upper()
 
 
 def _raise_coercion_error(

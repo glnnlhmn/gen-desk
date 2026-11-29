@@ -19,7 +19,7 @@ import re
 from types import MappingProxyType
 from typing import Any
 
-__version__ = "1.0.0+build.12"
+__version__ = "1.0.0+build.13"
 
 __all__ = [
     "ALPHA_FILTER_PATTERN",
@@ -28,6 +28,8 @@ __all__ = [
     "ANY_WHITESPACE_REGEX",
     "ATOM_ID_PATTERN",
     "ATOM_ID_REGEX",
+    "BACKUP_TIMESTAMP_SUFFIX_PATTERN",
+    "BACKUP_TIMESTAMP_SUFFIX_REGEX",
     "ENCLOSING_PUNCTUATION_PATTERN",
     "ENCLOSING_PUNCTUATION_REGEX",
     "ENTITY_ID_PATTERNS",
@@ -81,6 +83,10 @@ ISO_YEAR_FMT: str = "%Y"
 ISO_MONTH_FMT: str = "%Y-%m"
 ISO_DATE_FMT: str = "%Y-%m-%d"
 ISO_TIMESTAMP_FMT: str = "%Y-%m-%dT%H:%M:%SZ"
+
+# Backup snapshot timestamp + optional collision counter suffix
+BACKUP_TIMESTAMP_SUFFIX_PATTERN: str = r"^(\d{8}_\d{6})(?:_(\d+))?$"
+BACKUP_TIMESTAMP_SUFFIX_REGEX: re.Pattern[str] = re.compile(BACKUP_TIMESTAMP_SUFFIX_PATTERN)
 
 # ------------------------------------------------------------------------------
 # 2. UUIDv4 Pattern (Strict lowercase RFC 4122)

@@ -27,12 +27,19 @@ from gda.model.base.name._helpers import (
 )
 from gda.util.text import clean_unique_strings
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = [
     "NameBase",
     "NamePerson",
 ]
+
+
+class _UnsetType:
+    """Sentinel type distinguishing omitted keyword arguments from None."""
+
+
+_UNSET = _UnsetType()
 
 
 def _extract_list_or_none(data: dict[str, Any], *keys: str) -> list[str] | None:
@@ -166,18 +173,20 @@ class NamePerson(NameBase):
     def update_parts(
         self,
         *,
-        prefix: str | None = ...,  # type: ignore[assignment]
-        given: str | None = ...,  # type: ignore[assignment]
-        middle: str | None = ...,  # type: ignore[assignment]
-        surname: str | None = ...,  # type: ignore[assignment]
-        suffix: str | None = ...,  # type: ignore[assignment]
+        prefix: str | None | _UnsetType = _UNSET,
+        given: str | None | _UnsetType = _UNSET,
+        middle: str | None | _UnsetType = _UNSET,
+        surname: str | None | _UnsetType = _UNSET,
+        suffix: str | None | _UnsetType = _UNSET,
     ) -> NamePerson:
         """Update discrete name components, preserving omitted arguments."""
-        new_prefix = self.prefix if prefix is ... else _clean_optional_part(prefix)
-        new_given = self.given if given is ... else _clean_optional_part(given)
-        new_middle = self.middle if middle is ... else _clean_optional_part(middle)
-        new_surname = self.surname if surname is ... else _clean_optional_part(surname)
-        new_suffix = self.suffix if suffix is ... else _clean_optional_part(suffix)
+        new_prefix = self.prefix if isinstance(prefix, _UnsetType) else _clean_optional_part(prefix)
+        new_given = self.given if isinstance(given, _UnsetType) else _clean_optional_part(given)
+        new_middle = self.middle if isinstance(middle, _UnsetType) else _clean_optional_part(middle)
+        new_surname = (
+            self.surname if isinstance(surname, _UnsetType) else _clean_optional_part(surname)
+        )
+        new_suffix = self.suffix if isinstance(suffix, _UnsetType) else _clean_optional_part(suffix)
 
         return replace(
             self,

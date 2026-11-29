@@ -12,16 +12,17 @@ Tier-3 master domain entities extending BaseEntity and enforcing relational inte
 ## Module Inventory & Descriptions
 | Module | Version | Canonical Description |
 | :--- | :--- | :--- |
-| `fact.py` | `1.0.0+build.8` | Genealogical fact and life event entity model representing historical assertions. |
-| `family.py` | `1.0.0+build.6` | Genealogical family entity model representing nuclear and domestic relations. |
-| `individual.py` | `1.0.0+build.8` | Genealogical individual entity model extending BaseEntity[IndividualID]. |
-| `location.py` | `1.0.0+build.5` | Jurisdictional boundary and administrative entity model. |
-| `organization.py` | `1.0.0+build.4` | Voluntary association, fraternal society, religious body, and civic organization entity model. |
-| `site.py` | `1.0.0+build.5` | Physical venue and archival site entity model implementations. |
+| `fact.py` | `1.0.0+build.10` | Genealogical fact and life event entity model representing historical assertions. |
+| `fact_participant.py` | `1.0.0+build.1` | Associative participant value object for genealogical Fact assertions. |
+| `family.py` | `1.0.0+build.7` | Genealogical family entity model representing nuclear and domestic relations. |
+| `individual.py` | `1.0.0+build.9` | Genealogical individual entity model extending BaseEntity[IndividualID]. |
+| `location.py` | `1.0.0+build.6` | Jurisdictional boundary and administrative entity model. |
+| `organization.py` | `1.0.0+build.5` | Voluntary association, fraternal society, religious body, and civic organization entity model. |
+| `site.py` | `1.0.0+build.6` | Physical venue and archival site entity model implementations. |
 
 ## Public Exports & Consumption Contract
 Exports: `Fact`, `FactParticipant`, `Family`, `Individual`, `Location`, `Organization`, `OrganizationEntityModel`, `Site`, `SiteEntityModel`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 85959ae0298adc5c -->
+<!-- gdrm-hash: 8415643902667453 -->

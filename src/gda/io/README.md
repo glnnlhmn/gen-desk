@@ -13,7 +13,7 @@ Governs physical filesystem interactions, line-ending preserving UTF-8 file acce
 | Module | Version | Canonical Description |
 | :--- | :--- | :--- |
 | `atomic.py` | `1.0.0+build.4` | Same-directory atomic file staging and replacement engine. |
-| `backup.py` | `1.0.0+build.3` | Safe Backup Protocol and snapshot lifecycle manager. |
+| `backup.py` | `1.0.0+build.4` | Safe Backup Protocol and snapshot lifecycle manager. |
 | `errors.py` | `1.0.0+build.3` | Canonical I/O error hierarchy and specialized persistence exceptions. |
 | `json.py` | `1.0.0+build.4` | Deterministic JSON serialization and atomic persistence engine. |
 | `text.py` | `1.0.0+build.4` | Normalized UTF-8 text and markdown atomic persistence engine. |
@@ -23,4 +23,4 @@ Exports: `AtomicWriteError`, `AtomicWriter`, `BackupError`, `DirectoryCreationEr
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 003a64646b88a265 -->
+<!-- gdrm-hash: 680aff7f629edd8a -->

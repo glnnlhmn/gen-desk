@@ -51,7 +51,7 @@ def assert_xref_contract(xref_instance: Any, xref_cls: type[Any]) -> None:
     assert xref_instance.__lt__("not-an-xref") is NotImplemented
 
     with pytest.raises(ModelFormatError, match="must be a dictionary"):
-        xref_cls.from_dict("bad")  # type: ignore[attr-defined,arg-type]
+        xref_cls.from_dict("bad")  # type: ignore[attr-defined]
 
     with pytest.raises(ModelFormatError, match="Failed to parse"):
         xref_cls.from_json("{bad-json")  # type: ignore[attr-defined]

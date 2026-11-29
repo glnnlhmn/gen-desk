@@ -34,13 +34,13 @@ __version__ = "1.0.0+build.5"
 @pytest.mark.smoke
 def test_child_link_creation_ordering_and_mutators(sample_individual_id: IndividualID) -> None:
     """Verify ChildLink instantiation, total ordering, and update_pedigree mutator."""
-    c1 = ChildLink.create("IND-000101", pedigree="biological")
+    c1 = ChildLink.create("IND-000010", pedigree="biological")
     c2 = ChildLink.create(sample_individual_id, pedigree=PedigreeType.ADOPTED)
     c3 = ChildLink.create("IND-000202", pedigree=PedigreeType.STEP)
 
     assert c1.child_id == sample_individual_id
     assert c1.pedigree == PedigreeType.BIRTH
-    assert str(c1) == "IND-000101 (BIRTH)"
+    assert str(c1) == "IND-000010 (BIRTH)"
     assert "ChildLink(" in repr(c1)
 
     assert sorted([c3, c1, c2]) == [c2, c1, c3]
@@ -82,7 +82,7 @@ def test_family_union_creation_mutators_and_dates(golden_time_period: TimePeriod
     assert union.dissolution_type == UnionDissolutionType.DIVORCE
     assert "Type: MARRIED" in str(union)
     assert "Dissolved: DIVORCE" in str(union)
-    assert "Period: 1751 - 1810" in str(union)
+    assert "Period: 1850-01-01 - 1900-12-31" in str(union)
     assert "FamilyUnion(" in repr(union)
 
     blank = FamilyUnion()

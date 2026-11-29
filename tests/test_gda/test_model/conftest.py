@@ -30,12 +30,13 @@ from gda.model.atom.id import (
     SiteID,
     SourceID,
 )
+from gda.model.atom.urn import SourceURN
 from gda.model.atom.year import BirthYear, DeathYear, HistoricalYear
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate, TimePeriod
 from gda.model.base.geo import Coordinates
 
-__version__ = "1.0.0+build.11"
+__version__ = "1.0.0+build.12"
 
 SAMPLE_SOURCE_UUID_1 = "11111111-1111-4111-8111-111111111111"
 SAMPLE_SOURCE_UUID_2 = "22222222-2222-4222-8222-222222222222"
@@ -206,3 +207,9 @@ def assert_model_frozen_attr(model: Any, attr_name: str, new_value: Any) -> None
 def sample_timestamp() -> IsoTimestamp:
     """Fixture providing a deterministic UTC timestamp for lifecycle tests."""
     return IsoTimestamp("2026-11-29T10:00:00Z")
+
+
+@pytest.fixture
+def sample_source_urn() -> SourceURN:
+    """Return canonical SourceURN fixture."""
+    return SourceURN("URN:SRC:1917:NH_MERRIMACK:DOC_000101")

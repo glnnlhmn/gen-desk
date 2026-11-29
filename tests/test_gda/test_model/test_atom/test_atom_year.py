@@ -67,8 +67,8 @@ def test_birth_and_death_year_subclasses(
     """Verify BirthYear and DeathYear specialize HistoricalYear and support lifecycle ordering."""
     assert isinstance(sample_birth_year, HistoricalYear)
     assert isinstance(sample_death_year, HistoricalYear)
-    assert repr(sample_birth_year) == "BirthYear(value=1880)"
-    assert repr(sample_death_year) == "DeathYear(value=1950)"
+    assert repr(sample_birth_year) == "BirthYear(value=1844)"
+    assert repr(sample_death_year) == "DeathYear(value=1912)"
 
     assert sample_birth_year < sample_death_year
     assert sample_birth_year <= sample_death_year

@@ -238,7 +238,9 @@ def test_site_period_urn_lifecycle_and_notes(
     assert site.get_note(NoteID("NOT-000999")) is None
 
     updated_note = site.update_note(sample_note_id, text="Updated site note")
-    assert updated_note.get_note(sample_note_id).text == "Updated site note"  # type: ignore[union-attr]
+    fetched_note = updated_note.get_note(sample_note_id)
+    assert fetched_note is not None
+    assert fetched_note.text == "Updated site note"
     assert site.update_note(NoteID("NOT-000999"), text="No-op") is site
 
     assert len(site.find_notes(note_type=NoteType.DISCREPANCY)) == 2

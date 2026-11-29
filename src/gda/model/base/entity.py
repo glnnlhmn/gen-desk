@@ -16,7 +16,10 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import replace
-from typing import Any, Literal, Self, cast
+from typing import TYPE_CHECKING, Any, Literal, Self, cast
+
+if TYPE_CHECKING:
+    import re
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
@@ -36,7 +39,7 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.util.id import smart
 
-__version__ = "1.0.0+build.11"
+__version__ = "1.0.0+build.12"
 
 __all__ = [
     "BaseEntity",
@@ -73,6 +76,60 @@ def deserialize_entity_envelope[ID_T: AtomID](
     notes_payload = data.get("notes", [])
     notes_list = [Note.from_dict(n) for n in notes_payload if isinstance(n, dict)]
     return audit_obj, tombstone_obj, notes_list
+
+
+def _validate_and_normalize_urn(
+    entity: Any,
+    *,
+    urn_pattern: re.Pattern[str],
+    urn_format_hint: str,
+) -> None:
+    """Validate canonical_urn format and strip surrounding whitespace on frozen entities."""
+    raw_urn: str = getattr(entity, "canonical_urn", "")
+    clean_urn = raw_urn.strip() if raw_urn else ""
+    if not clean_urn or not urn_pattern.match(clean_urn):
+        raise ModelFormatError(
+            f"Invalid canonical_urn format: '{raw_urn}'. Must match '{urn_format_hint}'."
+        )
+    if clean_urn != raw_urn:
+        object.__setattr__(entity, "canonical_urn", clean_urn)
+
+
+def validate_entity_identity_and_urn[ID_T: AtomID](
+    entity: BaseEntity[ID_T],
+    *,
+    expected_id_cls: type[ID_T],
+    id_pattern: re.Pattern[str],
+    urn_pattern: re.Pattern[str],
+    entity_name: str,
+    id_format_hint: str,
+    urn_format_hint: str,
+) -> None:
+    """Validate entity ID type/pattern, canonical URN, and tombstone self-supersession."""
+    if not isinstance(entity.id, expected_id_cls):
+        raise TypeError(
+            f"{entity_name} 'id' must be an instance of {expected_id_cls.__name__}, "
+            f"got {type(entity.id).__name__}."
+        )
+
+    raw_id = entity.id.value
+    if not id_pattern.match(raw_id):
+        raise ModelFormatError(
+            f"Invalid {expected_id_cls.__name__} format: '{raw_id}'. Must match '{id_format_hint}'."
+        )
+
+    _validate_and_normalize_urn(
+        entity,
+        urn_pattern=urn_pattern,
+        urn_format_hint=urn_format_hint,
+    )
+
+    if (
+        entity.tombstone.is_deprecated
+        and entity.tombstone.superseded_by is not None
+        and entity.tombstone.superseded_by.value == raw_id
+    ):
+        raise ModelFormatError(f"{entity_name} cannot be superseded by itself.")
 
 
 def parse_json_object(payload: str, *, entity_name: str) -> dict[str, Any]:

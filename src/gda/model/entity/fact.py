@@ -7,7 +7,7 @@ Operational Role:
     personas and families to temporal events, micro/macro geographic sites,
     documentary citations, and secondary participants. Inherits BaseEntity[FactID]
     lifecycle management, audit stamping, soft-deprecation tombstones, and
-    embedded Note collections. Incorporates FactParticipant for contextual
+    embedded Note collections. Composes FactParticipant for contextual
     participant linkages, copy-on-write mutators, full serialization parity,
     and explicit in-memory dirty tracking (_dirty).
 """
@@ -18,7 +18,6 @@ import json
 import re
 from collections.abc import Sequence
 from dataclasses import replace
-from functools import total_ordering
 from typing import Any, ClassVar, Self
 
 from pydantic import ConfigDict, Field
@@ -29,7 +28,6 @@ from gda.core.enums import coerce_enum
 from gda.core.enums.archival import NoteType
 from gda.core.enums.core import AssociatedRole, FactType
 from gda.core.errors import ModelFormatError
-from gda.core.introspectable import IntrospectableMixin
 from gda.core.types import ENTITY_ID_REGEXES, ENTITY_URN_REGEXES
 from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import FactID, FamilyID, IndividualID, LocationID, NoteID, SiteID
@@ -39,12 +37,18 @@ from gda.model.base.entity import (
     BaseEntity,
     deserialize_entity_envelope,
     parse_json_object,
+    validate_entity_identity_and_urn,
 )
 from gda.model.base.note import Note
 from gda.model.base.source import SourceReference
 from gda.model.base.tombstone import Tombstone
+from gda.model.entity.fact_participant import (
+    FactParticipant,
+    _normalize_role,
+    _opt_clean_str,
+)
 
-__version__ = "1.0.0+build.8"
+__version__ = "1.0.0+build.10"
 
 __all__ = ["Fact", "FactParticipant"]
 
@@ -58,15 +62,6 @@ _FACT_URN_PATTERN: re.Pattern[str] = ENTITY_URN_REGEXES["FID"]
 # ==============================================================================
 
 
-def _normalize_role(role: AssociatedRole | str) -> AssociatedRole:
-    """Resolve enum member or raw string token to canonical AssociatedRole."""
-    # Delegate enum matching to Tier 0 coerce_enum and normalize failure message
-    try:
-        return coerce_enum(AssociatedRole, role, field_name="role")
-    except ModelFormatError as exc:
-        raise ModelFormatError(f"Cannot normalize '{role}' to a valid AssociatedRole.") from exc
-
-
 def _normalize_fact_type(fact_type: FactType | str) -> FactType:
     """Resolve enum member or raw string token to canonical FactType."""
     # Delegate enum matching to Tier 0 coerce_enum and normalize failure message
@@ -74,11 +69,6 @@ def _normalize_fact_type(fact_type: FactType | str) -> FactType:
         return coerce_enum(FactType, fact_type, field_name="fact_type")
     except ModelFormatError as exc:
         raise ModelFormatError(f"Cannot normalize '{fact_type}' to a valid FactType.") from exc
-
-
-def _opt_clean_str(val: str | None) -> str | None:
-    """Strip optional string input while preserving None when absent."""
-    return val.strip() if val is not None else None
 
 
 def _opt_location_id(val: LocationID | str | None) -> LocationID | None:
@@ -176,138 +166,8 @@ def _parse_dict_citations(raw_list: Sequence[Any]) -> list[SourceReference]:
 
 
 # ==============================================================================
-# 2. FACT PARTICIPANT VALUE OBJECT
+# 2. FACT ENTITY INVARIANT VALIDATORS
 # ==============================================================================
-
-
-@total_ordering
-@dataclass(
-    repr=False,
-    config=ConfigDict(frozen=True, extra="forbid", strict=True),
-)
-class FactParticipant(IntrospectableMixin):
-    """Associative linkage connecting an individual to a fact in a secondary role."""
-
-    individual_id: IndividualID = Field(
-        ...,
-        description="Canonical IndividualID of the participating individual.",
-    )
-    role: AssociatedRole = Field(
-        default=AssociatedRole.WITNESS,
-        description="Role in event: WITNESS, CLERGY, INFORMANT, OFFICIAL, OFFICIANT, etc.",
-    )
-    notes: str | None = Field(
-        default=None,
-        description="Optional specific notes on participation or testimony.",
-    )
-
-    @classmethod
-    def create(
-        cls,
-        individual_id: IndividualID | str,
-        role: AssociatedRole | str = AssociatedRole.WITNESS,
-        notes: str | None = None,
-    ) -> FactParticipant:
-        """Factory constructor instantiating a validated FactParticipant."""
-        resolved_id = (
-            individual_id
-            if isinstance(individual_id, IndividualID)
-            else IndividualID(individual_id)
-        )
-        return cls(
-            individual_id=resolved_id,
-            role=_normalize_role(role),
-            notes=_opt_clean_str(notes),
-        )
-
-    def update_role(self, role: AssociatedRole | str) -> Self:
-        """Return a new immutable copy with updated participation role."""
-        resolved_role = _normalize_role(role)
-        # Preserve object identity on no-op role updates
-        return self if resolved_role == self.role else replace(self, role=resolved_role)
-
-    def update_notes(self, notes: str | None) -> Self:
-        """Return a new immutable copy with updated notes."""
-        clean = _opt_clean_str(notes)
-        # Preserve object identity on no-op note updates
-        return self if clean == self.notes else replace(self, notes=clean)
-
-    def to_dict(self) -> dict[str, Any]:
-        """Serialize FactParticipant to a dictionary."""
-        data: dict[str, Any] = {
-            "individual_id": self.individual_id.value,
-            "role": self.role.value,
-        }
-        # Omit optional notes key when unset to keep payloads compact
-        if self.notes is not None:
-            data["notes"] = self.notes
-        return data
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> FactParticipant:
-        """Deserialize a dictionary payload into an immutable FactParticipant."""
-        if not isinstance(data, dict):
-            raise ModelFormatError("FactParticipant payload must be a dictionary.")
-        ind_id = data.get("individual_id")
-        if not ind_id:
-            raise ModelFormatError("Missing required field 'individual_id' for FactParticipant.")
-        return cls.create(
-            individual_id=str(ind_id),
-            role=data.get("role", AssociatedRole.WITNESS),
-            notes=data.get("notes"),
-        )
-
-    def to_json(self) -> str:
-        """Serialize FactParticipant to a JSON formatted string."""
-        return json.dumps(self.to_dict(), ensure_ascii=False)
-
-    @classmethod
-    def from_json(cls, payload: str) -> FactParticipant:
-        """Deserialize a JSON string directly into a FactParticipant instance."""
-        return cls.from_dict(parse_json_object(payload, entity_name="FactParticipant"))
-
-    def __str__(self) -> str:
-        suffix = f" ({self.notes})" if self.notes else ""
-        return f"{self.individual_id.value} [{self.role.value}]{suffix}"
-
-    def __repr__(self) -> str:
-        return (
-            f"FactParticipant(individual_id={self.individual_id!r}, "
-            f"role={self.role!r}, notes={self.notes!r})"
-        )
-
-    def __lt__(self, other: Any) -> bool:
-        # Order deterministically by individual_id first, then role token
-        if isinstance(other, FactParticipant):
-            if self.individual_id != other.individual_id:
-                return self.individual_id < other.individual_id
-            return self.role.value < other.role.value
-        return NotImplemented
-
-
-# ==============================================================================
-# 3. FACT ENTITY INVARIANT VALIDATORS
-# ==============================================================================
-
-
-def _validate_fact_id_and_urn(fact: Fact) -> None:
-    """Validate FactID prefix and normalize canonical URN syntax."""
-    if not isinstance(fact.id, FactID):
-        raise TypeError(f"Fact 'id' must be an instance of FactID, got {type(fact.id).__name__}.")
-
-    raw_id = fact.id.value
-    if not fact._ID_PATTERN.match(raw_id):
-        raise ModelFormatError(f"Invalid FactID format: '{raw_id}'. Must match 'FID-######'.")
-
-    clean_urn = fact.canonical_urn.strip() if fact.canonical_urn else ""
-    if not clean_urn or not fact._URN_PATTERN.match(clean_urn):
-        raise ModelFormatError(
-            f"Invalid canonical_urn format: '{fact.canonical_urn}'. "
-            "Must match 'urn:gda:fact:<slug>'."
-        )
-    # Normalize leading/trailing URN whitespace on frozen instances during init
-    if clean_urn != fact.canonical_urn:
-        object.__setattr__(fact, "canonical_urn", clean_urn)
 
 
 def _validate_fact_title(fact: Fact) -> None:
@@ -321,20 +181,12 @@ def _validate_fact_title(fact: Fact) -> None:
 
 
 def _validate_fact_relationships(fact: Fact) -> None:
-    """Validate primary subject type, tombstone supersession, and participant uniqueness."""
+    """Validate primary subject type and secondary participant uniqueness."""
     if not isinstance(fact.primary_subject_id, (IndividualID, FamilyID)):
         raise TypeError(
             f"Fact 'primary_subject_id' must be IndividualID or FamilyID, "
             f"got {type(fact.primary_subject_id).__name__}."
         )
-
-    # Guard against self-referential tombstone supersession
-    if (
-        fact.tombstone.is_deprecated
-        and fact.tombstone.superseded_by is not None
-        and fact.tombstone.superseded_by.value == fact.id.value
-    ):
-        raise ModelFormatError("Fact cannot be superseded by itself.")
 
     # Guard against duplicate or self-referential secondary participants
     participant_ids = [p.individual_id for p in fact.participants]
@@ -349,7 +201,7 @@ def _validate_fact_relationships(fact: Fact) -> None:
 
 
 # ==============================================================================
-# 4. FACT DOMAIN ENTITY
+# 3. FACT DOMAIN ENTITY
 # ==============================================================================
 
 
@@ -420,7 +272,15 @@ class Fact(BaseEntity[FactID]):
     def __post_init__(self) -> None:
         """Enforce domain invariants, participant uniqueness, and relational integrity."""
         super().__post_init__()
-        _validate_fact_id_and_urn(self)
+        validate_entity_identity_and_urn(
+            self,
+            expected_id_cls=FactID,
+            id_pattern=self._ID_PATTERN,
+            urn_pattern=self._URN_PATTERN,
+            entity_name="Fact",
+            id_format_hint="FID-######",
+            urn_format_hint="urn:gda:fact:<slug>",
+        )
         _validate_fact_title(self)
         _validate_fact_relationships(self)
 

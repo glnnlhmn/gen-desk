@@ -12,6 +12,7 @@ Operational Role:
 from __future__ import annotations
 
 from dataclasses import FrozenInstanceError
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -65,7 +66,9 @@ def test_registry_envelope_create_factory(golden_timestamp: IsoTimestamp) -> Non
     env_str_ts = RegistryEnvelope.create("1.2.0", ["a"], last_modified="2026-10-16T12:00:00Z")
     assert env_str_ts.last_modified == golden_timestamp
 
-    env_atom_ts = RegistryEnvelope.create("1.2.0", [], last_modified=golden_timestamp)
+    env_atom_ts: RegistryEnvelope[Any] = RegistryEnvelope.create(
+        "1.2.0", [], last_modified=golden_timestamp
+    )
     assert env_atom_ts.last_modified == golden_timestamp
 
 
