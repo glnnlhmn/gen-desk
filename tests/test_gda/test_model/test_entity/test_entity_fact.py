@@ -835,10 +835,10 @@ def test_fact_primary_subject_cannot_be_participant(golden_audit: AuditStamp) ->
 def test_fact_immutability(valid_fact: Fact) -> None:
     """Verify Fact instances are frozen and immutable."""
     with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
-        valid_fact.title = "Mutated"  # type: ignore[misc]
+        valid_fact.title = "Mutated"
 
     with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
-        valid_fact.participants = []  # type: ignore[misc]
+        valid_fact.participants = []
 
 
 @pytest.mark.regression

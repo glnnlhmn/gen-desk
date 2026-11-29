@@ -19,7 +19,7 @@ import re
 from types import MappingProxyType
 from typing import Any
 
-__version__ = "1.0.0+build.11"
+__version__ = "1.0.0+build.12"
 
 __all__ = [
     "ALPHA_FILTER_PATTERN",
@@ -46,6 +46,8 @@ __all__ = [
     "ISO_YEAR_FMT",
     "NEWS_CATEGORY_PATTERN",
     "NEWS_CATEGORY_REGEX",
+    "NUMERIC_ISO_CANDIDATE_PATTERN",
+    "NUMERIC_ISO_CANDIDATE_REGEX",
     "PUB_CODE_PATTERN",
     "PUB_CODE_REGEX",
     "REPLACE_CHARACTERS_PATTERN",
@@ -92,6 +94,10 @@ UUID_V4_REGEX: re.Pattern[str] = re.compile(UUID_V4_PATTERN)
 # Matches YYYY, YYYY-MM (01-12), or YYYY-MM-DD (01-31)
 ISO_DATE_PATTERN: str = r"^\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$"
 ISO_DATE_REGEX: re.Pattern[str] = re.compile(ISO_DATE_PATTERN)
+
+# Detects numeric ISO-shaped date candidates (e.g., 1880-02-30 or 1880-13-01)
+NUMERIC_ISO_CANDIDATE_PATTERN: str = r"^\d{4}-\d{1,2}(-\d{1,2})?$"
+NUMERIC_ISO_CANDIDATE_REGEX: re.Pattern[str] = re.compile(NUMERIC_ISO_CANDIDATE_PATTERN)
 
 # Matches full UTC or offset timestamps (YYYY-MM-DDTHH:MM:SS[.ffffff][Z|+HH:MM])
 ISO_TIMESTAMP_PATTERN: str = (

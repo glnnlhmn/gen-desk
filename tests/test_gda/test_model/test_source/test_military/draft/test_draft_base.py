@@ -133,7 +133,7 @@ def test_military_draft_record_invalid_urn_type_fails(
     with pytest.raises(ModelFormatError, match="must be a MilitaryDraftUrn"):
         MilitaryDraftRecord(
             source_id=valid_source_id,
-            source_urn=generic_urn,  # type: ignore[arg-type]
+            source_urn=generic_urn,
             record_category=SourceRecordCategory.MILITARY,
             description="Invalid URN type",
             repository_id=valid_repo_id,

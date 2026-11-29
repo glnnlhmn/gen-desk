@@ -144,7 +144,7 @@ def test_build_jurisdiction_hierarchy_independent_city_pattern_7(
     )
     assert leaf.category == JurisdictionCategory.MUNICIPALITY
     assert leaf.canonical_urn == "urn:gda:loc:usa:virginia:richmond"
-    assert leaf.parent_id == empty_collection.get("urn:gda:loc:usa:virginia").id
+    assert leaf.parent_id == empty_collection.get("urn:gda:loc:usa:virginia").id  # type: ignore[union-attr]
     assert len(empty_collection) == 3
 
 
@@ -163,7 +163,7 @@ def test_build_jurisdiction_hierarchy_independent_locality_without_township(
     )
     assert leaf.category == JurisdictionCategory.MUNICIPALITY
     assert leaf.canonical_urn == "urn:gda:loc:usa:california:los_angeles:los_angeles"
-    assert leaf.parent_id == empty_collection.get("urn:gda:loc:usa:california:los_angeles").id
+    assert leaf.parent_id == empty_collection.get("urn:gda:loc:usa:california:los_angeles").id  # type: ignore[union-attr]
     assert len(empty_collection) == 4
 
 

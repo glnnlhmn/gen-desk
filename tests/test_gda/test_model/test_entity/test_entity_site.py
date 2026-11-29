@@ -706,10 +706,10 @@ def test_site_lifecycle_deprecate_and_restore(golden_site: Site) -> None:
 def test_site_immutability(golden_site: Site) -> None:
     """Verify Site instances are frozen and immutable."""
     with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
-        golden_site.name = NameThing.create(raw="Renamed Landmark")  # type: ignore[misc]
+        golden_site.name = NameThing.create(raw="Renamed Landmark")
 
     with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
-        golden_site.canonical_urn = "urn:gda:site:us:nh:bow:mutated"  # type: ignore[misc]
+        golden_site.canonical_urn = "urn:gda:site:us:nh:bow:mutated"
 
 
 @pytest.mark.regression

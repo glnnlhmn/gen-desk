@@ -29,16 +29,16 @@ from gda.core import (
     LoggingConfig,
 )
 
-__version__ = "1.0.0+build.14"
+__version__ = "1.0.0+build.15"
 
 # ==============================================================================
 # AUTHORITATIVE CONTRACT SPECIFICATION
-# Note: Strict, immutable contract for gda.core.__all__ (78 symbols).
+# Note: Strict, immutable contract for gda.core.__all__ (80 symbols).
 # ==============================================================================
 
 AUTHORITATIVE_EXPORTS: frozenset[str] = frozenset(
     {
-        # config.py (4)
+        # config/ (4)
         "AppConfig",
         "DatabaseConfig",
         "ImmutableBaseModel",
@@ -76,7 +76,7 @@ AUTHORITATIVE_EXPORTS: frozenset[str] = frozenset(
         "ConsoleFormatter",
         "GDALogger",
         "JsonFormatter",
-        # types.py (48)
+        # types.py (50)
         "ALPHA_FILTER_PATTERN",
         "ALPHA_FILTER_REGEX",
         "ANY_WHITESPACE_PATTERN",
@@ -101,6 +101,8 @@ AUTHORITATIVE_EXPORTS: frozenset[str] = frozenset(
         "ISO_YEAR_FMT",
         "NEWS_CATEGORY_PATTERN",
         "NEWS_CATEGORY_REGEX",
+        "NUMERIC_ISO_CANDIDATE_PATTERN",
+        "NUMERIC_ISO_CANDIDATE_REGEX",
         "PUB_CODE_PATTERN",
         "PUB_CODE_REGEX",
         "REPLACE_CHARACTERS_PATTERN",

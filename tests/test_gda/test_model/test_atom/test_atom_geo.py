@@ -122,14 +122,14 @@ def test_geo_atoms_equality_and_homogeneous_ordering(
     assert sample_latitude == Latitude(43.208136)
     assert sample_latitude == 43.208136
     assert Latitude(45.0) == 45
-    assert (Latitude(1.0) == True) is False  # noqa: E712  # type: ignore[comparison-overlap]
+    assert (Latitude(1.0) == True) is False  # noqa: E712
     assert hash(sample_latitude) == hash(43.208136)
 
     assert sample_longitude == Longitude(-71.537572)
     assert sample_longitude == -71.537572
     assert Longitude(-70.0) == -70
-    assert (Longitude(1.0) == True) is False  # noqa: E712  # type: ignore[comparison-overlap]
-    assert (Longitude(1.0) == "1.0") is False  # type: ignore[comparison-overlap]
+    assert (Longitude(1.0) == True) is False  # noqa: E712
+    assert (Longitude(1.0) == "1.0") is False
     assert hash(sample_longitude) == hash(-71.537572)
 
     assert Latitude(-10.0) < sample_latitude < Latitude(80.0)
@@ -137,11 +137,11 @@ def test_geo_atoms_equality_and_homogeneous_ordering(
 
     # Cross-type ordering between Latitude and Longitude must raise TypeError
     with pytest.raises(TypeError):
-        _ = sample_latitude < sample_longitude  # type: ignore[operator]
+        _ = sample_latitude < sample_longitude
     with pytest.raises(TypeError):
-        _ = sample_latitude < 50.0  # type: ignore[operator]
+        _ = sample_latitude < 50.0
     with pytest.raises(TypeError):
-        _ = sample_longitude < 50.0  # type: ignore[operator]
+        _ = sample_longitude < 50.0
 
 
 @pytest.mark.unit
@@ -151,10 +151,10 @@ def test_geo_atoms_immutability(
 ) -> None:
     """Verify geographic coordinate primitives are immutable."""
     with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
-        sample_latitude.value = 50.0  # type: ignore[misc]
+        sample_latitude.value = 50.0
 
     with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
-        sample_longitude.value = -75.0  # type: ignore[misc]
+        sample_longitude.value = -75.0
 
 
 @pytest.mark.unit

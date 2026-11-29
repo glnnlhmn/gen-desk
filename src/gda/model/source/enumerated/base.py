@@ -38,7 +38,7 @@ from gda.model.atom.id import (
 from gda.model.atom.urn import ArchivalURN, CensusUrn, SourceURN
 from gda.model.atom.year import HistoricalYear
 from gda.model.base.audit import AuditStamp
-from gda.model.base.source import SourceRecord, _resolve_archival_urn
+from gda.model.base.source import SourceRecord
 
 __version__ = "1.0.0+build.9"
 
@@ -91,7 +91,7 @@ def coerce_field_value(type_str: str, raw: Any) -> Any:
         return raw if isinstance(raw, atom_cls) else atom_cls(str(raw))
 
     if clean_type == "ArchivalURN":
-        return raw if isinstance(raw, ArchivalURN) else _resolve_archival_urn(str(raw))
+        return raw if isinstance(raw, ArchivalURN) else ArchivalURN.parse(str(raw))
 
     if clean_type == "HistoricalYear":
         return raw if isinstance(raw, HistoricalYear) else HistoricalYear(int(raw))

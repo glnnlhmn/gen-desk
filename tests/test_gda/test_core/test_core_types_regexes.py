@@ -3,11 +3,11 @@
 Unit, regression, and property-based tests for regex patterns and registries in gda.core.types.
 
 Operational Role:
-    Verifies ISO format directives, UUIDv4, ISO date/timestamp, SHA-256,
-    SQL identifier, enum key separator, atom/SmartID/publication/news regexes,
-    entity ID/URN patterns, all 14 archival URN namespaces, text/phonetic
-    sanitization patterns, and MappingProxyType immutability across exported
-    regex registries.
+    Verifies ISO format directives, UUIDv4, ISO date/timestamp, numeric ISO
+    candidate detection, SHA-256, SQL identifier, enum key separator,
+    atom/SmartID/publication/news regexes, entity ID/URN patterns, all 14
+    archival URN namespaces, text/phonetic sanitization patterns, and
+    MappingProxyType immutability across exported regex registries.
 
 Test Structure & Protocol:
     - Atomized & parametrized tests: 1:1 behavioral contract mapping.
@@ -28,7 +28,7 @@ from tests.test_gda.test_core.strategies import iso_date_strings, utc_timestamps
 
 import gda.core.types as prim
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 ALL_14_URN_NAMESPACES: set[str] = {
     "SRC",
@@ -139,6 +139,7 @@ def test_types_regexes_exposes_expected_public_interface() -> None:
         "ENTITY_URN_REGEXES",
         "ISO_DATE_REGEX",
         "ISO_TIMESTAMP_REGEX",
+        "NUMERIC_ISO_CANDIDATE_REGEX",
         "REPLACE_CHARACTERS_REGEX",
         "SHA256_REGEX",
         "SLUG_COLON_DELIM_REGEX",
@@ -179,6 +180,26 @@ def test_uuid_v4_regex_accepts_valid_lowercase_uuid(sample_uuid_v4: str) -> None
 def test_iso_date_regex_matches_valid_year_month_day(valid_date: str) -> None:
     """Verify ISO_DATE_REGEX matches year-only, year-month, and full date strings."""
     assert prim.ISO_DATE_REGEX.match(valid_date) is not None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("candidate", "should_match"),
+    [
+        ("1880-05", True),
+        ("1880-02-30", True),
+        ("1880-13-01", True),
+        ("1880", False),
+        ("14 APR 1865", False),
+        ("ABT 1850", False),
+    ],
+)
+def test_numeric_iso_candidate_regex_detects_iso_shaped_candidates(
+    candidate: str,
+    should_match: bool,
+) -> None:
+    """Verify NUMERIC_ISO_CANDIDATE_REGEX flags numeric YYYY-M[-D] strings and ignores GEDCOM."""
+    assert (prim.NUMERIC_ISO_CANDIDATE_REGEX.match(candidate) is not None) is should_match
 
 
 @pytest.mark.unit
@@ -330,7 +351,7 @@ def test_smart_id_regex_matches_six_or_more_ascii_digits(
 @pytest.mark.unit
 def test_text_and_phonetic_sanitization_regexes_transform_expected_tokens() -> None:
     """Verify text sanitization, slugging, and phonetic filter regexes behave as expected."""
-    assert prim.ANY_WHITESPACE_REGEX.sub(" ", "John\t\n  Doe") == "John Doe"
+    assert prim.ANY_WHITESPACE_REGEX.sub(" ", "John\t\n Doe") == "John Doe"
     assert prim.ENCLOSING_PUNCTUATION_REGEX.sub("", "@#*John Doe*#@") == "John Doe"
     assert prim.REPLACE_CHARACTERS_REGEX.sub(" ", "Jane_Doe?Smith~Jr") == "Jane Doe Smith Jr"
     assert prim.SLUG_NON_ALPHANUM_REGEX.sub(" ", "rock & roll!").strip() == "rock roll"

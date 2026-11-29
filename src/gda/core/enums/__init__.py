@@ -123,9 +123,12 @@ from gda.core.enums.vital import (
     UnionDissolutionType,
     UnionType,
     VitalModifier,
+    normalize_dissolution_type,
+    normalize_pedigree,
+    normalize_union_type,
 )
 
-__version__ = "1.0.0+build.11"
+__version__ = "1.0.0+build.12"
 
 __all__ = [
     "AffiliationType",  # orgs.py
@@ -210,5 +213,8 @@ __all__ = [
     "WwiCitizenshipStatus",  # military.py
     "WwiiDraftWave",  # military.py
     "coerce_enum",  # coercion.py
+    "normalize_dissolution_type",  # vital.py
     "normalize_modifier",  # date.py
+    "normalize_pedigree",  # vital.py
+    "normalize_union_type",  # vital.py
 ]

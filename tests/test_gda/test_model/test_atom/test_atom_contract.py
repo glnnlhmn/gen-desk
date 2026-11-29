@@ -8,11 +8,6 @@ Operational Role:
     sorting across package and submodules, adhere to the IntrospectableMixin
     contract, enforce immutability invariants, and preserve exact sealed
     public member contracts.
-
-Test Structure & Protocol:
-    - Atomized tests: 1:1 behavioral contract mapping.
-    - Fully decorated: Every test carries @pytest.mark.smoke alongside @pytest.mark.unit / @pytest.mark.integrity.
-    - Zero production disk I/O.
 """
 
 from __future__ import annotations
@@ -35,7 +30,7 @@ import gda.model.atom.urn as atom_urn
 import gda.model.atom.year as atom_year
 from gda.core.introspectable import IntrospectableMixin
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 AUTHORITATIVE_ATOM_EXPORTS: frozenset[str] = frozenset(
     {
@@ -85,7 +80,8 @@ AUTHORITATIVE_ATOM_EXPORTS: frozenset[str] = frozenset(
 
 
 # ==============================================================================
-# GROUP 1: PUBLIC EXPORT INTEGRITY & ALPHABETICAL ORDER
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Single smoke gate freezing gda.model.atom.__all__ against drift.
 # ==============================================================================
 
 
@@ -111,8 +107,13 @@ def test_atom_package_all_is_sorted_and_matches_authoritative_contract() -> None
         assert mod.__all__ == sorted(mod.__all__)
 
 
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Exportability, IntrospectableMixin, immutability, and sealed member sets.
+# ==============================================================================
+
+
 @pytest.mark.unit
-@pytest.mark.smoke
 @pytest.mark.integrity
 def test_atom_package_all_symbols_exportable() -> None:
     """Verify that every symbol listed in __all__ exists and is importable from atom."""
@@ -122,13 +123,7 @@ def test_atom_package_all_symbols_exportable() -> None:
         assert obj is not None
 
 
-# ==============================================================================
-# GROUP 2: INTROSPECTION ARCHITECTURE CONTRACT
-# ==============================================================================
-
-
 @pytest.mark.unit
-@pytest.mark.smoke
 @pytest.mark.integrity
 def test_atom_exported_classes_implement_introspection() -> None:
     """Verify that every non-enum class exported in __all__ inherits IntrospectableMixin."""
@@ -140,13 +135,7 @@ def test_atom_exported_classes_implement_introspection() -> None:
             )
 
 
-# ==============================================================================
-# GROUP 3: IMMUTABILITY ENFORCEMENT CONTRACT
-# ==============================================================================
-
-
 @pytest.mark.unit
-@pytest.mark.smoke
 @pytest.mark.integrity
 def test_atom_primitives_enforce_immutability(all_valid_atoms: list[Any]) -> None:
     """Verify that instantiated atom primitives raise errors when attributes are modified."""
@@ -157,13 +146,7 @@ def test_atom_primitives_enforce_immutability(all_valid_atoms: list[Any]) -> Non
             setattr(instance, first_attr, "mutated_value")
 
 
-# ==============================================================================
-# GROUP 4: EXACT SEALED PUBLIC INTERFACE CONTRACT
-# ==============================================================================
-
-
 @pytest.mark.unit
-@pytest.mark.smoke
 @pytest.mark.integrity
 @pytest.mark.parametrize(
     ("cls_name", "exact_expected_members"),
@@ -209,74 +192,28 @@ def test_atom_primitives_enforce_immutability(all_valid_atoms: list[Any]) -> Non
             "DraftRecordID",
             {"value", "expected_prefix", "prefix", "suffix", "number", "EXPECTED_PREFIX", "help"},
         ),
-        (
-            "UUIDv4Str",
-            {"value", "help"},
-        ),
-        (
-            "SourceID",
-            {"value", "help"},
-        ),
-        (
-            "MediaID",
-            {"value", "help"},
-        ),
-        (
-            "ServiceRecordID",
-            {"value", "help"},
-        ),
-        (
-            "TranscriptID",
-            {"value", "help"},
-        ),
+        ("UUIDv4Str", {"value", "help"}),
+        ("SourceID", {"value", "help"}),
+        ("MediaID", {"value", "help"}),
+        ("ServiceRecordID", {"value", "help"}),
+        ("TranscriptID", {"value", "help"}),
         # Calendar Year Primitives
-        (
-            "HistoricalYear",
-            {"value", "MIN_YEAR", "MAX_YEAR", "help"},
-        ),
-        (
-            "BirthYear",
-            {"value", "MIN_YEAR", "MAX_YEAR", "help"},
-        ),
-        (
-            "DeathYear",
-            {"value", "MIN_YEAR", "MAX_YEAR", "help"},
-        ),
+        ("HistoricalYear", {"value", "MIN_YEAR", "MAX_YEAR", "help"}),
+        ("BirthYear", {"value", "MIN_YEAR", "MAX_YEAR", "help"}),
+        ("DeathYear", {"value", "MIN_YEAR", "MAX_YEAR", "help"}),
         # Atomic Date & Timestamp Primitives
-        (
-            "DateString",
-            {"value", "help"},
-        ),
-        (
-            "IsoTimestamp",
-            {"value", "help"},
-        ),
+        ("DateString", {"value", "help"}),
+        ("IsoTimestamp", {"value", "help"}),
         # Gender Primitives
         (
             "GenderAtom",
-            {
-                "value",
-                "is_male",
-                "is_female",
-                "is_undetermined",
-                "VALID_CODES",
-                "help",
-            },
+            {"value", "is_male", "is_female", "is_undetermined", "VALID_CODES", "help"},
         ),
         # Geospatial Primitives
-        (
-            "Latitude",
-            {"value", "MIN_VAL", "MAX_VAL", "help"},
-        ),
-        (
-            "Longitude",
-            {"value", "MIN_VAL", "MAX_VAL", "help"},
-        ),
+        ("Latitude", {"value", "MIN_VAL", "MAX_VAL", "help"}),
+        ("Longitude", {"value", "MIN_VAL", "MAX_VAL", "help"}),
         # Scalar Primitives
-        (
-            "QuayScore",
-            {"value", "MIN_VAL", "MAX_VAL", "help"},
-        ),
+        ("QuayScore", {"value", "MIN_VAL", "MAX_VAL", "help"}),
         (
             "AhnentafelNumber",
             {
@@ -290,22 +227,22 @@ def test_atom_primitives_enforce_immutability(all_valid_atoms: list[Any]) -> Non
                 "help",
             },
         ),
-        (
-            "ConfidenceScore",
-            {"value", "MIN_VAL", "MAX_VAL", "help"},
-        ),
-        (
-            "PubCode",
-            {"value", "help"},
-        ),
-        (
-            "NewsCategoryCode",
-            {"value", "help"},
-        ),
+        ("ConfidenceScore", {"value", "MIN_VAL", "MAX_VAL", "help"}),
+        ("PubCode", {"value", "help"}),
+        ("NewsCategoryCode", {"value", "help"}),
         # Archival URN Primitives
         (
             "ArchivalURN",
-            {"value", "parts", "nid", "EXPECTED_SCHEME", "EXPECTED_NID", "URN_REGEX", "help"},
+            {
+                "value",
+                "parts",
+                "nid",
+                "parse",
+                "EXPECTED_SCHEME",
+                "EXPECTED_NID",
+                "URN_REGEX",
+                "help",
+            },
         ),
         (
             "SourceURN",
@@ -313,6 +250,7 @@ def test_atom_primitives_enforce_immutability(all_valid_atoms: list[Any]) -> Non
                 "value",
                 "parts",
                 "nid",
+                "parse",
                 "year",
                 "jurisdiction",
                 "locator",
@@ -328,6 +266,7 @@ def test_atom_primitives_enforce_immutability(all_valid_atoms: list[Any]) -> Non
                 "value",
                 "parts",
                 "nid",
+                "parse",
                 "census_year",
                 "jurisdiction",
                 "enumeration_locator",
@@ -343,6 +282,7 @@ def test_atom_primitives_enforce_immutability(all_valid_atoms: list[Any]) -> Non
                 "value",
                 "parts",
                 "nid",
+                "parse",
                 "draft_year",
                 "jurisdiction",
                 "card_locator",
@@ -358,6 +298,7 @@ def test_atom_primitives_enforce_immutability(all_valid_atoms: list[Any]) -> Non
                 "value",
                 "parts",
                 "nid",
+                "parse",
                 "event_type",
                 "certificate_year",
                 "jurisdiction",
@@ -374,6 +315,7 @@ def test_atom_primitives_enforce_immutability(all_valid_atoms: list[Any]) -> Non
                 "value",
                 "parts",
                 "nid",
+                "parse",
                 "facility_code",
                 "plot_locator",
                 "EXPECTED_SCHEME",

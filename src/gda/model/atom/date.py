@@ -5,32 +5,34 @@ Atomic temporal value primitives for calendar dates and UTC timestamps.
 Operational Role:
     Defines immutable, self-validating wrapper classes for genealogical date
     strings (DateString) and ISO-8601 UTC timestamps (IsoTimestamp). Enforces
-    strict outer-whitespace normalization, Gregorian calendar day validity on
-    ISO-formatted dates, and homogeneous total ordering.
+    strict Pydantic typing, outer-whitespace rejection, Gregorian calendar day
+    validity on ISO-formatted dates via gda.core.types.NUMERIC_ISO_CANDIDATE_REGEX,
+    and homogeneous total ordering.
 """
 
 from __future__ import annotations
 
-import re
-from dataclasses import dataclass
+from functools import total_ordering
 from typing import Any
+
+from pydantic import ConfigDict, Field
+from pydantic.dataclasses import dataclass
 
 from gda.core.dates import validate_iso_date, validate_iso_timestamp
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
+from gda.core.types import NUMERIC_ISO_CANDIDATE_REGEX
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "DateString",
     "IsoTimestamp",
 ]
 
-# Detects numeric ISO-shaped date candidates (e.g., 1880-02-30 or 1880-13-01)
-_NUMERIC_ISO_CANDIDATE_REGEX: re.Pattern[str] = re.compile(r"^\d{4}-\d{1,2}(-\d{1,2})?$")
 
-
-@dataclass(frozen=True)
+@total_ordering
+@dataclass(eq=False, repr=False, config=ConfigDict(frozen=True, extra="forbid", strict=True))
 class DateString(IntrospectableMixin):
     """Immutable atomic wrapper for normalized genealogical date expressions.
 
@@ -38,12 +40,9 @@ class DateString(IntrospectableMixin):
     GEDCOM-style historical expressions ('14 APR 1865', 'ABT 1850'). When the
     string matches an ISO numeric date structure, real Gregorian calendar bounds
     are verified via validate_iso_date().
-
-    Attributes:
-        value: Non-empty, whitespace-trimmed date string.
     """
 
-    value: str
+    value: str = Field(..., description="Non-empty, whitespace-trimmed date string.")
 
     def __post_init__(self) -> None:
         """Validate non-empty trimmed string and Gregorian bounds on ISO dates."""
@@ -54,8 +53,8 @@ class DateString(IntrospectableMixin):
                 details={"value": self.value},
             )
 
-        # Enforce real calendar day/month bounds when formatted as a numeric YYYY-MM[-DD] string
-        if _NUMERIC_ISO_CANDIDATE_REGEX.match(self.value) and not validate_iso_date(self.value):
+        # Enforce real calendar day/month bounds when formatted as a numeric YYYY-M[-D] string
+        if NUMERIC_ISO_CANDIDATE_REGEX.match(self.value) and not validate_iso_date(self.value):
             raise ModelFormatError(
                 f"Invalid DateString calendar value: '{self.value}'.",
                 error_code="ERR_MODEL_FORMAT",
@@ -64,6 +63,9 @@ class DateString(IntrospectableMixin):
 
     def __str__(self) -> str:
         return self.value
+
+    def __repr__(self) -> str:
+        return f"DateString(value={self.value!r})"
 
     def __eq__(self, other: object) -> bool:
         if isinstance(other, DateString):
@@ -81,15 +83,12 @@ class DateString(IntrospectableMixin):
         return NotImplemented
 
 
-@dataclass(frozen=True)
+@total_ordering
+@dataclass(eq=False, repr=False, config=ConfigDict(frozen=True, extra="forbid", strict=True))
 class IsoTimestamp(IntrospectableMixin):
-    """Immutable atomic wrapper for canonical ISO-8601 timestamps.
+    """Immutable atomic wrapper for canonical ISO-8601 timestamps."""
 
-    Attributes:
-        value: Validated ISO-8601 timestamp string (e.g., '2026-10-16T12:00:00Z').
-    """
-
-    value: str
+    value: str = Field(..., description="Validated ISO-8601 timestamp string.")
 
     def __post_init__(self) -> None:
         """Validate canonical ISO-8601 timestamp syntax without outer whitespace."""
@@ -106,6 +105,9 @@ class IsoTimestamp(IntrospectableMixin):
 
     def __str__(self) -> str:
         return self.value
+
+    def __repr__(self) -> str:
+        return f"IsoTimestamp(value={self.value!r})"
 
     def __eq__(self, other: object) -> bool:
         if isinstance(other, IsoTimestamp):

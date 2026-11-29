@@ -104,7 +104,7 @@ def test_gender_atom_equality_and_hashing(sample_gender: GenderAtom) -> None:
     assert sample_gender == "M"
     assert sample_gender != f
     assert sample_gender != "F"
-    assert (sample_gender == 123) is False  # type: ignore[comparison-overlap]
+    assert (sample_gender == 123) is False
     assert hash(sample_gender) == hash(m2) == hash("M")
     assert len({sample_gender, m2, f}) == 2
 
@@ -121,16 +121,16 @@ def test_gender_atom_homogeneous_ordering(sample_gender: GenderAtom) -> None:
     assert sorted([u, sample_gender, f]) == [f, sample_gender, u]
 
     with pytest.raises(TypeError):
-        _ = sample_gender < "Z"  # type: ignore[operator]
+        _ = sample_gender < "Z"
     with pytest.raises(TypeError):
-        _ = sample_gender < 123  # type: ignore[operator]
+        _ = sample_gender < 123
 
 
 @pytest.mark.unit
 def test_gender_atom_immutability(sample_gender: GenderAtom) -> None:
     """Verify GenderAtom instances are frozen and immutable."""
     with pytest.raises((FrozenInstanceError, AttributeError)):
-        sample_gender.value = "F"  # type: ignore[misc]
+        sample_gender.value = "F"
 
 
 @pytest.mark.unit

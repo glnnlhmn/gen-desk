@@ -22,7 +22,7 @@ from gda.core.errors import ModelFormatError, ModelPrefixMismatchError
 from gda.core.introspectable import IntrospectableMixin
 from gda.core.types import ATOM_ID_REGEX, UUID_V4_REGEX
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "AtomID",
@@ -72,7 +72,6 @@ class AtomID(IntrospectableMixin):
         if required is not None and self.prefix != required:
             raise ModelPrefixMismatchError(
                 f"Prefix mismatch for {self.__class__.__name__}: expected '{required}', got '{self.prefix}'.",
-                error_code="ERR_MODEL_PREFIX",
                 details={"value": self.value, "expected": required, "actual": self.prefix},
             )
 

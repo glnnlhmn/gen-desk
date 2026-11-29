@@ -215,7 +215,7 @@ def test_base_source_collection_lifecycle_edit_graveyard_and_io(
     coll.edit(b_dup_urn.source_id, source_urn=SourceURN("URN:SRC:1852:US_PA:BIR004"))
     coll.soft_delete(b_dup_urn.source_id)
     restored_b1 = coll.restore(b1.source_id)
-    assert not restored_b1.tombstone.is_deprecated  # type: ignore[union-attr]
+    assert not restored_b1.tombstone.is_deprecated
 
     # Adding an already-tombstoned record directly
     b5_tomb = dataclasses.replace(

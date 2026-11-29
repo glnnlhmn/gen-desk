@@ -160,8 +160,8 @@ def test_xref_classes_enforce_frozen_strict_introspectable_and_members(
     for member in _REQUIRED_XREF_MEMBERS:
         assert hasattr(xref_cls, member), f"{xref_cls.__name__} missing required member '{member}'"
 
-    assert isinstance(xref_cls.xref_key, property)
-    assert isinstance(xref_cls.sort_key, property)
+    assert isinstance(xref_cls.xref_key, property)  # type: ignore[attr-defined]
+    assert isinstance(xref_cls.sort_key, property)  # type: ignore[attr-defined]
 
 
 @pytest.mark.unit

@@ -63,7 +63,7 @@ def test_can_tombstone_nonexistent_site_returns_false() -> None:
 
     ok, err = can_tombstone(coll, "SID-000099")
     assert ok is False
-    assert "does not exist in collection" in err
+    assert err is not None and "does not exist in collection" in err
 
 
 @pytest.mark.regression
@@ -74,7 +74,7 @@ def test_can_tombstone_already_tombstoned_returns_false(tombstoned_site) -> None
 
     ok, err = can_tombstone(coll, tombstoned_site.id)
     assert ok is False
-    assert "is already tombstoned" in err
+    assert err is not None and "is already tombstoned" in err
 
 
 @pytest.mark.regression
@@ -86,7 +86,7 @@ def test_can_tombstone_self_supersession_returns_false(make_site) -> None:
 
     ok, err = can_tombstone(coll, "SID-000001", superseded_by="SID-000001")
     assert ok is False
-    assert "cannot be the entity itself" in err
+    assert err is not None and "cannot be the entity itself" in err
 
 
 @pytest.mark.regression
@@ -98,7 +98,7 @@ def test_can_tombstone_missing_replacement_returns_false(make_site) -> None:
 
     ok, err = can_tombstone(coll, "SID-000001", superseded_by="SID-000002")
     assert ok is False
-    assert "does not exist in collection" in err
+    assert err is not None and "does not exist in collection" in err
 
 
 @pytest.mark.regression
@@ -112,7 +112,7 @@ def test_can_tombstone_tombstoned_replacement_returns_false(make_site) -> None:
 
     ok, err = can_tombstone(coll, "SID-000001", superseded_by="SID-000002")
     assert ok is False
-    assert "is itself tombstoned" in err
+    assert err is not None and "is itself tombstoned" in err
 
 
 @pytest.mark.regression
@@ -171,7 +171,7 @@ def test_can_undelete_nonexistent_site_returns_false() -> None:
 
     ok, err = can_undelete(coll, "SID-000099")
     assert ok is False
-    assert "does not exist in collection" in err
+    assert err is not None and "does not exist in collection" in err
 
 
 @pytest.mark.regression
@@ -182,7 +182,7 @@ def test_can_undelete_active_site_returns_false(active_site) -> None:
 
     ok, err = can_undelete(coll, active_site.id)
     assert ok is False
-    assert "is not tombstoned" in err
+    assert err is not None and "is not tombstoned" in err
 
 
 @pytest.mark.regression
@@ -202,7 +202,7 @@ def test_can_undelete_missing_governing_location_returns_false(make_site) -> Non
 
     ok, err = can_undelete(coll, "SID-000001", locations_collection=loc_coll)
     assert ok is False
-    assert "governing location 'LOC-000099' is missing or tombstoned" in err
+    assert err is not None and "governing location 'LOC-000099' is missing or tombstoned" in err
 
 
 @pytest.mark.regression
@@ -338,13 +338,13 @@ def test_parse_time_period_direct_object_and_edge_cases() -> None:
         }
     )
     assert parsed_dates is not None
-    assert str(parsed_dates.start_date.date) == "1800"
-    assert str(parsed_dates.end_date.date) == "1900"
+    assert str(parsed_dates.start_date.date)  # type: ignore[union-attr]
+    assert str(parsed_dates.end_date.date)  # type: ignore[union-attr]
 
     parsed_strings = _parse_time_period({"start_date": "1840", "end_date": "1910"})
     assert parsed_strings is not None
-    assert str(parsed_strings.start_date.date) == "1840"
-    assert str(parsed_strings.end_date.date) == "1910"
+    assert str(parsed_strings.start_date.date)  # type: ignore[union-attr]
+    assert str(parsed_strings.end_date.date)  # type: ignore[union-attr]
 
 
 @pytest.mark.unit

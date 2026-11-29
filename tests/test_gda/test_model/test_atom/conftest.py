@@ -3,9 +3,9 @@
 Shared pytest fixtures and test vectors for the gda.model.atom test suite.
 
 Operational Role:
-    Provides canonical valid atom fixtures, cross-type comparison pairs, and
-    standardized invalid input vectors (booleans, non-primitives, padded whitespace)
-    for in-memory unit, integrity, and regression testing across all atom modules.
+    Re-exports promoted Tier-0 invalid input vectors from tests.test_gda.conftest
+    and provides canonical valid atom fixtures for in-memory unit, integrity,
+    and regression testing across all atom modules.
 """
 
 from __future__ import annotations
@@ -13,6 +13,12 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from tests.test_gda.conftest import (
+    INVALID_BOOL_VALUES,
+    INVALID_NON_NUMERIC_VALUES,
+    INVALID_NON_STRING_VALUES,
+    PADDED_WHITESPACE_SAMPLES,
+)
 
 from gda.model.atom import (
     AhnentafelNumber,
@@ -51,21 +57,27 @@ from gda.model.atom import (
     VitalCertificateUrn,
 )
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
-# ==============================================================================
-# SHARED INVALID INPUT VECTORS (Importable for @pytest.mark.parametrize)
-# ==============================================================================
-
-INVALID_BOOL_VALUES: tuple[bool, bool] = (True, False)
-INVALID_NON_STRING_VALUES: tuple[Any, ...] = (None, 123, 45.6, True, False, ["item"], {"k": "v"})
-INVALID_NON_NUMERIC_VALUES: tuple[Any, ...] = (None, "123", "45.6", True, False, [], {})
-PADDED_WHITESPACE_SAMPLES: tuple[str, ...] = (" M", "M ", " M ", "\tM\n")
-
-
-# ==============================================================================
-# CANONICAL SINGLE-ATOM FIXTURES
-# ==============================================================================
+__all__ = [
+    "INVALID_BOOL_VALUES",
+    "INVALID_NON_NUMERIC_VALUES",
+    "INVALID_NON_STRING_VALUES",
+    "PADDED_WHITESPACE_SAMPLES",
+    "all_valid_atoms",
+    "sample_birth_year",
+    "sample_date_string",
+    "sample_death_year",
+    "sample_fact_id",
+    "sample_gender",
+    "sample_individual_id",
+    "sample_iso_timestamp",
+    "sample_latitude",
+    "sample_longitude",
+    "sample_source_id",
+    "sample_source_urn",
+    "sample_uuid",
+]
 
 
 @pytest.fixture
@@ -140,11 +152,6 @@ def sample_source_urn() -> SourceURN:
     return SourceURN("URN:SRC:1917:NH_MERRIMACK:DOC_000101")
 
 
-# ==============================================================================
-# COMPOSITE COLLECTION FIXTURES
-# ==============================================================================
-
-
 @pytest.fixture
 def all_valid_atoms() -> list[Any]:
     """Return one valid instantiated object for every concrete atom class in gda.model.atom."""
@@ -178,29 +185,10 @@ def all_valid_atoms() -> list[Any]:
         ConfidenceScore(0.95),
         PubCode("PUB_01"),
         NewsCategoryCode("OBIT"),
-        ArchivalURN("URN:GENERIC:SEG1:SEG2"),
+        ArchivalURN("URN:OTHER:1875:NH_BOW:RECEIPT_07"),
         SourceURN("URN:SRC:1917:NH_MERRIMACK:DOC_000101"),
         MilitaryDraftUrn("URN:DRAFT:1917:NH_MERRIMACK:CARD_001"),
-        CensusUrn("URN:CENSUS:1920:NH_MERRIMACK:ED12_S04B_L02"),
-        VitalCertificateUrn("URN:VITAL:BIRTH:1905:NH_CONCORD:CERT_00451"),
-        CemeteryPlotUrn("URN:CEM:NH_BLOSSOM_HILL:SEC_A_LOT_12_G1"),
-    ]
-
-
-@pytest.fixture
-def incompatible_atom_pairs() -> list[tuple[Any, Any]]:
-    """Return pairs of distinct atom types that must raise TypeError on < ordering."""
-    valid_uuid = "c9a646d3-9c61-4a70-8b14-c48c8b417c8d"
-    return [
-        (IndividualID("IND-000001"), FactID("FID-000001")),
-        (IndividualID("IND-000001"), AtomID("IND-000002")),
-        (SourceID(valid_uuid), MediaID(valid_uuid)),
-        (Latitude(43.0), Longitude(-71.0)),
-        (
-            SourceURN("URN:SRC:1917:NH_MERRIMACK:DOC_1"),
-            CensusUrn("URN:CENSUS:1920:NH_MERRIMACK:ED1"),
-        ),
-        (QuayScore(1), AhnentafelNumber(1)),
-        (PubCode("PUB_A"), NewsCategoryCode("OBIT")),
-        (DateString("2026-01-01"), IsoTimestamp("2026-01-01T00:00:00Z")),
+        CensusUrn("URN:CENSUS:1880:NH_MERRIMACK:ED178_S12A"),
+        VitalCertificateUrn("URN:VITAL:BIRTH:1880:NH_CONCORD:CERT_001"),
+        CemeteryPlotUrn("URN:CEM:NH_BLOSSOM_HILL:SEC_A_LOT_12"),
     ]

@@ -4,9 +4,10 @@ Core atomic calendar year primitives and lifecycle year subclasses.
 
 Operational Role:
     Encapsulates validated, immutable historical calendar year values bounded
-    strictly between MIN_HISTORICAL_YEAR and MAX_HISTORICAL_YEAR from gda.core.types.
-    Enforces strict integer validation without silent coercion, supports raw integer
-    equality, and provides cross-subclass total ordering across HistoricalYear instances.
+    strictly between MIN_HISTORICAL_YEAR and MAX_HISTORICAL_YEAR from
+    gda.core.constants. Enforces strict integer validation via Pydantic strict
+    mode without silent coercion, supports raw integer equality, and provides
+    cross-subclass total ordering across HistoricalYear instances.
 
 Architecture:
     - HistoricalYear: Base integer year bounded strictly between 1000 and 2100.
@@ -23,10 +24,10 @@ from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
 from gda.core.constants import MAX_HISTORICAL_YEAR, MIN_HISTORICAL_YEAR
-from gda.core.errors import ModelFormatError, ModelRangeError
+from gda.core.errors import ModelRangeError
 from gda.core.introspectable import IntrospectableMixin
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "BirthYear",
@@ -46,14 +47,7 @@ class HistoricalYear(IntrospectableMixin):
     MAX_YEAR: ClassVar[int] = MAX_HISTORICAL_YEAR
 
     def __post_init__(self) -> None:
-        """Validate exact integer type and bounding invariants without silent coercion."""
-        if type(self.value) is not int:
-            raise ModelFormatError(
-                f"Invalid {self.__class__.__name__} type: expected int, got {type(self.value).__name__}.",
-                error_code="ERR_MODEL_FORMAT",
-                details={"value": self.value},
-            )
-
+        """Validate historical year range boundaries."""
         if not (self.MIN_YEAR <= self.value <= self.MAX_YEAR):
             raise ModelRangeError(
                 f"{self.__class__.__name__} '{self.value}' out of range. "

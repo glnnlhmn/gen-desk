@@ -5,14 +5,17 @@ Demographic statuses, vital event assertions, biographical traits, and domestic 
 Operational Role:
     Defines controlled vocabularies for vital life events, domestic unions,
     marital dissolutions, pedigree linkages, mortuary disposition types,
-    educational attainment, and physical trait classifications.
+    educational attainment, physical trait classifications, and synonym-aware
+    normalizers for PedigreeType, UnionType, and UnionDissolutionType.
 """
 
 from __future__ import annotations
 
 from gda.core.enums.base import GDAStrEnum
+from gda.core.enums.coercion import coerce_enum
+from gda.core.errors import ModelFormatError
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "BirthPlurality",
@@ -30,6 +33,9 @@ __all__ = [
     "UnionDissolutionType",
     "UnionType",
     "VitalModifier",
+    "normalize_dissolution_type",
+    "normalize_pedigree",
+    "normalize_union_type",
 ]
 
 
@@ -67,6 +73,79 @@ class PedigreeType(GDAStrEnum):
     STEP = "STEP"
     FOSTER = "FOSTER"
     UNKNOWN = "UNKNOWN"
+
+
+_PEDIGREE_SYNONYMS: dict[str, PedigreeType] = {
+    "BIOLOGICAL": PedigreeType.BIRTH,
+}
+
+_UNION_TYPE_SYNONYMS: dict[str, UnionType] = {
+    "MARRIAGE": UnionType.MARRIED,
+}
+
+_DISSOLUTION_SYNONYMS: dict[str, UnionDissolutionType] = {
+    "DIVORCED": UnionDissolutionType.DIVORCE,
+    "ANNULLED": UnionDissolutionType.ANNULMENT,
+    "SEPARATED": UnionDissolutionType.SEPARATION,
+}
+
+
+def normalize_pedigree(value: PedigreeType | str) -> PedigreeType:
+    """Normalize a PedigreeType enum or string token (including 'BIOLOGICAL' -> BIRTH)."""
+    if isinstance(value, PedigreeType):
+        return value
+    if not isinstance(value, str):
+        raise ModelFormatError(f"Invalid PedigreeType type: {type(value).__name__}.")
+    token = value.strip().upper()
+    if token in _PEDIGREE_SYNONYMS:
+        return _PEDIGREE_SYNONYMS[token]
+    try:
+        return coerce_enum(PedigreeType, value, field_name="pedigree")
+    except ModelFormatError as err:
+        raise ModelFormatError(
+            f"Cannot normalize '{value}' to a valid PedigreeType.",
+            details={"pedigree": value},
+        ) from err
+
+
+def normalize_union_type(value: UnionType | str) -> UnionType:
+    """Normalize a UnionType enum or string token (including 'MARRIAGE' -> MARRIED)."""
+    if isinstance(value, UnionType):
+        return value
+    if not isinstance(value, str):
+        raise ModelFormatError(f"Invalid UnionType type: {type(value).__name__}.")
+    token = value.strip().upper()
+    if token in _UNION_TYPE_SYNONYMS:
+        return _UNION_TYPE_SYNONYMS[token]
+    try:
+        return coerce_enum(UnionType, value, field_name="union_type")
+    except ModelFormatError as err:
+        raise ModelFormatError(
+            f"Cannot normalize '{value}' to a valid UnionType.",
+            details={"union_type": value},
+        ) from err
+
+
+def normalize_dissolution_type(
+    value: UnionDissolutionType | str | None,
+) -> UnionDissolutionType | None:
+    """Normalize a UnionDissolutionType enum, string synonym, or None."""
+    if value is None:
+        return None
+    if isinstance(value, UnionDissolutionType):
+        return value
+    if not isinstance(value, str):
+        raise ModelFormatError(f"Invalid UnionDissolutionType type: {type(value).__name__}.")
+    token = value.strip().upper()
+    if token in _DISSOLUTION_SYNONYMS:
+        return _DISSOLUTION_SYNONYMS[token]
+    try:
+        return coerce_enum(UnionDissolutionType, value, field_name="dissolution_type")
+    except ModelFormatError as err:
+        raise ModelFormatError(
+            f"Cannot normalize '{value}' to a valid UnionDissolutionType.",
+            details={"dissolution_type": value},
+        ) from err
 
 
 class MaritalStatus(GDAStrEnum):

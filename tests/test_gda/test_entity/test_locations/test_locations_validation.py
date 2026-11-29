@@ -309,7 +309,7 @@ def test_valid_hierarchy_full_tree_passes() -> None:
         ("LOC-000005", "LOC-000004", JurisdictionCategory.MUNICIPALITY, False),
         ("LOC-000006", "LOC-000004", JurisdictionCategory.MUNICIPALITY, False),
     ]
-    assert valid_hierarchy(nodes) is True
+    assert valid_hierarchy(nodes) is True  # type: ignore[arg-type]
 
 
 @pytest.mark.regression
@@ -319,7 +319,7 @@ def test_valid_hierarchy_deprecated_nodes_bypass_ancestor_traversal() -> None:
         ("LOC-000001", None, JurisdictionCategory.COUNTRY, True),
         ("LOC-000002", "LOC-000001", JurisdictionCategory.STATOID, True),
     ]
-    assert valid_hierarchy(nodes) is True
+    assert valid_hierarchy(nodes) is True  # type: ignore[arg-type]
 
 
 @pytest.mark.regression
@@ -329,7 +329,7 @@ def test_valid_hierarchy_direct_cycle_raises_error() -> None:
         ("LOC-000001", "LOC-000001", JurisdictionCategory.COUNTRY, False),
     ]
     with pytest.raises(LocationHierarchyError, match="Cyclic reference detected"):
-        valid_hierarchy(nodes)
+        valid_hierarchy(nodes)  # type: ignore[arg-type]
 
 
 @pytest.mark.regression
@@ -339,7 +339,7 @@ def test_valid_hierarchy_blank_id_raises_error() -> None:
         ("   ", None, JurisdictionCategory.COUNTRY, False),
     ]
     with pytest.raises(ModelFormatError, match="cannot be blank"):
-        valid_hierarchy(nodes)
+        valid_hierarchy(nodes)  # type: ignore[arg-type]
 
 
 @pytest.mark.regression
@@ -350,7 +350,7 @@ def test_valid_hierarchy_duplicate_id_raises_error() -> None:
         ("LOC-000001", None, JurisdictionCategory.COUNTRY, False),
     ]
     with pytest.raises(ModelFormatError, match="Duplicate location ID encountered"):
-        valid_hierarchy(nodes)
+        valid_hierarchy(nodes)  # type: ignore[arg-type]
 
 
 @pytest.mark.regression
@@ -361,7 +361,7 @@ def test_valid_hierarchy_country_with_parent_raises_error() -> None:
         ("LOC-000002", None, JurisdictionCategory.COUNTRY, False),
     ]
     with pytest.raises(ModelFormatError, match="cannot have a parent jurisdiction"):
-        valid_hierarchy(nodes)
+        valid_hierarchy(nodes)  # type: ignore[arg-type]
 
 
 @pytest.mark.regression
@@ -371,7 +371,7 @@ def test_valid_hierarchy_non_country_without_parent_raises_error() -> None:
         ("LOC-000001", None, JurisdictionCategory.STATOID, False),
     ]
     with pytest.raises(ModelFormatError, match="must have a valid parent jurisdiction"):
-        valid_hierarchy(nodes)
+        valid_hierarchy(nodes)  # type: ignore[arg-type]
 
 
 @pytest.mark.regression
@@ -381,7 +381,7 @@ def test_valid_hierarchy_dangling_parent_raises_error() -> None:
         ("LOC-000001", "LOC-999999", JurisdictionCategory.STATOID, False),
     ]
     with pytest.raises(ModelFormatError, match="references non-existent parent"):
-        valid_hierarchy(nodes)
+        valid_hierarchy(nodes)  # type: ignore[arg-type]
 
 
 @pytest.mark.regression
@@ -392,7 +392,7 @@ def test_valid_hierarchy_active_node_with_tombstoned_parent_raises_error() -> No
         ("LOC-000002", "LOC-000001", JurisdictionCategory.STATOID, False),
     ]
     with pytest.raises(LocationHierarchyError, match="cannot link to tombstoned parent"):
-        valid_hierarchy(nodes)
+        valid_hierarchy(nodes)  # type: ignore[arg-type]
 
 
 @pytest.mark.regression
@@ -404,7 +404,7 @@ def test_valid_hierarchy_active_node_with_distant_tombstoned_ancestor_raises_err
         ("LOC-000001", None, JurisdictionCategory.COUNTRY, True),
     ]
     with pytest.raises(LocationHierarchyError, match="has tombstoned ancestor 'LOC-000001'"):
-        valid_hierarchy(nodes)
+        valid_hierarchy(nodes)  # type: ignore[arg-type]
 
 
 @pytest.mark.regression
@@ -417,7 +417,7 @@ def test_valid_hierarchy_ancestor_cycle_loop_guard_breaks() -> None:
         ("LOC-000002", "LOC-000001", JurisdictionCategory.STATOID, False),
         ("LOC-000003", "LOC-000002", JurisdictionCategory.COUNTY_EQUIVALENT, False),
     ]
-    assert valid_hierarchy(nodes) is True
+    assert valid_hierarchy(nodes) is True  # type: ignore[arg-type]
 
 
 @pytest.mark.regression
@@ -429,7 +429,7 @@ def test_valid_hierarchy_statoid_under_non_country_raises_error() -> None:
         ("LOC-000003", "LOC-000002", JurisdictionCategory.STATOID, False),
     ]
     with pytest.raises(ModelFormatError, match="Expected parent of type: COUNTRY"):
-        valid_hierarchy(nodes)
+        valid_hierarchy(nodes)  # type: ignore[arg-type]
 
 
 @pytest.mark.regression
@@ -440,7 +440,7 @@ def test_valid_hierarchy_county_under_non_statoid_raises_error() -> None:
         ("LOC-000002", "LOC-000001", JurisdictionCategory.COUNTY_EQUIVALENT, False),
     ]
     with pytest.raises(ModelFormatError, match="Expected parent of type: STATOID"):
-        valid_hierarchy(nodes)
+        valid_hierarchy(nodes)  # type: ignore[arg-type]
 
 
 @pytest.mark.regression
@@ -452,7 +452,7 @@ def test_valid_hierarchy_civil_township_under_non_county_raises_error() -> None:
         ("LOC-000003", "LOC-000002", JurisdictionCategory.CIVIL_TOWNSHIP, False),
     ]
     with pytest.raises(ModelFormatError, match="Expected parent of type: COUNTY_EQUIVALENT"):
-        valid_hierarchy(nodes)
+        valid_hierarchy(nodes)  # type: ignore[arg-type]
 
 
 @pytest.mark.regression
@@ -463,7 +463,7 @@ def test_valid_hierarchy_municipality_under_invalid_tier_raises_error() -> None:
         ("LOC-000002", "LOC-000001", JurisdictionCategory.MUNICIPALITY, False),
     ]
     with pytest.raises(ModelFormatError, match="Expected parent of type:"):
-        valid_hierarchy(nodes)
+        valid_hierarchy(nodes)  # type: ignore[arg-type]
 
 
 # ==============================================================================

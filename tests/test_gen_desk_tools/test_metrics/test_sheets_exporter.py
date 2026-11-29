@@ -168,7 +168,7 @@ def test_sync_to_google_sheets_updates_existing_and_creates_missing_tabs(tmp_pat
 
     url = sync_to_google_sheets(
         cfg,
-        payloads,
+        payloads,  # type: ignore[arg-type]
         progress=reporter,
         client_factory=lambda _creds: client,
     )

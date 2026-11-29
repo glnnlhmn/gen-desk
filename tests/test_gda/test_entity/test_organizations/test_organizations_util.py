@@ -277,8 +277,8 @@ def test_parse_event_date_and_time_period_branches() -> None:
     ev = EventDate.create("1890")
     assert _parse_event_date(None) is None
     assert _parse_event_date(ev) is ev
-    assert str(_parse_event_date({"date": "1900", "modifier": "EXACT"}).date) == "1900"
-    assert str(_parse_event_date("1910").date) == "1910"
+    assert str(_parse_event_date({"date": "1900", "modifier": "EXACT"}).date) == "1900"  # type: ignore[union-attr]
+    assert str(_parse_event_date("1910").date) == "1910"  # type: ignore[union-attr]
 
     tp = TimePeriod(start_date=ev)
     assert _parse_time_period(tp) is tp
@@ -287,7 +287,7 @@ def test_parse_event_date_and_time_period_branches() -> None:
     assert _parse_time_period({}) is None
     parsed = _parse_time_period({"start_date": "1890", "end_date": "1950"})
     assert parsed is not None
-    assert str(parsed.start_date.date) == "1890"
+    assert str(parsed.start_date.date) == "1890"  # type: ignore[union-attr]
 
 
 @pytest.mark.integration

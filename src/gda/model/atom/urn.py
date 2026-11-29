@@ -5,8 +5,8 @@ Archival Uniform Resource Name (URN) atomic primitives using Pydantic dataclasse
 Operational Role:
     Defines immutable, regex-validated archival URN primitives (ArchivalURN and
     domain subclasses SourceURN, MilitaryDraftUrn, CensusUrn, VitalCertificateUrn,
-    and CemeteryPlotUrn) without silent mutation, supporting raw string equality
-    and homogeneous total ordering.
+    and CemeteryPlotUrn) with ArchivalURN.parse() subclass dispatch, raw string
+    equality, and homogeneous total ordering.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.core.types import URN_BASE_REGEX, URN_REGEXES
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 __all__ = [
     "ArchivalURN",
@@ -79,6 +79,24 @@ class ArchivalURN(IntrospectableMixin):
                 error_code="ERR_MODEL_FORMAT",
                 details={"value": self.value},
             )
+
+    @classmethod
+    def parse(cls, value: ArchivalURN | str) -> ArchivalURN:
+        """Parse a raw URN string (or existing ArchivalURN) into its specialized subclass."""
+        if isinstance(value, ArchivalURN):
+            return value
+        if not isinstance(value, str):
+            raise ModelFormatError(
+                f"Invalid ArchivalURN type: expected ArchivalURN or str, got {type(value).__name__}.",
+                error_code="ERR_MODEL_FORMAT",
+                details={"value": repr(value)},
+            )
+        clean = value.strip()
+        parts = clean.split(":")
+        urn_cls = _NID_TO_URN_CLASS.get(parts[1]) if len(parts) >= 2 else None
+        if urn_cls is not None:
+            return urn_cls(clean)
+        return ArchivalURN(clean)
 
     @property
     def parts(self) -> list[str]:
@@ -212,3 +230,12 @@ class CemeteryPlotUrn(ArchivalURN):
     @property
     def plot_locator(self) -> str:
         return self.parts[3]
+
+
+_NID_TO_URN_CLASS: dict[str, type[ArchivalURN]] = {
+    "SRC": SourceURN,
+    "DRAFT": MilitaryDraftUrn,
+    "CENSUS": CensusUrn,
+    "VITAL": VitalCertificateUrn,
+    "CEM": CemeteryPlotUrn,
+}

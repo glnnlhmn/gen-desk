@@ -4,10 +4,10 @@ Root pytest configuration and shared fixtures for the GDA test suite.
 
 Operational Role:
     Provides universal, Tier-0-safe fixtures (environment isolation, fixed UTC
-    strings/datetimes, canonical UUIDs, hermetic sandboxes, and Windows-safe
-    logger teardown) at the top of the file, followed by separate Tier 2 and
-    Tier 5 compatibility sections using lazy imports so Tier 0 test collection
-    remains strictly isolated from higher tiers.
+    strings/datetimes, canonical UUIDs, shared invalid input vectors, hermetic
+    sandboxes, and Windows-safe logger teardown) at the top of the file,
+    followed by separate Tier 2 and Tier 5 compatibility sections using lazy
+    imports so Tier 0 test collection remains strictly isolated from higher tiers.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import os
 from collections.abc import Callable, Generator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -27,9 +27,13 @@ if TYPE_CHECKING:
     from gda.model.atom.date import IsoTimestamp
     from gda.model.base.audit import AuditStamp
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
+    "INVALID_BOOL_VALUES",
+    "INVALID_NON_NUMERIC_VALUES",
+    "INVALID_NON_STRING_VALUES",
+    "PADDED_WHITESPACE_SAMPLES",
     "clean_gda_env",
     "fixed_utc_datetime",
     "fixed_utc_iso_str",
@@ -38,14 +42,19 @@ __all__ = [
     "managed_gda_logger",
     "mock_db_session",
     "sample_uuid_v4",
+    "sample_uuid_v4_2",
     "valid_audit",
 ]
 
-
 # ==============================================================================
-# SECTION 1: TIER 0 GLOBAL ISOLATION & DETERMINISTIC PRIMITIVES
+# SECTION 1: TIER 0 GLOBAL ISOLATION, VECTORS & DETERMINISTIC PRIMITIVES
 # Note: Pure stdlib / gda.core safe fixtures shared across all GDA tiers.
 # ==============================================================================
+
+INVALID_BOOL_VALUES: tuple[bool, bool] = (True, False)
+INVALID_NON_STRING_VALUES: tuple[Any, ...] = (None, 123, 45.6, True, False, ["item"], {"k": "v"})
+INVALID_NON_NUMERIC_VALUES: tuple[Any, ...] = (None, "123", "45.6", True, False, [], {})
+PADDED_WHITESPACE_SAMPLES: tuple[str, ...] = (" M", "M ", " M ", "\tM\n")
 
 
 @pytest.fixture(autouse=True)
@@ -72,6 +81,12 @@ def fixed_utc_datetime() -> datetime:
 def sample_uuid_v4() -> str:
     """Provide a canonical lowercase RFC 4122 UUIDv4 string for cross-tier reuse."""
     return "a1b2c3d4-e5f6-4a1b-8c2d-3e4f5a6b7c8d"
+
+
+@pytest.fixture(scope="session")
+def sample_uuid_v4_2() -> str:
+    """Provide a secondary canonical lowercase RFC 4122 UUIDv4 string for cross-tier reuse."""
+    return "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e"
 
 
 @pytest.fixture
@@ -144,23 +159,12 @@ def valid_audit(fixed_utc_timestamp: IsoTimestamp) -> AuditStamp:
 
 
 # ==============================================================================
-# SECTION 3: TIER 5 COMPATIBILITY FIXTURES (DATABASE / SESSION)
-# Note: Mock session double for database and repository unit tests.
+# SECTION 3: TIER 5 COMPATIBILITY FIXTURES (MOCK DB SESSION)
+# Note: Lightweight mock session for unit tests that do not touch SQLite.
 # ==============================================================================
 
 
 @pytest.fixture
 def mock_db_session() -> MagicMock:
-    """Provide a mocked DatabaseSessionManager with connection and transaction contexts."""
-    mock_cursor = MagicMock()
-    mock_cursor.fetchall.return_value = []
-
-    mock_conn = MagicMock()
-    mock_conn.execute.return_value = mock_cursor
-
-    mock_tx = MagicMock()
-
-    mock_session = MagicMock()
-    mock_session.get_connection.return_value.__enter__.return_value = mock_conn
-    mock_session.transaction.return_value.__enter__.return_value = mock_tx
-    return mock_session
+    """Provide a MagicMock standing in for a GDA SQLite database session."""
+    return MagicMock()

@@ -64,7 +64,7 @@ def test_sites_contains_and_getitem_non_string_non_siteid(make_site) -> None:
     site = make_site("SID-000001")
     coll = Sites([site])
 
-    assert (12345 in coll) is False
+    assert (12345 in coll) is False  # type: ignore[operator]
 
     with pytest.raises(SiteNotFoundError, match="Site not found"):
         _ = coll[12345]  # type: ignore[index]

@@ -96,10 +96,12 @@ def test_all_source_exported_dataclasses_enforce_frozen_strict_and_introspectabl
 
     for cls in exported_classes:
         assert dataclasses.is_dataclass(cls), f"{cls.__name__} must be a dataclass"
-        assert issubclass(cls, IntrospectableMixin), (
+        assert isinstance(cls, type) and issubclass(cls, IntrospectableMixin), (
             f"{cls.__name__} must inherit IntrospectableMixin"
         )
-        assert cls.__dataclass_params__.frozen is True, f"{cls.__name__} must be frozen=True"
+        assert cls.__dataclass_params__.frozen is True, (
+            f"{getattr(cls, '__name__', cls)} must be frozen=True"
+        )
 
 
 @pytest.mark.unit

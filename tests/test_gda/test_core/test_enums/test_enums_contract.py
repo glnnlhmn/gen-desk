@@ -3,7 +3,7 @@
 Authoritative package-level facade and invariant contract suite for gda.core.enums.
 
 Operational Role:
-    Freezes the sealed 83-item public interface of gda.core.enums.__all__,
+    Freezes the sealed 86-item public interface of gda.core.enums.__all__,
     verifies native JSON/string serialization and cross-domain boundaries,
     and enforces architectural invariants: GDAStrEnum/GDAIntEnum inheritance,
     authoritative submodule placement, direct coerce_enum import sourcing,
@@ -27,7 +27,7 @@ import pytest
 
 import gda.core.enums as ge
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 _MEMBER_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _UPPER_TOKEN_RE = re.compile(r"^[A-Z0-9][A-Z0-9_-]*$")
@@ -51,7 +51,7 @@ AUTHORITATIVE_ENUM_EXPORTS: frozenset[str] = frozenset(
         "DateModifier",
         "MODIFIER_ALIASES",
         "normalize_modifier",
-        # Vital Domain (15)
+        # Vital Domain (18)
         "BirthPlurality",
         "DispositionType",
         "DivorceDecreeType",
@@ -67,6 +67,9 @@ AUTHORITATIVE_ENUM_EXPORTS: frozenset[str] = frozenset(
         "UnionDissolutionType",
         "UnionType",
         "VitalModifier",
+        "normalize_dissolution_type",
+        "normalize_pedigree",
+        "normalize_union_type",
         # Location Domain (2)
         "JurisdictionCategory",
         "LocationType",
@@ -137,19 +140,19 @@ AUTHORITATIVE_ENUM_EXPORTS: frozenset[str] = frozenset(
 
 # ==============================================================================
 # GROUP 1: Smoke & Primary Entrypoints
-# Note: Single smoke gate freezing gda.core.enums.__all__ (83 items).
+# Note: Single smoke gate freezing gda.core.enums.__all__ (86 items).
 # ==============================================================================
 
 
 @pytest.mark.smoke
 @pytest.mark.integrity
 def test_enums_package_exact_public_interface() -> None:
-    """Verify gda.core.enums.__all__ matches the exact sealed 83-item contract."""
+    """Verify gda.core.enums.__all__ matches the exact sealed 86-item contract."""
     actual = set(ge.__all__)
     missing = AUTHORITATIVE_ENUM_EXPORTS - actual
     extra = actual - AUTHORITATIVE_ENUM_EXPORTS
     assert not missing and not extra, (
-        f"Public interface drift in gda.core.enums:\n Missing: {missing}\n Extra: {extra}"
+        f"Public interface drift in gda.core.enums:\n  Missing: {missing}\n  Extra: {extra}"
     )
     assert len(ge.__all__) == len(AUTHORITATIVE_ENUM_EXPORTS)
     assert ge.__all__ == sorted(ge.__all__)

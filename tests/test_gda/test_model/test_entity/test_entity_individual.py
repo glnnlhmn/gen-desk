@@ -997,10 +997,10 @@ def test_individual_lifecycle_deprecate_and_restore(
 def test_individual_immutability(valid_individual: Individual) -> None:
     """Verify Individual instances are frozen and immutable."""
     with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
-        valid_individual.canonical_urn = "urn:gda:ind:mutated"  # type: ignore[misc]
+        valid_individual.canonical_urn = "urn:gda:ind:mutated"
 
     with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
-        valid_individual.name = NamePerson.create(raw="New Name")  # type: ignore[misc]
+        valid_individual.name = NamePerson.create(raw="New Name")
 
 
 @pytest.mark.regression

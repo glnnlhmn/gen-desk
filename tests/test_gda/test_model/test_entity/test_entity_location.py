@@ -808,10 +808,10 @@ def test_location_lifecycle_deprecate_and_restore(sample_location: Location) -> 
 def test_location_immutability(sample_location: Location) -> None:
     """Verify Location fields cannot be mutated in place."""
     with pytest.raises((FrozenInstanceError, TypeError)):
-        sample_location.canonical_urn = "urn:gda:loc:mutated"  # type: ignore[misc]
+        sample_location.canonical_urn = "urn:gda:loc:mutated"
 
     with pytest.raises((FrozenInstanceError, TypeError)):
-        sample_location.name = NameThing.create(raw="New Bow")  # type: ignore[misc]
+        sample_location.name = NameThing.create(raw="New Bow")
 
 
 @pytest.mark.regression

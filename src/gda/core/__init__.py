@@ -76,6 +76,8 @@ from gda.core.types import (
     ISO_YEAR_FMT,
     NEWS_CATEGORY_PATTERN,
     NEWS_CATEGORY_REGEX,
+    NUMERIC_ISO_CANDIDATE_PATTERN,
+    NUMERIC_ISO_CANDIDATE_REGEX,
     PUB_CODE_PATTERN,
     PUB_CODE_REGEX,
     REPLACE_CHARACTERS_PATTERN,
@@ -102,7 +104,7 @@ from gda.core.types import (
     is_strict_int,
 )
 
-__version__ = "1.0.0+build.15"
+__version__ = "1.0.0+build.16"
 
 __all__ = [
     "ALPHA_FILTER_PATTERN",  # types.py
@@ -111,12 +113,12 @@ __all__ = [
     "ANY_WHITESPACE_REGEX",  # types.py
     "ATOM_ID_PATTERN",  # types.py
     "ATOM_ID_REGEX",  # types.py
-    "AppConfig",  # config.py
+    "AppConfig",  # config/
     "ConfigError",  # errors.py
     "ConfigParseError",  # errors.py
     "ConfigValidationError",  # errors.py
     "ConsoleFormatter",  # logging.py
-    "DatabaseConfig",  # config.py
+    "DatabaseConfig",  # config/
     "ENCLOSING_PUNCTUATION_PATTERN",  # types.py
     "ENCLOSING_PUNCTUATION_REGEX",  # types.py
     "ENTITY_ID_PATTERNS",  # types.py
@@ -135,16 +137,18 @@ __all__ = [
     "ISO_TIMESTAMP_PATTERN",  # types.py
     "ISO_TIMESTAMP_REGEX",  # types.py
     "ISO_YEAR_FMT",  # types.py
-    "ImmutableBaseModel",  # config.py
+    "ImmutableBaseModel",  # config/
     "IntrospectableMixin",  # introspectable.py
     "JsonFormatter",  # logging.py
-    "LoggingConfig",  # config.py
+    "LoggingConfig",  # config/
     "ModelError",  # errors.py
     "ModelFormatError",  # errors.py
     "ModelPrefixMismatchError",  # errors.py
     "ModelRangeError",  # errors.py
     "NEWS_CATEGORY_PATTERN",  # types.py
     "NEWS_CATEGORY_REGEX",  # types.py
+    "NUMERIC_ISO_CANDIDATE_PATTERN",  # types.py
+    "NUMERIC_ISO_CANDIDATE_REGEX",  # types.py
     "PUB_CODE_PATTERN",  # types.py
     "PUB_CODE_REGEX",  # types.py
     "REPLACE_CHARACTERS_PATTERN",  # types.py

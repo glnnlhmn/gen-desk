@@ -46,15 +46,15 @@ def assert_xref_contract(xref_instance: Any, xref_cls: type[Any]) -> None:
 
     payload = xref_instance.to_dict()
     assert "xref_key" not in payload
-    assert xref_cls.from_dict(payload) == xref_instance
-    assert xref_cls.from_json(xref_instance.to_json()) == xref_instance
+    assert xref_cls.from_dict(payload) == xref_instance  # type: ignore[attr-defined]
+    assert xref_cls.from_json(xref_instance.to_json()) == xref_instance  # type: ignore[attr-defined]
     assert xref_instance.__lt__("not-an-xref") is NotImplemented
 
     with pytest.raises(ModelFormatError, match="must be a dictionary"):
-        xref_cls.from_dict("bad")  # type: ignore[arg-type]
+        xref_cls.from_dict("bad")  # type: ignore[attr-defined,arg-type]
 
     with pytest.raises(ModelFormatError, match="Failed to parse"):
-        xref_cls.from_json("{bad-json")
+        xref_cls.from_json("{bad-json")  # type: ignore[attr-defined]
 
 
 @pytest.fixture

@@ -3,10 +3,10 @@
 Targeted behavioral test suite verifying demographic and vital event enums.
 
 Operational Role:
-    Verifies the 15 authoritative vital/biographical enums in gda.core.enums.vital,
-    including HistoricNameType, UnionType, UnionDissolutionType, PedigreeType,
-    vital/mortuary assertions, VitalModifier, and the 4 enums relocated from
-    archival.py and sources.py (EyeColor, HairColor, PhysicalBuild, EducationLevel).
+    Verifies the 15 authoritative vital/biographical enums and 3 synonym-aware
+    normalizers (normalize_pedigree, normalize_union_type,
+    normalize_dissolution_type) in gda.core.enums.vital with 100% statement
+    and branch coverage.
 
 Test Structure & Protocol:
     - Atomized & parametrized tests: 1:1 behavioral contract mapping.
@@ -15,6 +15,8 @@ Test Structure & Protocol:
 """
 
 from __future__ import annotations
+
+from typing import Any
 
 import pytest
 
@@ -35,21 +37,25 @@ from gda.core.enums.vital import (
     UnionDissolutionType,
     UnionType,
     VitalModifier,
+    normalize_dissolution_type,
+    normalize_pedigree,
+    normalize_union_type,
 )
+from gda.core.errors import ModelFormatError
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 
 # ==============================================================================
 # GROUP 1: Smoke & Primary Entrypoints
-# Note: Single smoke gate freezing the 15 authoritative vital exports.
+# Note: Single smoke gate freezing the 18 authoritative vital exports.
 # ==============================================================================
 
 
 @pytest.mark.smoke
 @pytest.mark.unit
 def test_vital_enums_exposes_expected_public_interface() -> None:
-    """Verify gda.core.enums.vital exports all 15 authoritative enums."""
+    """Verify gda.core.enums.vital exports all 15 enums and 3 normalizers."""
     expected = {
         "BirthPlurality",
         "DispositionType",
@@ -66,13 +72,16 @@ def test_vital_enums_exposes_expected_public_interface() -> None:
         "UnionDissolutionType",
         "UnionType",
         "VitalModifier",
+        "normalize_dissolution_type",
+        "normalize_pedigree",
+        "normalize_union_type",
     }
     assert set(vital_enums.__all__) == expected
 
 
 # ==============================================================================
 # GROUP 2: Core Logic & Happy Paths
-# Note: Onomastic, domestic, lineage, mortuary, and relocated physical enums.
+# Note: Onomastic, domestic, lineage, mortuary, physical enums, and normalizers.
 # ==============================================================================
 
 
@@ -175,9 +184,64 @@ def test_relocated_biographical_enums_coercion_and_samples() -> None:
     assert EducationLevel.COLL == "COLL"
 
 
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (PedigreeType.ADOPTED, PedigreeType.ADOPTED),
+        ("biological", PedigreeType.BIRTH),
+        (" BIOLOGICAL ", PedigreeType.BIRTH),
+        ("foster", PedigreeType.FOSTER),
+    ],
+)
+def test_normalize_pedigree_accepts_enums_synonyms_and_tokens(
+    raw: PedigreeType | str,
+    expected: PedigreeType,
+) -> None:
+    """Verify normalize_pedigree handles enum passthrough, synonyms, and canonical tokens."""
+    assert normalize_pedigree(raw) is expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (UnionType.COMMON_LAW, UnionType.COMMON_LAW),
+        ("marriage", UnionType.MARRIED),
+        ("civil union", UnionType.CIVIL_UNION),
+    ],
+)
+def test_normalize_union_type_accepts_enums_synonyms_and_tokens(
+    raw: UnionType | str,
+    expected: UnionType,
+) -> None:
+    """Verify normalize_union_type handles enum passthrough, synonyms, and canonical tokens."""
+    assert normalize_union_type(raw) is expected
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (None, None),
+        (UnionDissolutionType.DEATH, UnionDissolutionType.DEATH),
+        ("divorced", UnionDissolutionType.DIVORCE),
+        ("annulled", UnionDissolutionType.ANNULMENT),
+        ("separated", UnionDissolutionType.SEPARATION),
+        ("desertion", UnionDissolutionType.DESERTION),
+    ],
+)
+def test_normalize_dissolution_type_accepts_none_enums_synonyms_and_tokens(
+    raw: UnionDissolutionType | str | None,
+    expected: UnionDissolutionType | None,
+) -> None:
+    """Verify normalize_dissolution_type handles None, enums, synonyms, and canonical tokens."""
+    assert normalize_dissolution_type(raw) is expected
+
+
 # ==============================================================================
 # GROUP 4: Error Handling & Validation Failures
-# Note: Strict invalid-value rejection on vital domain enums.
+# Note: Strict invalid-value and non-string type rejection on vital enums/normalizers.
 # ==============================================================================
 
 
@@ -187,3 +251,26 @@ def test_union_dissolution_type_rejects_invalid_values(bad_value: str) -> None:
     """Verify UnionDissolutionType strictly rejects unregistered and untrimmed tokens."""
     with pytest.raises(ValueError):
         UnionDissolutionType(bad_value)
+
+
+@pytest.mark.regression
+@pytest.mark.parametrize("bad_type", [123, True, ["BIRTH"]])
+def test_vital_normalizers_reject_non_string_types(bad_type: Any) -> None:
+    """Verify all three vital normalizers raise ModelFormatError on non-string inputs."""
+    with pytest.raises(ModelFormatError, match="Invalid PedigreeType type"):
+        normalize_pedigree(bad_type)
+    with pytest.raises(ModelFormatError, match="Invalid UnionType type"):
+        normalize_union_type(bad_type)
+    with pytest.raises(ModelFormatError, match="Invalid UnionDissolutionType type"):
+        normalize_dissolution_type(bad_type)
+
+
+@pytest.mark.regression
+def test_vital_normalizers_reject_unregistered_tokens() -> None:
+    """Verify all three vital normalizers raise ModelFormatError on unknown string tokens."""
+    with pytest.raises(ModelFormatError, match="Cannot normalize"):
+        normalize_pedigree("UNKNOWN_PEDIGREE")
+    with pytest.raises(ModelFormatError, match="Cannot normalize"):
+        normalize_union_type("UNKNOWN_UNION")
+    with pytest.raises(ModelFormatError, match="Cannot normalize"):
+        normalize_dissolution_type("UNKNOWN_DISSOLUTION")

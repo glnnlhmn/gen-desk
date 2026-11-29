@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 from gda.core.dates import utc_now_iso
 from gda.core.enums.core import SmartIDPrefix
-from gda.core.enums.vital import PedigreeType, UnionType
+from gda.core.enums.vital import PedigreeType, UnionType, normalize_union_type
 from gda.core.introspectable import IntrospectableMixin
 from gda.entity.families.errors import FamilyNotFoundError, FamilyValidationError
 from gda.entity.families.util import (
@@ -32,7 +32,7 @@ from gda.entity.families.util import (
 from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import FamilyID, IndividualID
 from gda.model.base.audit import AuditStamp
-from gda.model.base.family import ChildLink, FamilyUnion, _normalize_union_type
+from gda.model.base.family import ChildLink, FamilyUnion
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.family import Family
@@ -279,7 +279,7 @@ class Families(IntrospectableMixin):
 
     def find_by_union_type(self, union_type: UnionType | str) -> list[Family]:
         """Query all active families matching a specific union classification."""
-        u_type = _normalize_union_type(union_type)
+        u_type = normalize_union_type(union_type)
         fam_ids = self._union_type_index.get(u_type, set())
         return [
             self._registry[fid]

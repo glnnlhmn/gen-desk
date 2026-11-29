@@ -6,6 +6,8 @@ Inherits mock_locations_collection from tests/test_gda/test_entity/conftest.py.
 
 from __future__ import annotations
 
+from typing import cast
+
 import pytest
 
 from gda.core.enums.site import SiteType
@@ -48,7 +50,7 @@ def make_site():
 @pytest.fixture
 def active_site(make_site) -> Site:
     """Fixture providing a standard active Site domain entity."""
-    return make_site(site_id="SID-000001")
+    return cast(Site, make_site(site_id="SID-000001"))
 
 
 @pytest.fixture
@@ -56,4 +58,4 @@ def tombstoned_site(make_site) -> Site:
     """Fixture providing a soft-deprecated Site domain entity."""
     now = IsoTimestamp("2026-11-15T12:00:00Z")
     tomb = Tombstone[SiteID]().retire(timestamp=now)
-    return make_site(site_id="SID-000002", tombstone=tomb)
+    return cast(Site, make_site(site_id="SID-000002", tombstone=tomb))

@@ -609,10 +609,10 @@ def test_family_individual_cannot_be_both_partner_and_child(
 def test_family_immutability(valid_family: Family) -> None:
     """Verify Family instances are frozen and immutable."""
     with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
-        valid_family.canonical_urn = "urn:gda:fam:mutated"  # type: ignore[misc]
+        valid_family.canonical_urn = "urn:gda:fam:mutated"
 
     with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
-        valid_family.partner_ids = []  # type: ignore[misc]
+        valid_family.partner_ids = []
 
 
 @pytest.mark.regression

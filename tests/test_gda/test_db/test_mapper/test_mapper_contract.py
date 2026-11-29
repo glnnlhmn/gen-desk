@@ -53,4 +53,4 @@ def test_get_mapper_unregistered_class_raises_entity_mapping_error() -> None:
         pass
 
     with pytest.raises(EntityMappingError, match="No registered row mapper"):
-        get_mapper(UnregisteredEntity)  # type: ignore[arg-type]
+        get_mapper(UnregisteredEntity)

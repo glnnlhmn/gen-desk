@@ -134,7 +134,7 @@ def test_replace_with_retry_recovers_after_transient_permission_and_winerror(
         if attempts == 2:
             # Simulate Windows sharing violation (winerror=32) on non-PermissionError OSError
             err = OSError("Sharing violation")
-            err.winerror = 32  # type: ignore[attr-defined]
+            err.winerror = 32
             raise err
         Path(d).write_text(Path(s).read_text(encoding="utf-8"), encoding="utf-8")
         Path(s).unlink()
