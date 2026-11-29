@@ -3,14 +3,10 @@
 Composite historical event dates and temporal bounding ranges.
 
 Operational Role:
-    Defines EventDate (combining a validated DateString with a canonical DateModifier
-    and optional range end_date for BETWEEN assertions) and TimePeriod (bounding
-    inception and conclusion EventDate instances with full year/month/day sequence
-    validation). Replaces the standalone time_period.py module.
-
-Classes:
-    EventDate: Genealogical date assertion with approximation modifier and optional range end.
-    TimePeriod: Value object bounding start and end EventDate instances.
+    Defines EventDate (combining a validated DateString with a canonical
+    DateModifier and optional range end_date for BETWEEN assertions) and
+    TimePeriod (bounding inception and conclusion EventDate instances with
+    ISO year/month/day sequence validation and non-ISO GEDCOM compatibility).
 """
 
 from __future__ import annotations
@@ -21,21 +17,62 @@ from typing import Any
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.dates import parse_iso_date_parts
+from gda.core.dates import parse_iso_date_parts, validate_iso_date
 from gda.core.enums.date import DateModifier, normalize_modifier
 from gda.core.errors import ModelFormatError, ModelRangeError
 from gda.core.introspectable import IntrospectableMixin
 from gda.model.atom.date import DateString
+from gda.model.base._coerce import parse_json_payload
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.4"
 
 __all__ = ["EventDate", "TimePeriod"]
 
 
-def _date_sort_key(date_atom: DateString) -> tuple[int, int, int]:
-    """Extract comparable (year, month, day) key from a validated DateString."""
+def _try_date_sort_key(date_atom: DateString) -> tuple[int, int, int] | None:
+    """Return comparable (year, month, day) key for ISO dates, or None for GEDCOM strings."""
+    if not validate_iso_date(date_atom.value):
+        return None
     year, month, day = parse_iso_date_parts(date_atom.value)
     return (year, month or 0, day or 0)
+
+
+def _resolve_event_date_input(
+    date: DateString | str,
+    modifier: DateModifier | str | None,
+) -> tuple[DateString, DateModifier | str | None]:
+    """Parse primary date input and infer an inline GEDCOM modifier prefix if present."""
+    if isinstance(date, DateString):
+        return date, modifier
+    if not isinstance(date, str):
+        raise ModelFormatError(
+            f"Invalid EventDate 'date' type: expected DateString or str, got {type(date).__name__}."
+        )
+    raw_token = date.strip()
+    if not raw_token:
+        raise ModelFormatError("EventDate 'date' cannot be empty or whitespace.")
+
+    parts = raw_token.split(maxsplit=1)
+    if len(parts) == 2 and modifier in (None, DateModifier.EXACT):
+        try:
+            inferred = normalize_modifier(parts[0])
+        except (ValueError, ModelFormatError):
+            inferred = None
+        if inferred is not None and inferred != DateModifier.EXACT:
+            return DateString(parts[1].strip()), inferred
+    return DateString(raw_token), modifier
+
+
+def _resolve_optional_end_date(end_date: DateString | str | None) -> DateString | None:
+    """Resolve an optional end_date DateString or trimmed string token."""
+    if end_date is None or isinstance(end_date, DateString):
+        return end_date
+    if isinstance(end_date, str):
+        clean_end = end_date.strip()
+        return DateString(clean_end) if clean_end else None
+    raise ModelFormatError(
+        f"Invalid EventDate 'end_date' type: expected DateString or str, got {type(end_date).__name__}."
+    )
 
 
 @dataclass(repr=False, config=ConfigDict(frozen=True, extra="forbid", strict=True))
@@ -53,7 +90,7 @@ class EventDate(IntrospectableMixin):
     )
 
     def __post_init__(self) -> None:
-        """Enforce BETWEEN range invariants and chronological ordering."""
+        """Enforce BETWEEN range invariants and chronological ordering for ISO endpoints."""
         if self.modifier == DateModifier.BETWEEN and self.end_date is None:
             raise ModelFormatError(
                 "EventDate with modifier BETWEEN requires an end_date.",
@@ -65,9 +102,9 @@ class EventDate(IntrospectableMixin):
                 details={"modifier": self.modifier.value, "end_date": str(self.end_date)},
             )
         if self.end_date is not None:
-            start_key = _date_sort_key(self.date)
-            end_key = _date_sort_key(self.end_date)
-            if end_key < start_key:
+            start_key = _try_date_sort_key(self.date)
+            end_key = _try_date_sort_key(self.end_date)
+            if start_key is not None and end_key is not None and end_key < start_key:
                 raise ModelRangeError(
                     f"EventDate end_date ({self.end_date}) cannot precede date ({self.date}).",
                     details={"date": str(self.date), "end_date": str(self.end_date)},
@@ -81,46 +118,9 @@ class EventDate(IntrospectableMixin):
         end_date: DateString | str | None = None,
     ) -> EventDate:
         """Factory constructor parsing string tokens and GEDCOM modifiers into EventDate."""
-        if isinstance(date, DateString):
-            resolved_date = date
-        elif isinstance(date, str):
-            raw_token = date.strip()
-            if not raw_token:
-                raise ModelFormatError("EventDate 'date' cannot be empty or whitespace.")
-            parts = raw_token.split(maxsplit=1)
-            inferred_mod: DateModifier | None = None
-            if len(parts) == 2 and modifier in (None, DateModifier.EXACT):
-                try:
-                    inferred_mod = normalize_modifier(parts[0])
-                except (ValueError, ModelFormatError):
-                    inferred_mod = None
-            if inferred_mod is not None and inferred_mod != DateModifier.EXACT:
-                modifier = inferred_mod
-                resolved_date = DateString(parts[1].strip())
-            else:
-                resolved_date = DateString(raw_token)
-        else:
-            raise ModelFormatError(
-                f"Invalid EventDate 'date' type: expected DateString or str, got {type(date).__name__}."
-            )
-
-        try:
-            resolved_mod = normalize_modifier(modifier) or DateModifier.EXACT
-        except ValueError as exc:
-            raise ModelFormatError(str(exc)) from exc
-
-        resolved_end: DateString | None = None
-        if end_date is not None:
-            if isinstance(end_date, DateString):
-                resolved_end = end_date
-            elif isinstance(end_date, str):
-                clean_end = end_date.strip()
-                resolved_end = DateString(clean_end) if clean_end else None
-            else:
-                raise ModelFormatError(
-                    f"Invalid EventDate 'end_date' type: expected DateString or str, got {type(end_date).__name__}."
-                )
-
+        resolved_date, eff_modifier = _resolve_event_date_input(date, modifier)
+        resolved_mod = normalize_modifier(eff_modifier) or DateModifier.EXACT
+        resolved_end = _resolve_optional_end_date(end_date)
         return cls(date=resolved_date, modifier=resolved_mod, end_date=resolved_end)
 
     def to_dict(self) -> dict[str, Any]:
@@ -150,17 +150,13 @@ class EventDate(IntrospectableMixin):
         )
 
     def to_json(self) -> str:
-        """Serialize EventDate to a JSON formatted string."""
-        return json.dumps(self.to_dict(), ensure_ascii=False)
+        """Serialize EventDate to a deterministic JSON string."""
+        return json.dumps(self.to_dict(), sort_keys=True, ensure_ascii=False)
 
     @classmethod
     def from_json(cls, payload: str) -> EventDate:
         """Deserialize a JSON string directly into an EventDate instance."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse EventDate JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, "EventDate"))
 
     def __str__(self) -> str:
         """Render canonical GEDCOM-aligned date expression."""
@@ -187,23 +183,22 @@ class TimePeriod(IntrospectableMixin):
     )
 
     def __post_init__(self) -> None:
-        """Validate temporal existence and sequence integrity."""
+        """Validate temporal existence and ISO sequence integrity."""
         if self.start_date is None and self.end_date is None:
             raise ModelFormatError(
                 "TimePeriod must define at least one boundary date (start_date or end_date)."
             )
-
         if self.start_date is not None and self.end_date is not None:
             self._validate_chronological_sequence()
 
     def _validate_chronological_sequence(self) -> None:
-        """Verify that end_date does not precede start_date."""
+        """Verify that ISO end_date does not precede ISO start_date."""
         assert self.start_date is not None
         assert self.end_date is not None
-        start_key = _date_sort_key(self.start_date.date)
-        end_key = _date_sort_key(self.end_date.date)
+        start_key = _try_date_sort_key(self.start_date.date)
+        end_key = _try_date_sort_key(self.end_date.date)
 
-        if end_key < start_key:
+        if start_key is not None and end_key is not None and end_key < start_key:
             raise ModelRangeError(
                 f"Conclusion date ({self.end_date}) cannot precede inception date ({self.start_date}).",
                 details={
@@ -211,6 +206,25 @@ class TimePeriod(IntrospectableMixin):
                     "end_date": str(self.end_date),
                 },
             )
+
+    @classmethod
+    def create(
+        cls,
+        start_date: EventDate | str | None = None,
+        end_date: EventDate | str | None = None,
+    ) -> TimePeriod:
+        """Factory constructor coercing string or EventDate endpoints into a TimePeriod."""
+        start_ev = (
+            start_date
+            if (start_date is None or isinstance(start_date, EventDate))
+            else EventDate.create(start_date)
+        )
+        end_ev = (
+            end_date
+            if (end_date is None or isinstance(end_date, EventDate))
+            else EventDate.create(end_date)
+        )
+        return cls(start_date=start_ev, end_date=end_ev)
 
     @property
     def is_bounded(self) -> bool:
@@ -244,17 +258,13 @@ class TimePeriod(IntrospectableMixin):
         return cls(start_date=start_ev, end_date=end_ev)
 
     def to_json(self) -> str:
-        """Serialize TimePeriod to a JSON formatted string."""
-        return json.dumps(self.to_dict(), ensure_ascii=False)
+        """Serialize TimePeriod to a deterministic JSON string."""
+        return json.dumps(self.to_dict(), sort_keys=True, ensure_ascii=False)
 
     @classmethod
     def from_json(cls, payload: str) -> TimePeriod:
         """Deserialize a JSON string directly into a TimePeriod instance."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse TimePeriod JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, "TimePeriod"))
 
     def __str__(self) -> str:
         """Render concise human-readable date range description."""

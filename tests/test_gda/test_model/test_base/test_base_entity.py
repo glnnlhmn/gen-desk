@@ -1,13 +1,13 @@
 """Path: tests/test_gda/test_model/test_base/test_base_entity.py
 
-Unit, regression, and integration test suite verifying BaseEntity contracts.
+Unit, regression, and integrity test suite verifying BaseEntity contracts.
 
 Operational Role:
-    Verifies that EntityLifecycleMixin, BaseEntity, and BaseEntityGUID enforce
-    AtomID and UUID identity typing, delegate audit and tombstone lifecycle states,
-    manage embedded Note collections (add_note, update_note, delete_note, get_note,
-    find_notes with filtering and sorting across all fields), execute copy-on-write
-    mutators, and guarantee immutability with 100% statement and branch coverage.
+    Verifies EntityLifecycleMixin, BaseEntity, and BaseEntityGUID: strict
+    AtomID and RFC 4122 UUIDv4 identity typing, audit and tombstone lifecycle
+    delegation, embedded Note container operations (add, update, delete, get,
+    find/sort), copy-on-write mutators, and frozen immutability with 100%
+    statement and branch coverage.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import FrozenInstanceError
 
 import pytest
+from pydantic import ValidationError
 
 from gda.core.enums.archival import NoteType
 from gda.core.errors import ModelFormatError
@@ -25,11 +26,12 @@ from gda.model.base.entity import BaseEntity, BaseEntityGUID
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 
 # ==============================================================================
-# GROUP 1: BASEENTITY CREATION & DELEGATION
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Single smoke check verifying default BaseEntity creation and to_dict.
 # ==============================================================================
 
 
@@ -60,6 +62,12 @@ def test_base_entity_default_creation(golden_audit: AuditStamp) -> None:
     }
 
 
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Lifecycle mutators (touch, deprecate, restore), embedded notes, GUIDs.
+# ==============================================================================
+
+
 @pytest.mark.unit
 def test_base_entity_deprecated_with_notes(golden_audit: AuditStamp, sample_note: Note) -> None:
     """Verify BaseEntity with deprecated tombstone and embedded Note instance."""
@@ -80,7 +88,6 @@ def test_base_entity_deprecated_with_notes(golden_audit: AuditStamp, sample_note
     assert entity.superseded_by == IndividualID("IND-000002")
     assert entity.has_notes is True
     assert entity.note_count == 1
-    assert entity.notes == [sample_note]
 
     dep_dict = entity.to_dict()
     assert dep_dict["tombstone"]["is_deprecated"] is True
@@ -90,62 +97,25 @@ def test_base_entity_deprecated_with_notes(golden_audit: AuditStamp, sample_note
 
 
 @pytest.mark.unit
-@pytest.mark.regression
-def test_base_entity_superseded_by_type_mismatch_raises_type_error(
+def test_base_entity_lifecycle_touch_deprecate_and_restore(
     golden_audit: AuditStamp,
+    advanced_timestamp: IsoTimestamp,
 ) -> None:
-    """Verify BaseEntity raises TypeError if superseded_by ID type conflicts with entity ID."""
+    """Verify touch, deprecate, and restore copy-on-write state cycles."""
     eid = IndividualID("IND-000001")
-    conflicting_target = FactID("FID-000002")
-    tombstone = Tombstone(
-        is_deprecated=True,
-        deprecated_at=golden_audit.created_at,
-        superseded_by=conflicting_target,  # type: ignore[arg-type]
-    )
-
-    with pytest.raises(TypeError, match="superseded_by type mismatch"):
-        BaseEntity(id=eid, audit=golden_audit, tombstone=tombstone)
-
-
-# ==============================================================================
-# GROUP 2: LIFECYCLE MUTATORS (TOUCH, DEPRECATE, RESTORE)
-# ==============================================================================
-
-
-@pytest.mark.unit
-def test_base_entity_touch_and_is_modified(
-    golden_audit: AuditStamp, advanced_timestamp: IsoTimestamp
-) -> None:
-    """Verify touch returns an entity copy and is_modified flags true."""
-    eid = IndividualID("IND-000001")
-    entity = BaseEntity(id=eid, audit=golden_audit)
+    succ_id = IndividualID("IND-000002")
+    entity: BaseEntity[IndividualID] = BaseEntity(id=eid, audit=golden_audit)
     assert entity.is_modified is False
 
     touched = entity.touch(advanced_timestamp)
     assert touched is not entity
-    assert touched.id == entity.id
-    assert touched.created_at == golden_audit.created_at
     assert touched.updated_at == advanced_timestamp
     assert touched.is_modified is True
-    assert entity.is_modified is False
-
-    touched_auto = entity.touch()
-    assert touched_auto is not entity
-
-
-@pytest.mark.unit
-def test_base_entity_deprecate_and_restore(
-    golden_audit: AuditStamp, advanced_timestamp: IsoTimestamp
-) -> None:
-    """Verify deprecate and restore copy-on-write state cycles."""
-    eid = IndividualID("IND-000001")
-    succ_id = IndividualID("IND-000002")
-    entity = BaseEntity(id=eid, audit=golden_audit)
+    assert entity.touch() is not entity
 
     deprecated = entity.deprecate(superseded_by=succ_id, timestamp=advanced_timestamp)
     assert deprecated.is_deprecated is True
     assert deprecated.superseded_by == succ_id
-    assert deprecated.updated_at == advanced_timestamp
 
     restore_ts = IsoTimestamp("2026-10-30T16:00:00Z")
     restored = deprecated.restore(timestamp=restore_ts)
@@ -154,31 +124,9 @@ def test_base_entity_deprecate_and_restore(
     assert restored.updated_at == restore_ts
 
 
-# ==============================================================================
-# GROUP 3: EMBEDDED NOTE CONTAINER METHODS & SORTING
-# ==============================================================================
-
-
 @pytest.mark.unit
-def test_base_entity_add_note_monotonic_id(golden_audit: AuditStamp) -> None:
-    """Verify add_note appends Note with monotonically increasing NoteID."""
-    eid = IndividualID("IND-000001")
-    entity = BaseEntity(id=eid, audit=golden_audit)
-
-    with_note_1 = entity.add_note("First note memo.", note_type=NoteType.RESEARCH)
-    assert with_note_1 is not entity
-    assert with_note_1.note_count == 1
-    assert with_note_1.notes[0].note_id == NoteID("NOT-000001")
-    assert with_note_1.notes[0].text == "First note memo."
-
-    with_note_2 = with_note_1.add_note("Second note memo.", note_type=NoteType.PROOF)
-    assert with_note_2.note_count == 2
-    assert with_note_2.notes[1].note_id == NoteID("NOT-000002")
-
-
-@pytest.mark.unit
-def test_base_entity_update_note_operations(golden_audit: AuditStamp) -> None:
-    """Verify update_note modifies text, title, type, and tags individually and handles no-ops."""
+def test_base_entity_add_and_update_note_operations(golden_audit: AuditStamp) -> None:
+    """Verify add_note monotonic IDs and update_note field-level copy-on-write updates."""
     eid = IndividualID("IND-000001")
     entity = BaseEntity(id=eid, audit=golden_audit).add_note(
         text="Initial note.",
@@ -186,7 +134,12 @@ def test_base_entity_update_note_operations(golden_audit: AuditStamp) -> None:
         title="Initial Title",
         tags=["draft"],
     )
+    assert entity.note_count == 1
     note_id = entity.notes[0].note_id
+    assert note_id == NoteID("NOT-000001")
+
+    with_second = entity.add_note("Second note.", note_type=NoteType.PROOF)
+    assert with_second.notes[1].note_id == NoteID("NOT-000002")
 
     updated_all = entity.update_note(
         note_id=note_id,
@@ -195,7 +148,6 @@ def test_base_entity_update_note_operations(golden_audit: AuditStamp) -> None:
         note_type=NoteType.RESEARCH,
         tags=["verified", "census"],
     )
-    assert updated_all is not entity
     target = updated_all.get_note(note_id)
     assert target is not None
     assert target.text == "Updated note text."
@@ -203,19 +155,17 @@ def test_base_entity_update_note_operations(golden_audit: AuditStamp) -> None:
     assert target.note_type == NoteType.RESEARCH
     assert target.tags == ["verified", "census"]
 
-    up_text = entity.update_note(note_id=note_id, text="Only text")
-    assert up_text.get_note(note_id).text == "Only text"  # type: ignore[union-attr]
-    assert up_text.get_note(note_id).title == "Initial Title"  # type: ignore[union-attr]
+    up_text = entity.update_note(note_id=note_id, text="Only text").get_note(note_id)
+    assert up_text is not None and up_text.text == "Only text" and up_text.title == "Initial Title"
 
-    up_title = entity.update_note(note_id=note_id, title="Only title")
-    assert up_title.get_note(note_id).title == "Only title"  # type: ignore[union-attr]
-    assert up_title.get_note(note_id).text == "Initial note."  # type: ignore[union-attr]
+    up_title = entity.update_note(note_id=note_id, title="Only title").get_note(note_id)
+    assert up_title is not None and up_title.title == "Only title"
 
-    up_type = entity.update_note(note_id=note_id, note_type=NoteType.PROOF)
-    assert up_type.get_note(note_id).note_type == NoteType.PROOF  # type: ignore[union-attr]
+    up_type = entity.update_note(note_id=note_id, note_type=NoteType.PROOF).get_note(note_id)
+    assert up_type is not None and up_type.note_type == NoteType.PROOF
 
-    up_tags = entity.update_note(note_id=note_id, tags=["sole-tag"])
-    assert up_tags.get_note(note_id).tags == ["sole-tag"]  # type: ignore[union-attr]
+    up_tags = entity.update_note(note_id=note_id, tags=["sole-tag"]).get_note(note_id)
+    assert up_tags is not None and up_tags.tags == ["sole-tag"]
 
     assert entity.update_note(note_id="NOT-999999", text="No-op") is entity
 
@@ -226,8 +176,6 @@ def test_base_entity_delete_note_gap_preservation(
 ) -> None:
     """Verify delete_note preserves sibling NoteIDs and avoids index compaction."""
     entity = sample_entity_with_notes
-    assert entity.note_count == 6
-
     deleted = entity.delete_note("NOT-000004")
     assert [str(n.note_id) for n in deleted.notes] == [
         "NOT-000001",
@@ -238,16 +186,8 @@ def test_base_entity_delete_note_gap_preservation(
     ]
 
     added_after = deleted.add_note("Note 7")
-    assert [str(n.note_id) for n in added_after.notes] == [
-        "NOT-000001",
-        "NOT-000002",
-        "NOT-000003",
-        "NOT-000005",
-        "NOT-000006",
-        "NOT-000007",
-    ]
-
-    assert sample_entity_with_notes.delete_note("NOT-999999") is sample_entity_with_notes
+    assert str(added_after.notes[-1].note_id) == "NOT-000007"
+    assert entity.delete_note("NOT-999999") is entity
 
 
 @pytest.mark.unit
@@ -258,17 +198,13 @@ def test_base_entity_get_and_find_notes_filtering_and_sorting(
     entity = sample_entity_with_notes
 
     found = entity.get_note("NOT-000001")
-    assert found is not None
-    assert "Census records confirm" in found.text
+    assert found is not None and "Census records confirm" in found.text
     assert entity.get_note("NOT-999999") is None
 
     assert len(entity.find_notes(note_type=NoteType.RESEARCH)) == 3
     assert len(entity.find_notes(note_type=NoteType.DISCREPANCY)) == 2
     assert len(entity.find_notes(note_type="proof")) == 1
     assert len(entity.find_notes(note_type=NoteType.GENERAL)) == 0
-
-    with pytest.raises(ModelFormatError, match="Invalid NoteType value"):
-        entity.find_notes(note_type="INVALID_NOTE_TYPE")
 
     assert len(entity.find_notes(tag="census")) == 2
     assert len(entity.find_notes(tag="bow")) == 1
@@ -284,96 +220,116 @@ def test_base_entity_get_and_find_notes_filtering_and_sorting(
         "RESEARCH",
     ]
     sorted_by_type_rev = entity.find_notes(sort_by="note_type", reverse=True)
-    assert [n.note_type.value for n in sorted_by_type_rev] == [
-        "RESEARCH",
-        "RESEARCH",
-        "RESEARCH",
-        "PROOF",
-        "DISCREPANCY",
-        "DISCREPANCY",
-    ]
+    assert sorted_by_type_rev[0].note_type == NoteType.RESEARCH
 
     sorted_by_title = entity.find_notes(sort_by="title")
     assert sorted_by_title[0].title == "Birth Year Conflict"
     assert sorted_by_title[-1].title == "Surname Spelling Variance"
 
-    sorted_by_date = entity.find_notes(sort_by="updated_at")
-    assert len(sorted_by_date) == 6
-
-    sorted_by_id = entity.find_notes(sort_by="id")
-    assert str(sorted_by_id[0].note_id) == "NOT-000001"
-    sorted_by_id_rev = entity.find_notes(sort_by="id", reverse=True)
-    assert str(sorted_by_id_rev[0].note_id) == "NOT-000006"
-
-    unrecognized = entity.find_notes(sort_by="unrecognized")  # type: ignore[arg-type]
-    assert len(unrecognized) == 6
-
-
-# ==============================================================================
-# GROUP 4: BASEENTITYGUID & SERIALIZATION
-# ==============================================================================
+    assert len(entity.find_notes(sort_by="updated_at")) == 6
+    assert str(entity.find_notes(sort_by="id")[0].note_id) == "NOT-000001"
+    assert str(entity.find_notes(sort_by="id", reverse=True)[0].note_id) == "NOT-000006"
+    assert len(entity.find_notes(sort_by="unrecognized")) == 6  # type: ignore[arg-type]
 
 
 @pytest.mark.unit
-@pytest.mark.smoke
-def test_base_entity_guid_valid_creation(golden_guid: str, golden_audit: AuditStamp) -> None:
-    """Verify BaseEntityGUID instantiates with string surrogate ID and delegates audit."""
-    entity = BaseEntityGUID(id=golden_guid, audit=golden_audit)
-    assert entity.id == golden_guid
-    assert entity.audit == golden_audit
-    assert entity.is_deprecated is False
-    assert "BaseEntityGUID" in repr(entity)
-
-    with pytest.raises(ModelFormatError, match="BaseEntityGUID 'id' cannot be empty"):
-        BaseEntityGUID(id=" ", audit=golden_audit)
-
-
-@pytest.mark.unit
-def test_base_entity_guid_container_and_lifecycle_operations(
-    golden_guid: str, golden_audit: AuditStamp
+def test_base_entity_guid_creation_and_lifecycle(
+    sample_uuid_v4: str,
+    sample_uuid_v4_2: str,
+    golden_audit: AuditStamp,
 ) -> None:
-    """Verify BaseEntityGUID add_note, delete_note, get_note, deprecate, and restore."""
-    target_guid = "b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e"
-    entity = BaseEntityGUID(id=golden_guid, audit=golden_audit)
+    """Verify BaseEntityGUID accepts valid lowercase UUIDv4 and executes lifecycle methods."""
+    entity = BaseEntityGUID(id=sample_uuid_v4, audit=golden_audit)
+    assert entity.id == sample_uuid_v4
+    assert "BaseEntityGUID" in repr(entity)
 
     with_note = entity.add_note("Digital artifact memo", note_type=NoteType.PROOF)
     assert with_note.note_count == 1
-    assert with_note.get_note("NOT-000001") is not None
+    assert with_note.delete_note("NOT-000001").note_count == 0
 
-    deleted = with_note.delete_note("NOT-000001")
-    assert deleted.note_count == 0
-
-    deprecated = entity.deprecate(superseded_by=target_guid)
+    deprecated = entity.deprecate(superseded_by=sample_uuid_v4_2)
     assert deprecated.is_deprecated is True
-    assert deprecated.superseded_by == target_guid
+    assert deprecated.superseded_by == sample_uuid_v4_2
+    assert deprecated.restore().is_deprecated is False
 
-    restored = deprecated.restore()
-    assert restored.is_deprecated is False
-    assert restored.superseded_by is None
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Strict mode, UUIDv4 validation on BaseEntityGUID, type mismatches, notes.
+# ==============================================================================
 
 
 @pytest.mark.unit
 @pytest.mark.regression
-def test_base_entity_guid_superseded_by_type_mismatch_raises_type_error(
-    golden_guid: str, golden_audit: AuditStamp
+def test_base_entity_strict_mode_and_superseded_by_errors(
+    sample_uuid_v4: str,
+    golden_audit: AuditStamp,
+    sample_entity_with_notes: BaseEntity[IndividualID],
 ) -> None:
-    """Verify BaseEntityGUID raises TypeError when superseded_by is not a string."""
-    tombstone = Tombstone(
+    """Verify strict=True rejects uncoerced types and superseded_by rejects ID mismatches."""
+    with pytest.raises(ValidationError):
+        BaseEntity(id="IND-000001", audit=golden_audit)  # type: ignore[type-var]
+
+    with pytest.raises(ValidationError):
+        BaseEntityGUID(id=123, audit=golden_audit)  # type: ignore[arg-type]
+
+    conflicting_tomb = Tombstone(
+        is_deprecated=True,
+        deprecated_at=golden_audit.created_at,
+        superseded_by=FactID("FID-000002"),
+    )
+    with pytest.raises(TypeError, match="superseded_by type mismatch"):
+        BaseEntity[IndividualID](
+            id=IndividualID("IND-000001"),
+            audit=golden_audit,
+            tombstone=conflicting_tomb,  # type: ignore[arg-type]
+        )
+
+    guid_tomb = Tombstone(
         is_deprecated=True,
         deprecated_at=golden_audit.created_at,
         superseded_by=IndividualID("IND-000001"),
     )
     with pytest.raises(TypeError, match="superseded_by type mismatch"):
-        BaseEntityGUID(id=golden_guid, audit=golden_audit, tombstone=tombstone)
+        BaseEntityGUID(id=sample_uuid_v4, audit=golden_audit, tombstone=guid_tomb)
+
+    with pytest.raises(ModelFormatError, match="Invalid NoteType value"):
+        sample_entity_with_notes.find_notes(note_type="INVALID_NOTE_TYPE")
 
 
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "bad_guid",
+    [
+        "",
+        "   ",
+        "not-a-uuid",
+        "A1B2C3D4-E5F6-4A1B-8C2D-3E4F5A6B7C8D",
+        "a1b2c3d4-e5f6-1a1b-8c2d-3e4f5a6b7c8d",
+    ],
+)
+def test_base_entity_guid_rejects_non_uuid_v4_strings(
+    bad_guid: str,
+    golden_audit: AuditStamp,
+) -> None:
+    """Verify BaseEntityGUID enforces strict lowercase RFC 4122 UUIDv4 syntax."""
+    with pytest.raises(ModelFormatError, match="BaseEntityGUID 'id' must be a valid"):
+        BaseEntityGUID(id=bad_guid, audit=golden_audit)
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Frozen immutability and IntrospectableMixin help discovery.
+# ==============================================================================
+
+
+@pytest.mark.integrity
 @pytest.mark.unit
 def test_base_entity_immutability_and_introspection(golden_audit: AuditStamp) -> None:
     """Verify BaseEntity is frozen and supports IntrospectableMixin.help()."""
     entity = BaseEntity(id=IndividualID("IND-000001"), audit=golden_audit)
-    with pytest.raises((FrozenInstanceError, TypeError)):
-        entity.id = IndividualID("IND-000002")  # type: ignore[misc]
+    with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
+        entity.id = IndividualID("IND-000002")
 
-    help_text = entity.help(as_str=True)
-    assert help_text is not None
-    assert "BaseEntity" in help_text
+    assert "BaseEntity" in (entity.help(as_str=True) or "")

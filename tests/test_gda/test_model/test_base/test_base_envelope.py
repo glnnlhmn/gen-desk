@@ -121,7 +121,7 @@ def test_registry_envelope_immutability_and_introspection(
         records=["item"],
     )
     with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
-        envelope.total_count = 2  # type: ignore[misc]
+        envelope.total_count = 2
 
     help_text = envelope.help(as_str=True)
     assert help_text is not None

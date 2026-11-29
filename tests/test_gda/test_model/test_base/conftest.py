@@ -1,15 +1,16 @@
 """Path: tests/test_gda/test_model/test_base/conftest.py
 
-Shared pytest fixtures for the gda.model.base test suite.
+Shared pytest fixtures and dummy entity carriers for the gda.model.base suite.
 
 Operational Role:
     Provides composite value object, temporal, onomastic, note, media,
-    transcript, source, and entity envelope fixtures for gda.model.base.
+    transcript, source, and entity envelope fixtures alongside reusable
+    frozen dummy entity carriers for audit and tombstone helper tests.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from dataclasses import dataclass
 
 import pytest
 
@@ -25,9 +26,48 @@ from gda.model.base.entity import BaseEntity
 from gda.model.base.media import Media
 from gda.model.base.name import HistoricVariant, NamePerson, NameThing
 from gda.model.base.note import Note
+from gda.model.base.tombstone import Tombstone
 from gda.model.base.transcript import Transcript
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.5"
+
+__all__ = [
+    "DummyAuditedEntity",
+    "DummyTombstonedEntity",
+    "event_date_1850",
+    "event_date_1910",
+    "failure_blank_text",
+    "golden_time_period",
+    "sample_audit",
+    "sample_entity_with_notes",
+    "sample_historic_variant",
+    "sample_individual_id",
+    "sample_media",
+    "sample_name_person",
+    "sample_name_thing",
+    "sample_note",
+    "sample_site_id",
+    "sample_source_urn",
+    "sample_transcript",
+    "ts_created",
+    "ts_updated",
+]
+
+
+@dataclass(frozen=True)
+class DummyAuditedEntity:
+    """In-memory frozen dataclass carrier for testing audit helpers."""
+
+    name: str
+    audit: AuditStamp
+
+
+@dataclass(frozen=True)
+class DummyTombstonedEntity:
+    """In-memory frozen dataclass carrier for testing tombstone helpers."""
+
+    id: IndividualID
+    tombstone: Tombstone[IndividualID]
 
 
 @pytest.fixture(scope="session")
@@ -76,6 +116,12 @@ def sample_site_id() -> SiteID:
 
 
 @pytest.fixture
+def sample_source_urn() -> SourceURN:
+    """Return canonical SourceURN fixture."""
+    return SourceURN("URN:SRC:1917:NH_MERRIMACK:DOC_000101")
+
+
+@pytest.fixture
 def event_date_1850() -> EventDate:
     """Return exact EventDate for 1850."""
     return EventDate(date=DateString("1850"), modifier=DateModifier.EXACT)
@@ -96,6 +142,52 @@ def sample_note(golden_audit: AuditStamp) -> Note:
         text="Baseline archival note text.",
         audit=golden_audit,
     )
+
+
+@pytest.fixture
+def sample_entity_with_notes(golden_audit: AuditStamp) -> BaseEntity[IndividualID]:
+    """Return BaseEntity populated with 6 categorized notes for filter/sort/delete tests."""
+    entity: BaseEntity[IndividualID] = BaseEntity(
+        id=IndividualID("IND-000001"),
+        audit=golden_audit,
+    )
+    entity = entity.add_note(
+        text="Census records confirm household residence in Merrimack County.",
+        note_type=NoteType.RESEARCH,
+        title="Census Household Check",
+        tags=["census", "nh"],
+    )
+    entity = entity.add_note(
+        text="Birth year differs between 1880 census and gravestone.",
+        note_type=NoteType.DISCREPANCY,
+        title="Birth Year Conflict",
+        tags=["census", "birth"],
+    )
+    entity = entity.add_note(
+        text="Probate docket establishes kinship to Bow estate.",
+        note_type=NoteType.PROOF,
+        title="Probate Kinship Proof",
+        tags=["probate", "bow"],
+    )
+    entity = entity.add_note(
+        text="Review town vital register for marriage entry.",
+        note_type=NoteType.RESEARCH,
+        title="Marriage Register Review",
+        tags=["vital"],
+    )
+    entity = entity.add_note(
+        text="Check militia muster rolls for 1863 draft.",
+        note_type=NoteType.RESEARCH,
+        title="Militia Roll Check",
+        tags=["military"],
+    )
+    entity = entity.add_note(
+        text="Alternate surname spelling recorded in deed index.",
+        note_type=NoteType.DISCREPANCY,
+        title="Surname Spelling Variance",
+        tags=["land"],
+    )
+    return entity
 
 
 @pytest.fixture
@@ -162,77 +254,3 @@ def sample_name_thing(sample_historic_variant: HistoricVariant) -> NameThing:
         alt_spellings=["Manchestir"],
         historic=[sample_historic_variant],
     )
-
-
-@pytest.fixture
-def failure_note_blank_text() -> str:
-    """Return whitespace-only string for negative validation checks."""
-    return " \t\n "
-
-
-@pytest.fixture
-def failure_note_payload_missing_keys() -> dict[str, Any]:
-    """Return incomplete Note dictionary payload missing required keys."""
-    return {"note_id": "NOT-000018", "text": "Incomplete note"}
-
-
-@pytest.fixture
-def sample_source_urn() -> SourceURN:
-    """Return canonical synthetic SourceURN."""
-    return SourceURN("URN:SRC:1880:NH_MERRIMACK:DOC_000101")
-
-
-@pytest.fixture
-def sample_entity_with_notes(golden_audit: AuditStamp) -> BaseEntity[IndividualID]:
-    """Return BaseEntity seeded with 6 notes in a 3 RESEARCH / 2 DISCREPANCY / 1 PROOF distribution."""
-    notes = [
-        Note(
-            note_id=NoteID("NOT-000001"),
-            note_type=NoteType.RESEARCH,
-            text="Census records confirm residence in Bow.",
-            title="Census Residence",
-            tags=["census", "bow"],
-            audit=golden_audit,
-        ),
-        Note(
-            note_id=NoteID("NOT-000002"),
-            note_type=NoteType.DISCREPANCY,
-            text="Birth year differs between 1870 and 1880 schedules.",
-            title="Birth Year Conflict",
-            tags=["census"],
-            audit=golden_audit,
-        ),
-        Note(
-            note_id=NoteID("NOT-000003"),
-            note_type=NoteType.PROOF,
-            text="Probate administration establishes filial link.",
-            title="Filial Proof Argument",
-            tags=["probate"],
-            audit=golden_audit,
-        ),
-        Note(
-            note_id=NoteID("NOT-000004"),
-            note_type=NoteType.RESEARCH,
-            text="Deed index shows land transfer in Merrimack County.",
-            title="Deed Transfer",
-            tags=["deed"],
-            audit=golden_audit,
-        ),
-        Note(
-            note_id=NoteID("NOT-000005"),
-            note_type=NoteType.DISCREPANCY,
-            text="Gravestone spelling diverges from vital register.",
-            title="Surname Spelling Variance",
-            tags=["cemetery"],
-            audit=golden_audit,
-        ),
-        Note(
-            note_id=NoteID("NOT-000006"),
-            note_type=NoteType.RESEARCH,
-            text="Town meeting minutes list highway surveyor appointment.",
-            title="Civic Appointment",
-            tags=["civic"],
-            audit=golden_audit,
-        ),
-    ]
-    return BaseEntity(id=IndividualID("IND-000001"), audit=golden_audit, notes=notes)

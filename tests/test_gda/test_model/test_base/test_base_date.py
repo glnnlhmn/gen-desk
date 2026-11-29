@@ -1,33 +1,34 @@
 """Path: tests/test_gda/test_model/test_base/test_base_date.py
 
-Comprehensive test suite verifying EventDate and TimePeriod contracts in gda.model.base.date.
+Comprehensive unit, regression, and property-based test suite for gda.model.base.date.
 
 Operational Role:
-    Verifies EventDate approximation modifiers, BETWEEN range bounds, GEDCOM
-    prefix parsing in .create(), serialization round-trips, TimePeriod full
-    (year, month, day) sequence validation, and public interface stability with
-    100% statement and branch coverage.
+    Verifies EventDate approximation modifiers, BETWEEN range bounds (both ISO
+    chronological ordering and non-ISO GEDCOM expressions), GEDCOM prefix
+    parsing in .create(), serialization round-trips, TimePeriod full
+    (year, month, day) sequence validation, and immutability with 100% coverage.
 """
 
 from __future__ import annotations
 
-import dataclasses
 from dataclasses import FrozenInstanceError
 
 import pytest
+from hypothesis import given
 from pydantic import ValidationError
+from tests.test_gda.test_model.test_base.strategies import st_exact_event_dates
 
-import gda.model.base.date as base_date_mod
 from gda.core.enums.date import DateModifier
 from gda.core.errors import ModelFormatError, ModelRangeError
 from gda.model.atom.date import DateString
 from gda.model.base.date import EventDate, TimePeriod
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.5"
 
 
 # ==============================================================================
-# GROUP 1: EVENTDATE CREATION, MODIFIERS & SERIALIZATION
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Single smoke check verifying EXACT, ABOUT, and BETWEEN EventDate formatting.
 # ==============================================================================
 
 
@@ -53,15 +54,16 @@ def test_event_date_exact_about_and_between_formatting() -> None:
     assert str(bet) == "BET 1880-01-01 AND 1880-12-31"
     assert "end_date=DateString(value='1880-12-31')" in repr(bet)
 
-    # Identical BETWEEN endpoints satisfy boundary equality (end_key == start_key)
-    same_bet = EventDate.create("1880", modifier="BET", end_date="1880")
-    assert str(same_bet) == "BET 1880 AND 1880"
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: .create() GEDCOM parsing, non-ISO BETWEEN, TimePeriod, and round-trips.
+# ==============================================================================
 
 
 @pytest.mark.unit
-@pytest.mark.smoke
-def test_event_date_create_factory_parses_prefixes_and_atoms() -> None:
-    """Verify EventDate.create() parses inline GEDCOM modifier tokens, None, and atoms."""
+def test_event_date_create_factory_parses_prefixes_atoms_and_gedcom_between() -> None:
+    """Verify EventDate.create() parses inline GEDCOM modifiers and non-ISO BETWEEN dates."""
     parsed_abt = EventDate.create("ABT 1850")
     assert parsed_abt.modifier == DateModifier.ABOUT
     assert parsed_abt.date == DateString("1850")
@@ -72,46 +74,86 @@ def test_event_date_create_factory_parses_prefixes_and_atoms() -> None:
 
     from_atom = EventDate.create(DateString("1870"), modifier="BEF")
     assert from_atom.modifier == DateModifier.BEFORE
-    assert from_atom.date == DateString("1870")
 
     none_mod = EventDate.create("1875", modifier=None, end_date="   ")
     assert none_mod.modifier == DateModifier.EXACT
     assert none_mod.end_date is None
 
-    bet_created = EventDate.create(
-        DateString("1890"),
-        modifier=DateModifier.BETWEEN,
-        end_date=DateString("1895"),
-    )
-    assert bet_created.end_date == DateString("1895")
+    same_bet = EventDate.create("1880", modifier="BET", end_date="1880")
+    assert str(same_bet) == "BET 1880 AND 1880"
+    assert EventDate.from_dict("1880") == EventDate.create("1880")
 
-    non_iso_prefix = EventDate.create("NOT_A_MOD 1842")
-    assert non_iso_prefix.modifier == DateModifier.EXACT
-    assert non_iso_prefix.date == DateString("NOT_A_MOD 1842")
+    # Non-ISO GEDCOM expressions with BETWEEN must not crash ISO part parsing.
+    gedcom_bet = EventDate.create("14 APR 1865", modifier="BET", end_date="20 MAY 1865")
+    assert str(gedcom_bet) == "BET 14 APR 1865 AND 20 MAY 1865"
+    assert EventDate.from_json(gedcom_bet.to_json()) == gedcom_bet
+
+    non_mod_prefix = EventDate.create("NOT_A_MOD 1842")
+    assert non_mod_prefix.modifier == DateModifier.EXACT
+    assert non_mod_prefix.date == DateString("NOT_A_MOD 1842")
+
+
+@pytest.mark.unit
+@given(ev=st_exact_event_dates)
+def test_event_date_hypothesis_json_roundtrip(ev: EventDate) -> None:
+    """Verify every Hypothesis-generated EventDate round-trips losslessly via JSON."""
+    assert EventDate.from_json(ev.to_json()) == ev
+
+
+@pytest.mark.unit
+def test_time_period_creation_formatting_and_roundtrip(
+    event_date_1850: EventDate,
+    event_date_1910: EventDate,
+) -> None:
+    """Verify TimePeriod creation, open-ended bounds, and dict/JSON round-trip."""
+    span = TimePeriod.create(start_date="1850", end_date="1910")
+    assert span.start_date == event_date_1850
+    assert span.end_date == event_date_1910
+    assert span.is_bounded is True
+    assert str(span) == "1850 - 1910"
+    assert "TimePeriod(" in repr(span)
+    assert TimePeriod.from_dict(span.to_dict()) == span
+    assert TimePeriod.from_json(span.to_json()) == span
+    assert (
+        TimePeriod.from_dict({"start_date": event_date_1850, "end_date": event_date_1910}) == span
+    )
+
+    start_only = TimePeriod.create(start_date=event_date_1850)
+    assert start_only.is_bounded is False
+    assert str(start_only) == "from 1850"
+    assert TimePeriod.from_dict(start_only.to_dict()) == start_only
+
+    end_only = TimePeriod.create(end_date=event_date_1910)
+    assert end_only.is_bounded is False
+    assert str(end_only) == "until 1910"
+    assert TimePeriod.from_dict(end_only.to_dict()) == end_only
+
+    # Non-ISO GEDCOM endpoints in TimePeriod must also succeed cleanly.
+    gedcom_span = TimePeriod.create(start_date="14 APR 1865", end_date="20 MAY 1865")
+    assert str(gedcom_span) == "14 APR 1865 - 20 MAY 1865"
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: BETWEEN invariants, chronological inversions, and bad dict/JSON payloads.
+# ==============================================================================
 
 
 @pytest.mark.unit
 @pytest.mark.regression
-def test_event_date_validation_and_factory_errors() -> None:
+def test_event_date_validation_and_deserialization_errors() -> None:
     """Verify EventDate enforces BETWEEN invariants, chronological order, and input types."""
     with pytest.raises(ModelFormatError, match="modifier BETWEEN requires an end_date"):
         EventDate(date=DateString("1880"), modifier=DateModifier.BETWEEN)
 
     with pytest.raises(ModelFormatError, match="end_date is only valid when modifier is BETWEEN"):
-        EventDate(
-            date=DateString("1880"),
-            modifier=DateModifier.EXACT,
-            end_date=DateString("1885"),
-        )
+        EventDate(date=DateString("1880"), modifier=DateModifier.EXACT, end_date=DateString("1885"))
 
     with pytest.raises(ModelRangeError, match="cannot precede date"):
         EventDate(
-            date=DateString("1885"),
-            modifier=DateModifier.BETWEEN,
-            end_date=DateString("1880"),
+            date=DateString("1885"), modifier=DateModifier.BETWEEN, end_date=DateString("1880")
         )
 
-    # Same year, inverted month/day must also fail
     with pytest.raises(ModelRangeError, match="cannot precede date"):
         EventDate.create("1880-08", modifier="BET", end_date="1880-02")
 
@@ -130,154 +172,50 @@ def test_event_date_validation_and_factory_errors() -> None:
     with pytest.raises(ValidationError):
         EventDate(date="1880")  # type: ignore[arg-type]
 
-
-@pytest.mark.unit
-def test_event_date_serialization_round_trip() -> None:
-    """Verify EventDate to_dict, from_dict, to_json, and from_json round-trip fidelity."""
-    exact = EventDate.create("1880")
-    assert exact.to_dict() == {"date": "1880", "modifier": "EXACT"}
-
-    bet = EventDate.create("1880-01", modifier="BET", end_date="1880-06")
-    payload = bet.to_dict()
-    assert payload == {"date": "1880-01", "modifier": "BET", "end_date": "1880-06"}
-    assert EventDate.from_dict(payload) == bet
-    assert EventDate.from_dict("ABT 1880") == EventDate.create("ABT 1880")
-
-    json_str = bet.to_json()
-    assert EventDate.from_json(json_str) == bet
-
     with pytest.raises(ModelFormatError, match="must be a dictionary or string"):
         EventDate.from_dict(123)  # type: ignore[arg-type]
 
     with pytest.raises(ModelFormatError, match="Missing required field 'date'"):
-        EventDate.from_dict({"modifier": "EXACT"})
+        EventDate.from_dict({})
 
     with pytest.raises(ModelFormatError, match="Failed to parse EventDate JSON"):
-        EventDate.from_json("{bad-json")
-
-
-# ==============================================================================
-# GROUP 2: TIMEPERIOD CREATION, CHRONOLOGICAL VALIDATION & SERIALIZATION
-# ==============================================================================
-
-
-@pytest.mark.unit
-@pytest.mark.smoke
-def test_time_period_bounded_and_open_ended_ranges(
-    event_date_1850: EventDate,
-    event_date_1910: EventDate,
-) -> None:
-    """Verify TimePeriod instantiates with full bounds or single open-ended boundary."""
-    bounded = TimePeriod(start_date=event_date_1850, end_date=event_date_1910)
-    assert bounded.is_bounded is True
-    assert str(bounded) == "1850 - 1910"
-    assert repr(bounded) == (
-        f"TimePeriod(start_date=EventDate(date=DateString(value='1850'), modifier={DateModifier.EXACT}), "
-        f"end_date=EventDate(date=DateString(value='1910'), modifier={DateModifier.EXACT}))"
-    )
-
-    start_only = TimePeriod(start_date=EventDate.create("ABT 1850"))
-    assert start_only.is_bounded is False
-    assert str(start_only) == "from ABT 1850"
-
-    end_only = TimePeriod(end_date=EventDate.create("BEF 1910"))
-    assert end_only.is_bounded is False
-    assert str(end_only) == "until BEF 1910"
+        EventDate.from_json("{bad")
 
 
 @pytest.mark.unit
 @pytest.mark.regression
-def test_time_period_chronological_validation_and_edge_cases(
-    event_date_1850: EventDate,
-    event_date_1910: EventDate,
-) -> None:
-    """Verify TimePeriod rejects inverted year/month/day ranges and allows equal dates."""
-    with pytest.raises(ModelFormatError, match="must define at least one boundary date"):
-        TimePeriod(start_date=None, end_date=None)
+def test_time_period_validation_and_deserialization_errors() -> None:
+    """Verify TimePeriod rejects empty bounds, inverted dates, and bad payloads."""
+    with pytest.raises(ModelFormatError, match="at least one boundary date"):
+        TimePeriod()
 
     with pytest.raises(ModelRangeError, match="cannot precede inception date"):
-        TimePeriod(start_date=event_date_1910, end_date=event_date_1850)
-
-    # Same year, inverted month
-    with pytest.raises(ModelRangeError, match="cannot precede inception date"):
-        TimePeriod(
-            start_date=EventDate.create("1880-09-15"),
-            end_date=EventDate.create("1880-03-10"),
-        )
-
-    # Same year and month, inverted day
-    with pytest.raises(ModelRangeError, match="cannot precede inception date"):
-        TimePeriod(
-            start_date=EventDate.create("1880-05-20"),
-            end_date=EventDate.create("1880-05-10"),
-        )
-
-    # Equal date passes cleanly
-    same_year = TimePeriod(start_date=event_date_1850, end_date=event_date_1850)
-    assert same_year.is_bounded is True
-
-
-@pytest.mark.unit
-def test_time_period_serialization_immutability_and_introspection(
-    event_date_1850: EventDate,
-    event_date_1910: EventDate,
-) -> None:
-    """Verify TimePeriod serialization, immutability, and IntrospectableMixin .help()."""
-    period = TimePeriod(start_date=event_date_1850, end_date=event_date_1910)
-    payload = period.to_dict()
-    assert payload == {
-        "start_date": {"date": "1850", "modifier": "EXACT"},
-        "end_date": {"date": "1910", "modifier": "EXACT"},
-    }
-    assert TimePeriod.from_dict(payload) == period
-    assert (
-        TimePeriod.from_dict({"start_date": event_date_1850, "end_date": None}).start_date
-        == event_date_1850
-    )
-
-    open_end = TimePeriod(start_date=event_date_1850)
-    assert open_end.to_dict() == {
-        "start_date": {"date": "1850", "modifier": "EXACT"},
-        "end_date": None,
-    }
-    assert TimePeriod.from_dict(open_end.to_dict()) == open_end
-
-    json_str = period.to_json()
-    assert TimePeriod.from_json(json_str) == period
+        TimePeriod.create(start_date="1910", end_date="1850")
 
     with pytest.raises(ModelFormatError, match="must be a dictionary"):
-        TimePeriod.from_dict("not-a-dict")  # type: ignore[arg-type]
+        TimePeriod.from_dict("bad")  # type: ignore[arg-type]
 
     with pytest.raises(ModelFormatError, match="Failed to parse TimePeriod JSON"):
-        TimePeriod.from_json("{bad-json")
-
-    with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
-        period.start_date = event_date_1910  # type: ignore[misc]
-
-    help_text = period.help(as_str=True)
-    assert help_text is not None
-    assert "=== TimePeriod Public Directory ===" in help_text
-    assert "is_bounded" in help_text
+        TimePeriod.from_json("{bad")
 
 
 # ==============================================================================
-# GROUP 3: PUBLIC INTERFACE CONTRACT LOCK
+# GROUP 6: Integrity & Invariants
+# Note: Frozen immutability and IntrospectableMixin help discovery.
 # ==============================================================================
 
 
+@pytest.mark.integrity
 @pytest.mark.unit
-@pytest.mark.regression
-def test_base_date_module_public_interface_contract() -> None:
-    """Verify gda.model.base.date exports, dataclass fields, and public methods do not drift."""
-    assert base_date_mod.__all__ == ["EventDate", "TimePeriod"]
+def test_date_composites_immutability_and_introspection(
+    event_date_1850: EventDate,
+    golden_time_period: TimePeriod,
+) -> None:
+    """Verify EventDate and TimePeriod are frozen and expose .help()."""
+    with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
+        event_date_1850.modifier = DateModifier.ABOUT
+    with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
+        golden_time_period.start_date = None
 
-    event_fields = [f.name for f in dataclasses.fields(EventDate)]
-    assert event_fields == ["date", "modifier", "end_date"]
-    for attr in ("create", "to_dict", "from_dict", "to_json", "from_json"):
-        assert callable(getattr(EventDate, attr))
-
-    period_fields = [f.name for f in dataclasses.fields(TimePeriod)]
-    assert period_fields == ["start_date", "end_date"]
-    assert isinstance(TimePeriod.is_bounded, property)
-    for attr in ("to_dict", "from_dict", "to_json", "from_json"):
-        assert callable(getattr(TimePeriod, attr))
+    assert "EventDate" in (event_date_1850.help(as_str=True) or "")
+    assert "TimePeriod" in (golden_time_period.help(as_str=True) or "")

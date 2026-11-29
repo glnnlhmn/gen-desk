@@ -18,37 +18,20 @@ from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
 from gda.core.dates import utc_now_iso
-from gda.core.enums import coerce_enum
 from gda.core.enums.archival import NoteType
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import NoteID, SourceID
+from gda.model.base._coerce import coerce_model_enum, coerce_optional_str, parse_json_payload
 from gda.model.base.audit import AuditStamp
 from gda.util.text import clean_unique_strings
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
     "Note",
 ]
-
-
-def _coerce_note_type(value: NoteType | str) -> NoteType:
-    """Resolve a NoteType enum member or string token."""
-    if not isinstance(value, (NoteType, str)):
-        raise ModelFormatError(
-            f"Invalid NoteType type: expected NoteType or str, got {type(value).__name__}.",
-            error_code="ERR_MODEL_FORMAT",
-        )
-    try:
-        return coerce_enum(NoteType, value, field_name="note_type")
-    except ModelFormatError as err:
-        raise ModelFormatError(
-            f"Invalid NoteType value: '{value}'.",
-            error_code="ERR_MODEL_FORMAT",
-            details={"note_type": str(value)},
-        ) from err
 
 
 def _deduplicate_sources(sources: list[SourceID | str] | None) -> list[SourceID]:
@@ -63,6 +46,23 @@ def _deduplicate_sources(sources: list[SourceID | str] | None) -> list[SourceID]
             seen.add(sid)
             result.append(sid)
     return result
+
+
+def _validate_note_collections(sources: list[SourceID], tags: list[str]) -> None:
+    """Enforce unique non-empty SourceIDs and unique non-blank tags."""
+    seen_sources: set[SourceID] = set()
+    for src in sources:
+        if src in seen_sources:
+            raise ModelFormatError(f"Duplicate SourceID entries detected: '{src}'.")
+        seen_sources.add(src)
+
+    seen_tags: set[str] = set()
+    for tag in tags:
+        if not tag or not tag.strip():
+            raise ModelFormatError("Note tags cannot contain empty or whitespace strings.")
+        if tag in seen_tags:
+            raise ModelFormatError(f"Duplicate tag entries detected: '{tag}'.")
+        seen_tags.add(tag)
 
 
 @dataclass(repr=False, config=ConfigDict(frozen=True, extra="forbid", strict=True))
@@ -89,20 +89,7 @@ class Note(IntrospectableMixin):
             raise ModelFormatError("Note text cannot be empty or whitespace.")
         if self.title is not None and not self.title.strip():
             raise ModelFormatError("Note title cannot be blank if provided.")
-
-        seen_sources: set[SourceID] = set()
-        for src in self.sources:
-            if src in seen_sources:
-                raise ModelFormatError(f"Duplicate SourceID entries detected: '{src}'.")
-            seen_sources.add(src)
-
-        seen_tags: set[str] = set()
-        for tag in self.tags:
-            if not tag or not tag.strip():
-                raise ModelFormatError("Note tags cannot contain empty or whitespace strings.")
-            if tag in seen_tags:
-                raise ModelFormatError(f"Duplicate tag entries detected: '{tag}'.")
-            seen_tags.add(tag)
+        _validate_note_collections(self.sources, self.tags)
 
     @property
     def value(self) -> str:
@@ -123,9 +110,8 @@ class Note(IntrospectableMixin):
     ) -> Note:
         """Factory constructor normalizing fields, deduplicating lists, and minting AuditStamp."""
         resolved_id = note_id if isinstance(note_id, NoteID) else NoteID(str(note_id).strip())
-        resolved_type = _coerce_note_type(note_type)
+        resolved_type = coerce_model_enum(NoteType, note_type, field_name="note_type")
         clean_text = text.strip() if isinstance(text, str) else ""
-        clean_title = title.strip() if isinstance(title, str) and title.strip() else None
         resolved_audit = audit if audit is not None else AuditStamp.now()
 
         return cls(
@@ -133,7 +119,7 @@ class Note(IntrospectableMixin):
             note_type=resolved_type,
             text=clean_text,
             audit=resolved_audit,
-            title=clean_title,
+            title=coerce_optional_str(title),
             sources=_deduplicate_sources(sources),
             tags=clean_unique_strings(tags),
         )
@@ -146,18 +132,16 @@ class Note(IntrospectableMixin):
 
     def update_text(self, text: str, *, audit: AuditStamp | None = None) -> Note:
         """Return a copy with updated note body text and touched audit."""
-        clean = text.strip()
-        return replace(self, text=clean, audit=self._touch_audit(audit))
+        return replace(self, text=text.strip(), audit=self._touch_audit(audit))
 
     def update_type(self, note_type: NoteType | str, *, audit: AuditStamp | None = None) -> Note:
         """Return a copy with updated NoteType and touched audit."""
-        resolved = _coerce_note_type(note_type)
+        resolved = coerce_model_enum(NoteType, note_type, field_name="note_type")
         return replace(self, note_type=resolved, audit=self._touch_audit(audit))
 
     def update_title(self, title: str | None, *, audit: AuditStamp | None = None) -> Note:
         """Return a copy with updated or cleared title and touched audit."""
-        clean = title.strip() if isinstance(title, str) and title.strip() else None
-        return replace(self, title=clean, audit=self._touch_audit(audit))
+        return replace(self, title=coerce_optional_str(title), audit=self._touch_audit(audit))
 
     def update_sources(
         self,
@@ -201,8 +185,8 @@ class Note(IntrospectableMixin):
 
     def add_tag(self, tag: str, *, audit: AuditStamp | None = None) -> Note:
         """Append a tag if not already present."""
-        clean = tag.strip() if isinstance(tag, str) else ""
-        if not clean:
+        clean = coerce_optional_str(tag)
+        if clean is None:
             raise ModelFormatError("Note tag cannot be empty or whitespace.")
         if clean in self.tags:
             return self
@@ -242,16 +226,7 @@ class Note(IntrospectableMixin):
         if missing:
             raise ModelFormatError(f"Missing required fields for Note: {sorted(missing)}")
 
-        raw_audit = data["audit"]
-        if isinstance(raw_audit, AuditStamp):
-            resolved_audit = raw_audit
-        elif isinstance(raw_audit, dict):
-            if "created_at" not in raw_audit or "updated_at" not in raw_audit:
-                raise ModelFormatError("Audit dictionary missing created_at or updated_at.")
-            resolved_audit = AuditStamp.from_dict(raw_audit)
-        else:
-            raise ModelFormatError("Note audit must be an AuditStamp or dictionary.")
-
+        resolved_audit = AuditStamp.from_dict(data["audit"])
         return cls.create(
             note_id=data["note_id"],
             note_type=data["note_type"],
@@ -264,16 +239,12 @@ class Note(IntrospectableMixin):
 
     def to_json(self) -> str:
         """Serialize Note to a deterministic JSON string."""
-        return json.dumps(self.to_dict(), sort_keys=True)
+        return json.dumps(self.to_dict(), sort_keys=True, ensure_ascii=False)
 
     @classmethod
     def from_json(cls, json_str: str) -> Note:
         """Deserialize Note from a JSON string."""
-        try:
-            payload = json.loads(json_str)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse Note JSON string: {exc}") from exc
-        return cls.from_dict(payload)
+        return cls.from_dict(parse_json_payload(json_str, "Note"))
 
     def __str__(self) -> str:
         if self.title:

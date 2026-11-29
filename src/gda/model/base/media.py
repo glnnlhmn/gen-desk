@@ -4,13 +4,9 @@ Digital media asset metadata representation using Pydantic dataclasses.
 
 Operational Role:
     Defines the digital media asset record ('Media') for digitized scans,
-    microfilm frames, photographs, and audio recordings. Directly composes
-    MediaID, filename, MIME type, physical orientation (DocumentSide),
-    optional description, and an AuditStamp.
-
-Architecture:
-    - DocumentSide: Authoritatively imported from gda.core.enums.archival.
-    - Media: Strict immutable Pydantic dataclass validating media metadata.
+    microfilm frames, photographs, and audio recordings. Composes MediaID,
+    filename, MIME type, physical orientation (DocumentSide), optional
+    description, and AuditStamp using shared coercion and serialization helpers.
 """
 
 from __future__ import annotations
@@ -26,11 +22,11 @@ from gda.core.enums.archival import DocumentSide
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.core.logging import GDALogger
-from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import MediaID
+from gda.model.base._coerce import coerce_model_enum, coerce_optional_str, parse_json_payload
 from gda.model.base.audit import AuditStamp
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
 
 __all__ = ["DocumentSide", "Media"]
 
@@ -49,18 +45,21 @@ class Media(IntrospectableMixin):
     description: str | None = None
 
     def __post_init__(self) -> None:
+        """Enforce non-empty file_name, slash-delimited mime_type, and non-blank description."""
         if not self.file_name.strip():
-            err_msg = "Media file_name cannot be empty."
             _logger.debug("Media file_name validation failed")
-            raise ModelFormatError(err_msg, details={"field": "file_name"})
+            raise ModelFormatError(
+                "Media file_name cannot be empty.", details={"field": "file_name"}
+            )
 
         if not self.mime_type.strip() or "/" not in self.mime_type:
-            err_msg = f"Invalid Media mime_type: '{self.mime_type}'. Must contain '/'."
             _logger.debug(
-                "Media mime_type validation failed",
-                details={"mime_type": self.mime_type},
+                "Media mime_type validation failed", details={"mime_type": self.mime_type}
             )
-            raise ModelFormatError(err_msg, details={"field": "mime_type", "value": self.mime_type})
+            raise ModelFormatError(
+                f"Invalid Media mime_type: '{self.mime_type}'. Must contain '/'.",
+                details={"field": "mime_type", "value": self.mime_type},
+            )
 
         if self.description is not None and not self.description.strip():
             raise ModelFormatError(
@@ -80,18 +79,8 @@ class Media(IntrospectableMixin):
     ) -> Media:
         """Factory constructor instantiating a validated Media asset."""
         resolved_id = media_id if isinstance(media_id, MediaID) else MediaID(media_id)
-        if isinstance(side, DocumentSide):
-            resolved_side = side
-        elif isinstance(side, str):
-            try:
-                resolved_side = DocumentSide(side.strip().upper())
-            except ValueError as exc:
-                raise ModelFormatError(f"Invalid DocumentSide value: '{side}'.") from exc
-        else:
-            raise ModelFormatError(f"Invalid DocumentSide type: {type(side).__name__}.")
-
+        resolved_side = coerce_model_enum(DocumentSide, side, field_name="side")
         resolved_audit = audit if audit is not None else AuditStamp.now()
-        clean_desc = description.strip() if description and description.strip() else None
 
         return cls(
             media_id=resolved_id,
@@ -99,12 +88,12 @@ class Media(IntrospectableMixin):
             mime_type=mime_type.strip().lower() if isinstance(mime_type, str) else mime_type,
             audit=resolved_audit,
             side=resolved_side,
-            description=clean_desc,
+            description=coerce_optional_str(description),
         )
 
     def update_description(self, description: str | None, audit: AuditStamp | None = None) -> Media:
         """Return a new immutable copy with updated description and refreshed audit."""
-        clean = description.strip() if description and description.strip() else None
+        clean = coerce_optional_str(description)
         if clean == self.description:
             return self
         next_audit = audit if audit is not None else self.audit.touch()
@@ -112,15 +101,7 @@ class Media(IntrospectableMixin):
 
     def update_side(self, side: DocumentSide | str, audit: AuditStamp | None = None) -> Media:
         """Return a new immutable copy with updated document side and refreshed audit."""
-        if isinstance(side, DocumentSide):
-            resolved_side = side
-        elif isinstance(side, str):
-            try:
-                resolved_side = DocumentSide(side.strip().upper())
-            except ValueError as exc:
-                raise ModelFormatError(f"Invalid DocumentSide value: '{side}'.") from exc
-        else:
-            raise ModelFormatError(f"Invalid DocumentSide type: {type(side).__name__}.")
+        resolved_side = coerce_model_enum(DocumentSide, side, field_name="side")
         if resolved_side == self.side:
             return self
         next_audit = audit if audit is not None else self.audit.touch()
@@ -133,10 +114,7 @@ class Media(IntrospectableMixin):
             "file_name": self.file_name,
             "mime_type": self.mime_type,
             "side": self.side.value,
-            "audit": {
-                "created_at": str(self.audit.created_at),
-                "updated_at": str(self.audit.updated_at),
-            },
+            "audit": self.audit.to_dict(),
         }
         if self.description is not None:
             data["description"] = self.description
@@ -156,19 +134,7 @@ class Media(IntrospectableMixin):
                 details={"missing": sorted(missing_keys)},
             )
 
-        audit_raw = data["audit"]
-        if isinstance(audit_raw, AuditStamp):
-            audit_stamp = audit_raw
-        elif isinstance(audit_raw, dict):
-            if "created_at" not in audit_raw or "updated_at" not in audit_raw:
-                raise ModelFormatError("Audit dictionary missing created_at or updated_at.")
-            audit_stamp = AuditStamp(
-                created_at=IsoTimestamp(audit_raw["created_at"]),
-                updated_at=IsoTimestamp(audit_raw["updated_at"]),
-            )
-        else:
-            raise ModelFormatError("Media audit must be an AuditStamp or valid dictionary payload.")
-
+        audit_stamp = AuditStamp.from_dict(data["audit"])
         return cls.create(
             media_id=data["media_id"],
             file_name=data["file_name"],
@@ -179,17 +145,13 @@ class Media(IntrospectableMixin):
         )
 
     def to_json(self) -> str:
-        """Serialize Media instance to a JSON formatted string."""
-        return json.dumps(self.to_dict(), ensure_ascii=False)
+        """Serialize Media instance to a deterministic JSON string."""
+        return json.dumps(self.to_dict(), sort_keys=True, ensure_ascii=False)
 
     @classmethod
     def from_json(cls, payload: str) -> Media:
         """Deserialize a JSON string directly into a Media instance."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse Media JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, "Media"))
 
     def __str__(self) -> str:
         return f"{self.file_name} [{self.side.value}]"

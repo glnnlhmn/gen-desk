@@ -4,10 +4,9 @@ Relational value objects representing domestic unions and pedigree linkages.
 
 Operational Role:
     Defines foundational domestic relational composites ChildLink and FamilyUnion.
-    ChildLink encapsulates an associative child IndividualID bounded by lineage
-    pedigree classification with total ordering and copy-on-write mutators.
-    FamilyUnion encapsulates union inception, dissolution, and temporal bounds
-    with factory constructors, copy-on-write mutators, and serialization parity.
+    Delegates pedigree, union-type, and dissolution normalization to Tier 0
+    gda.core.enums.vital normalizers while providing total ordering,
+    copy-on-write mutators, and dict/JSON serialization parity.
 """
 
 from __future__ import annotations
@@ -20,89 +19,23 @@ from typing import Any, Self
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.enums.vital import PedigreeType, UnionDissolutionType, UnionType
+from gda.core.enums.vital import (
+    PedigreeType,
+    UnionDissolutionType,
+    UnionType,
+    normalize_dissolution_type,
+    normalize_pedigree,
+    normalize_union_type,
+)
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.model.atom.id import IndividualID
+from gda.model.base._coerce import parse_json_payload
 from gda.model.base.date import EventDate, TimePeriod
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
 
 __all__ = ["ChildLink", "FamilyUnion"]
-
-_PEDIGREE_MAP: dict[str, PedigreeType] = {
-    "BIRTH": PedigreeType.BIRTH,
-    "BIOLOGICAL": PedigreeType.BIRTH,
-    "ADOPTED": PedigreeType.ADOPTED,
-    "STEP": PedigreeType.STEP,
-    "FOSTER": PedigreeType.FOSTER,
-    "UNKNOWN": PedigreeType.UNKNOWN,
-}
-
-_UNION_TYPE_MAP: dict[str, UnionType] = {
-    "MARRIED": UnionType.MARRIED,
-    "MARRIAGE": UnionType.MARRIED,
-    "COMMON_LAW": UnionType.COMMON_LAW,
-    "CIVIL_UNION": UnionType.CIVIL_UNION,
-    "INFORMAL": UnionType.INFORMAL,
-    "UNKNOWN": UnionType.UNKNOWN,
-}
-
-_DISSOLUTION_MAP: dict[str, UnionDissolutionType] = {
-    "DIVORCE": UnionDissolutionType.DIVORCE,
-    "DIVORCED": UnionDissolutionType.DIVORCE,
-    "ANNULMENT": UnionDissolutionType.ANNULMENT,
-    "ANNULLED": UnionDissolutionType.ANNULMENT,
-    "SEPARATION": UnionDissolutionType.SEPARATION,
-    "SEPARATED": UnionDissolutionType.SEPARATION,
-    "DEATH": UnionDissolutionType.DEATH,
-    "DESERTION": UnionDissolutionType.DESERTION,
-    "UNKNOWN": UnionDissolutionType.UNKNOWN,
-}
-
-
-def _normalize_pedigree(pedigree: PedigreeType | str) -> PedigreeType:
-    """Normalize pedigree inputs from string tokens or enums."""
-    if isinstance(pedigree, PedigreeType):
-        return pedigree
-    if not isinstance(pedigree, str):
-        raise ModelFormatError(f"Invalid PedigreeType type: {type(pedigree).__name__}.")
-    token = pedigree.strip().upper()
-    if token in _PEDIGREE_MAP:
-        return _PEDIGREE_MAP[token]
-    raise ModelFormatError(f"Cannot normalize '{pedigree}' to a valid PedigreeType.")
-
-
-def _normalize_union_type(union_type: UnionType | str) -> UnionType:
-    """Normalize union type inputs from string tokens or enums."""
-    if isinstance(union_type, UnionType):
-        return union_type
-    if not isinstance(union_type, str):
-        raise ModelFormatError(f"Invalid UnionType type: {type(union_type).__name__}.")
-    token = union_type.strip().upper()
-    if token in _UNION_TYPE_MAP:
-        return _UNION_TYPE_MAP[token]
-    raise ModelFormatError(f"Cannot normalize '{union_type}' to a valid UnionType.")
-
-
-def _normalize_dissolution(
-    dissolution_type: UnionDissolutionType | str | None,
-) -> UnionDissolutionType | None:
-    """Normalize dissolution type inputs from string tokens or enums."""
-    if dissolution_type is None:
-        return None
-    if isinstance(dissolution_type, UnionDissolutionType):
-        return dissolution_type
-    if not isinstance(dissolution_type, str):
-        raise ModelFormatError(
-            f"Invalid UnionDissolutionType type: {type(dissolution_type).__name__}."
-        )
-    token = dissolution_type.strip().upper()
-    if token in _DISSOLUTION_MAP:
-        return _DISSOLUTION_MAP[token]
-    raise ModelFormatError(
-        f"Cannot normalize '{dissolution_type}' to a valid UnionDissolutionType."
-    )
 
 
 @total_ordering
@@ -124,12 +57,11 @@ class ChildLink(IntrospectableMixin):
     ) -> ChildLink:
         """Factory constructor instantiating a validated ChildLink."""
         cid = child_id if isinstance(child_id, IndividualID) else IndividualID(child_id)
-        ped = _normalize_pedigree(pedigree)
-        return cls(child_id=cid, pedigree=ped)
+        return cls(child_id=cid, pedigree=normalize_pedigree(pedigree))
 
     def update_pedigree(self, pedigree: PedigreeType | str) -> Self:
         """Return a new immutable copy with updated pedigree classification."""
-        ped = _normalize_pedigree(pedigree)
+        ped = normalize_pedigree(pedigree)
         if ped == self.pedigree:
             return self
         return replace(self, pedigree=ped)
@@ -153,17 +85,13 @@ class ChildLink(IntrospectableMixin):
         return cls.create(child_id=cid, pedigree=ped)
 
     def to_json(self) -> str:
-        """Serialize ChildLink to a JSON formatted string."""
-        return json.dumps(self.to_dict(), ensure_ascii=False)
+        """Serialize ChildLink to a deterministic JSON string."""
+        return json.dumps(self.to_dict(), sort_keys=True, ensure_ascii=False)
 
     @classmethod
     def from_json(cls, payload: str) -> ChildLink:
         """Deserialize a JSON string directly into a ChildLink instance."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse ChildLink JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, "ChildLink"))
 
     def __str__(self) -> str:
         """Render readable summary of the child linkage."""
@@ -207,20 +135,22 @@ class FamilyUnion(IntrospectableMixin):
         period: TimePeriod | None = None,
     ) -> FamilyUnion:
         """Factory constructor instantiating a validated FamilyUnion."""
-        u_type = _normalize_union_type(union_type)
-        d_type = _normalize_dissolution(dissolution_type)
-        return cls(union_type=u_type, dissolution_type=d_type, period=period)
+        return cls(
+            union_type=normalize_union_type(union_type),
+            dissolution_type=normalize_dissolution_type(dissolution_type),
+            period=period,
+        )
 
     def update_type(self, union_type: UnionType | str) -> Self:
         """Return a new immutable copy with updated union type."""
-        u_type = _normalize_union_type(union_type)
+        u_type = normalize_union_type(union_type)
         if u_type == self.union_type:
             return self
         return replace(self, union_type=u_type)
 
     def update_dissolution(self, dissolution_type: UnionDissolutionType | str | None) -> Self:
         """Return a new immutable copy with updated dissolution type."""
-        d_type = _normalize_dissolution(dissolution_type)
+        d_type = normalize_dissolution_type(dissolution_type)
         if d_type == self.dissolution_type:
             return self
         return replace(self, dissolution_type=d_type)
@@ -237,10 +167,11 @@ class FamilyUnion(IntrospectableMixin):
             date if (date is None or isinstance(date, EventDate)) else EventDate.create(date)
         )
         end = self.period.end_date if self.period is not None else None
-        if resolved_date is None and end is None:
-            new_period = None
-        else:
-            new_period = TimePeriod(start_date=resolved_date, end_date=end)
+        new_period = (
+            None
+            if resolved_date is None and end is None
+            else TimePeriod(start_date=resolved_date, end_date=end)
+        )
         return self.update_period(new_period)
 
     def update_dissolution_date(self, date: EventDate | str | None) -> Self:
@@ -249,10 +180,11 @@ class FamilyUnion(IntrospectableMixin):
             date if (date is None or isinstance(date, EventDate)) else EventDate.create(date)
         )
         start = self.period.start_date if self.period is not None else None
-        if start is None and resolved_date is None:
-            new_period = None
-        else:
-            new_period = TimePeriod(start_date=start, end_date=resolved_date)
+        new_period = (
+            None
+            if start is None and resolved_date is None
+            else TimePeriod(start_date=start, end_date=resolved_date)
+        )
         return self.update_period(new_period)
 
     def to_dict(self) -> dict[str, Any]:
@@ -269,9 +201,6 @@ class FamilyUnion(IntrospectableMixin):
         """Deserialize a dictionary payload into an immutable FamilyUnion."""
         if not isinstance(data, dict):
             raise ModelFormatError("FamilyUnion payload must be a dictionary.")
-        u_type = data.get("union_type", UnionType.UNKNOWN)
-        d_type = data.get("dissolution_type")
-
         raw_period = data.get("period")
         period_obj: TimePeriod | None = None
         if isinstance(raw_period, dict):
@@ -280,23 +209,19 @@ class FamilyUnion(IntrospectableMixin):
             period_obj = raw_period
 
         return cls.create(
-            union_type=u_type,
-            dissolution_type=d_type,
+            union_type=data.get("union_type", UnionType.UNKNOWN),
+            dissolution_type=data.get("dissolution_type"),
             period=period_obj,
         )
 
     def to_json(self) -> str:
-        """Serialize FamilyUnion to a JSON formatted string."""
-        return json.dumps(self.to_dict(), ensure_ascii=False)
+        """Serialize FamilyUnion to a deterministic JSON string."""
+        return json.dumps(self.to_dict(), sort_keys=True, ensure_ascii=False)
 
     @classmethod
     def from_json(cls, payload: str) -> FamilyUnion:
         """Deserialize a JSON string directly into a FamilyUnion instance."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse FamilyUnion JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, "FamilyUnion"))
 
     def __str__(self) -> str:
         """Render readable summary of the union state."""

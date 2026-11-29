@@ -3,11 +3,10 @@
 Authoritative public interface and contract verification suite for gda.model.base.
 
 Operational Role:
-    Freezes and validates the exact 15-submodule topology, 32-symbol package
-    __all__ facade, submodule __all__ exports, frozen/extra='forbid' Pydantic
-    dataclass invariants, IntrospectableMixin inheritance, dataclass field
-    ordering, properties, and serialization method contracts across all
-    Tier-1 and Tier-2 composite models and entity envelopes in gda.model.base.
+    Freezes and validates the gda.model.base package layout and facade exports,
+    submodule __all__ contracts, frozen/extra='forbid' Pydantic dataclass
+    invariants, IntrospectableMixin inheritance, dataclass field ordering,
+    properties, and serialization method contracts across gda.model.base.
 """
 
 from __future__ import annotations
@@ -61,9 +60,10 @@ from gda.model.base import (
     Transcript,
 )
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.6"
 
 _EXPECTED_SUBMODULES = {
+    "_coerce",
     "address",
     "age",
     "association",
@@ -123,7 +123,7 @@ _SERIALIZATION_METHODS = ("create", "to_dict", "from_dict", "to_json", "from_jso
 @pytest.mark.smoke
 @pytest.mark.integrity
 def test_base_package_submodule_topology_and_facade_exports() -> None:
-    """Verify exact submodule set and sorted __all__ facade exports for gda.model.base."""
+    """Verify exact module set and sorted __all__ facade exports for gda.model.base."""
     discovered = {m.name for m in pkgutil.iter_modules(base_pkg.__path__)}
     assert discovered == _EXPECTED_SUBMODULES
     assert base_pkg.__all__ == AUTHORITATIVE_BASE_EXPORTS
@@ -137,11 +137,11 @@ def test_base_package_submodule_topology_and_facade_exports() -> None:
 @pytest.mark.unit
 @pytest.mark.integrity
 def test_base_submodule_exports_contract() -> None:
-    """Verify exact __all__ lists across all 15 gda.model.base submodules."""
+    """Verify exact __all__ lists across all gda.model.base submodules."""
     assert address_mod.__all__ == ["Address"]
     assert age_mod.__all__ == ["Age"]
     assert association_mod.__all__ == ["AssociatedIndividual"]
-    assert audit_mod.__all__ == ["AuditStamp"]
+    assert audit_mod.__all__ == ["AuditStamp", "is_modified", "touch_audit"]
     assert date_mod.__all__ == ["EventDate", "TimePeriod"]
     assert entity_mod.__all__ == ["BaseEntity", "BaseEntityGUID", "EntityLifecycleMixin"]
     assert envelope_mod.__all__ == ["RegistryEnvelope"]
@@ -184,7 +184,7 @@ def test_all_base_dataclasses_enforce_frozen_extra_forbid_and_introspection() ->
         assert params.frozen is True, f"{cls.__name__} must be frozen=True"
 
         with pytest.raises(ValidationError):
-            cls(__unexpected_forbid_probe__="bad")  # type: ignore[call-arg]
+            cls(__unexpected_forbid_probe__="bad")
 
 
 @pytest.mark.unit

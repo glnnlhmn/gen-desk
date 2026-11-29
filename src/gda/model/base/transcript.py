@@ -18,56 +18,22 @@ from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
 from gda.core.dates import utc_now_iso
-from gda.core.enums import coerce_enum
 from gda.core.enums.archival import Legibility, TextQuality
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import TranscriptID
+from gda.model.base._coerce import coerce_model_enum, coerce_optional_str, parse_json_payload
 from gda.model.base.audit import AuditStamp
 from gda.util.text import clean_unique_strings
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "Legibility",
     "TextQuality",
     "Transcript",
 ]
-
-
-def _coerce_text_quality(value: TextQuality | str) -> TextQuality:
-    """Resolve a TextQuality enum member or string token."""
-    if not isinstance(value, (TextQuality, str)):
-        raise ModelFormatError(
-            f"Invalid TextQuality type: expected TextQuality or str, got {type(value).__name__}.",
-            error_code="ERR_MODEL_FORMAT",
-        )
-    try:
-        return coerce_enum(TextQuality, value, field_name="text_quality")
-    except ModelFormatError as err:
-        raise ModelFormatError(
-            f"Invalid TextQuality value: '{value}'.",
-            error_code="ERR_MODEL_FORMAT",
-            details={"text_quality": str(value)},
-        ) from err
-
-
-def _coerce_legibility(value: Legibility | str) -> Legibility:
-    """Resolve a Legibility enum member or string token."""
-    if not isinstance(value, (Legibility, str)):
-        raise ModelFormatError(
-            f"Invalid Legibility type: expected Legibility or str, got {type(value).__name__}.",
-            error_code="ERR_MODEL_FORMAT",
-        )
-    try:
-        return coerce_enum(Legibility, value, field_name="legibility")
-    except ModelFormatError as err:
-        raise ModelFormatError(
-            f"Invalid Legibility value: '{value}'.",
-            error_code="ERR_MODEL_FORMAT",
-            details={"legibility": str(value)},
-        ) from err
 
 
 @dataclass(repr=False, config=ConfigDict(frozen=True, extra="forbid", strict=True))
@@ -130,31 +96,29 @@ class Transcript(IntrospectableMixin):
             else TranscriptID(str(transcript_id).strip())
         )
         clean_text = verbatim_text.strip() if isinstance(verbatim_text, str) else ""
-        clean_abs = abstract.strip() if isinstance(abstract, str) and abstract.strip() else None
         resolved_audit = audit if audit is not None else AuditStamp.now()
 
         return cls(
             transcript_id=resolved_id,
             verbatim_text=clean_text,
             audit=resolved_audit,
-            abstract=clean_abs,
+            abstract=coerce_optional_str(abstract),
             keywords=clean_unique_strings(keywords),
-            text_quality=_coerce_text_quality(text_quality),
-            legibility=_coerce_legibility(legibility),
+            text_quality=coerce_model_enum(TextQuality, text_quality, field_name="text_quality"),
+            legibility=coerce_model_enum(Legibility, legibility, field_name="legibility"),
         )
 
     def update_text(self, verbatim_text: str) -> Transcript:
         """Return a copy with updated verbatim_text and touched audit."""
-        clean = verbatim_text.strip()
         return replace(
             self,
-            verbatim_text=clean,
+            verbatim_text=verbatim_text.strip(),
             audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
         )
 
     def update_abstract(self, abstract: str | None) -> Transcript:
         """Return a copy with updated or cleared abstract and touched audit."""
-        clean = abstract.strip() if isinstance(abstract, str) and abstract.strip() else None
+        clean = coerce_optional_str(abstract)
         if clean == self.abstract:
             return self
         return replace(
@@ -188,16 +152,7 @@ class Transcript(IntrospectableMixin):
         if missing:
             raise ModelFormatError(f"Missing required fields for Transcript: {sorted(missing)}")
 
-        raw_audit = data["audit"]
-        if isinstance(raw_audit, AuditStamp):
-            resolved_audit = raw_audit
-        elif isinstance(raw_audit, dict):
-            if "created_at" not in raw_audit or "updated_at" not in raw_audit:
-                raise ModelFormatError("Audit dictionary missing created_at or updated_at.")
-            resolved_audit = AuditStamp.from_dict(raw_audit)
-        else:
-            raise ModelFormatError("Transcript audit must be an AuditStamp or dictionary.")
-
+        resolved_audit = AuditStamp.from_dict(data["audit"])
         return cls.create(
             transcript_id=data["transcript_id"],
             verbatim_text=data["verbatim_text"],
@@ -210,16 +165,12 @@ class Transcript(IntrospectableMixin):
 
     def to_json(self) -> str:
         """Serialize Transcript to a deterministic JSON string."""
-        return json.dumps(self.to_dict(), sort_keys=True)
+        return json.dumps(self.to_dict(), sort_keys=True, ensure_ascii=False)
 
     @classmethod
     def from_json(cls, json_str: str) -> Transcript:
         """Deserialize Transcript from a JSON string."""
-        try:
-            payload = json.loads(json_str)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse Transcript JSON string: {exc}") from exc
-        return cls.from_dict(payload)
+        return cls.from_dict(parse_json_payload(json_str, "Transcript"))
 
     def __str__(self) -> str:
         if len(self.verbatim_text) > 60:

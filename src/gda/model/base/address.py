@@ -7,9 +7,6 @@ Operational Role:
     repositories, residences, and civil jurisdictions. Preserves street lines,
     city, state/province, postal codes, and binds optional geospatial Coordinates
     with copy-on-write mutators, factory instantiation, and serialization parity.
-
-Architecture:
-    - Address: Strict immutable Pydantic dataclass validating street address components.
 """
 
 from __future__ import annotations
@@ -23,9 +20,10 @@ from pydantic.dataclasses import dataclass
 
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
+from gda.model.base._coerce import coerce_optional_str, parse_json_payload
 from gda.model.base.geo import Coordinates
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
 
 __all__ = ["Address"]
 
@@ -56,12 +54,19 @@ class Address(IntrospectableMixin):
     )
 
     def __post_init__(self) -> None:
-        """Enforce non-empty primary street line invariant."""
+        """Enforce non-empty primary street line and non-blank optional text fields."""
         if not self.address_line_1.strip():
             raise ModelFormatError(
                 "Address address_line_1 cannot be empty or whitespace.",
                 details={"field": "address_line_1"},
             )
+        for field_name in ("address_line_2", "city", "state", "postal_code"):
+            val = getattr(self, field_name)
+            if val is not None and not val.strip():
+                raise ModelFormatError(
+                    f"Address {field_name} cannot be blank if provided.",
+                    details={"field": field_name},
+                )
 
     @property
     def formatted_address(self) -> str:
@@ -90,56 +95,52 @@ class Address(IntrospectableMixin):
         coordinates: Coordinates | None = None,
     ) -> Address:
         """Factory constructor instantiating a validated Address."""
-        if not isinstance(address_line_1, str) or not address_line_1.strip():
+        clean_1 = coerce_optional_str(address_line_1)
+        if clean_1 is None:
             raise ModelFormatError("Address address_line_1 cannot be empty or whitespace.")
 
-        clean_2 = address_line_2.strip() if address_line_2 and address_line_2.strip() else None
-        clean_city = city.strip() if city and city.strip() else None
-        clean_state = state.strip() if state and state.strip() else None
-        clean_zip = postal_code.strip() if postal_code and postal_code.strip() else None
-
         return cls(
-            address_line_1=address_line_1.strip(),
-            address_line_2=clean_2,
-            city=clean_city,
-            state=clean_state,
-            postal_code=clean_zip,
+            address_line_1=clean_1,
+            address_line_2=coerce_optional_str(address_line_2),
+            city=coerce_optional_str(city),
+            state=coerce_optional_str(state),
+            postal_code=coerce_optional_str(postal_code),
             coordinates=coordinates,
         )
 
     def update_line_1(self, address_line_1: str) -> Self:
         """Return a new immutable copy with updated primary street address line."""
-        if not isinstance(address_line_1, str) or not address_line_1.strip():
+        clean = coerce_optional_str(address_line_1)
+        if clean is None:
             raise ModelFormatError("Address address_line_1 cannot be empty or whitespace.")
-        clean = address_line_1.strip()
         if clean == self.address_line_1:
             return self
         return replace(self, address_line_1=clean)
 
     def update_line_2(self, address_line_2: str | None) -> Self:
         """Return a new immutable copy with updated secondary street address line."""
-        clean = address_line_2.strip() if address_line_2 and address_line_2.strip() else None
+        clean = coerce_optional_str(address_line_2)
         if clean == self.address_line_2:
             return self
         return replace(self, address_line_2=clean)
 
     def update_city(self, city: str | None) -> Self:
         """Return a new immutable copy with updated city descriptor."""
-        clean = city.strip() if city and city.strip() else None
+        clean = coerce_optional_str(city)
         if clean == self.city:
             return self
         return replace(self, city=clean)
 
     def update_state(self, state: str | None) -> Self:
         """Return a new immutable copy with updated state descriptor."""
-        clean = state.strip() if state and state.strip() else None
+        clean = coerce_optional_str(state)
         if clean == self.state:
             return self
         return replace(self, state=clean)
 
     def update_postal_code(self, postal_code: str | None) -> Self:
         """Return a new immutable copy with updated postal code."""
-        clean = postal_code.strip() if postal_code and postal_code.strip() else None
+        clean = coerce_optional_str(postal_code)
         if clean == self.postal_code:
             return self
         return replace(self, postal_code=clean)
@@ -152,9 +153,7 @@ class Address(IntrospectableMixin):
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize Address to a dictionary payload."""
-        data: dict[str, Any] = {
-            "address_line_1": self.address_line_1,
-        }
+        data: dict[str, Any] = {"address_line_1": self.address_line_1}
         if self.address_line_2 is not None:
             data["address_line_2"] = self.address_line_2
         if self.city is not None:
@@ -196,17 +195,13 @@ class Address(IntrospectableMixin):
         )
 
     def to_json(self) -> str:
-        """Serialize Address to a JSON formatted string."""
-        return json.dumps(self.to_dict(), ensure_ascii=False)
+        """Serialize Address to a deterministic JSON string."""
+        return json.dumps(self.to_dict(), sort_keys=True, ensure_ascii=False)
 
     @classmethod
     def from_json(cls, payload: str) -> Address:
         """Deserialize a JSON string directly into an Address instance."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse Address JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, "Address"))
 
     def __str__(self) -> str:
         """Render single-line formatted address."""

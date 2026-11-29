@@ -93,7 +93,7 @@ def test_coordinates_deserialization_errors() -> None:
 def test_coordinates_immutability_and_introspection(sample_coordinates: Coordinates) -> None:
     """Verify Coordinates is frozen and supports IntrospectableMixin .help()."""
     with pytest.raises((FrozenInstanceError, TypeError, AttributeError)):
-        sample_coordinates.latitude = Latitude(40.0)  # type: ignore[misc]
+        sample_coordinates.latitude = Latitude(40.0)
 
     help_text = sample_coordinates.help(as_str=True)
     assert help_text is not None

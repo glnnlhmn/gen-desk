@@ -23,10 +23,12 @@ from gda.core.errors import ModelFormatError, ModelRangeError
 from gda.core.introspectable import IntrospectableMixin
 from gda.model.atom.date import IsoTimestamp
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
     "AuditStamp",
+    "is_modified",
+    "touch_audit",
 ]
 
 
@@ -58,23 +60,12 @@ class AuditStamp(IntrospectableMixin):
 
     @classmethod
     def now(cls) -> Self:
-        """Mint a fresh AuditStamp with created_at and updated_at set to current UTC time.
-
-        Returns:
-            Newly minted AuditStamp instance.
-        """
+        """Mint a fresh AuditStamp with created_at and updated_at set to current UTC time."""
         current = IsoTimestamp(utc_now_iso())
         return cls(created_at=current, updated_at=current)
 
     def touch(self, timestamp: IsoTimestamp | str | None = None) -> AuditStamp:
-        """Return a new AuditStamp with updated_at advanced to the given or current UTC time.
-
-        Args:
-            timestamp: Optional explicit IsoTimestamp or ISO string; defaults to utc_now_iso().
-
-        Returns:
-            Updated AuditStamp instance preserving created_at.
-        """
+        """Return a new AuditStamp with updated_at advanced to the given or current UTC time."""
         if timestamp is None:
             resolved_ts = IsoTimestamp(utc_now_iso())
         elif isinstance(timestamp, IsoTimestamp):
@@ -84,29 +75,15 @@ class AuditStamp(IntrospectableMixin):
         return AuditStamp(created_at=self.created_at, updated_at=resolved_ts)
 
     def to_dict(self) -> dict[str, str]:
-        """Serialize AuditStamp into a JSON-compatible dictionary of ISO strings.
-
-        Returns:
-            Dictionary containing 'created_at' and 'updated_at' string values.
-        """
+        """Serialize AuditStamp into a JSON-compatible dictionary of ISO strings."""
         return {
             "created_at": self.created_at.value,
-            "updated_at": self.created_at.value if False else self.updated_at.value,
+            "updated_at": self.updated_at.value,
         }
 
     @classmethod
     def from_dict(cls, data: Any) -> Self:
-        """Rehydrate an AuditStamp from a dictionary or existing AuditStamp instance.
-
-        Args:
-            data: Existing AuditStamp or mapping with 'created_at' and 'updated_at'.
-
-        Returns:
-            Validated AuditStamp instance.
-
-        Raises:
-            ModelFormatError: If data is not a mapping or is missing required keys.
-        """
+        """Rehydrate an AuditStamp from a dictionary or existing AuditStamp instance."""
         if isinstance(data, cls):
             return data
         if not isinstance(data, Mapping):
@@ -133,26 +110,12 @@ class AuditStamp(IntrospectableMixin):
         return cls(created_at=created_ts, updated_at=updated_ts)
 
     def to_json(self) -> str:
-        """Serialize AuditStamp to a deterministic JSON string.
-
-        Returns:
-            Sorted-key JSON string representation.
-        """
+        """Serialize AuditStamp to a deterministic JSON string."""
         return json.dumps(self.to_dict(), sort_keys=True)
 
     @classmethod
     def from_json(cls, raw_json: str) -> Self:
-        """Deserialize an AuditStamp from a JSON string.
-
-        Args:
-            raw_json: JSON string representation of an AuditStamp.
-
-        Returns:
-            Validated AuditStamp instance.
-
-        Raises:
-            ModelFormatError: If raw_json is not a valid JSON object string.
-        """
+        """Deserialize an AuditStamp from a JSON string."""
         if not isinstance(raw_json, str):
             raise ModelFormatError(
                 f"AuditStamp.from_json expected str, got {type(raw_json).__name__}.",
@@ -178,18 +141,7 @@ class AuditStamp(IntrospectableMixin):
 
 
 def touch_audit[T](entity: T, timestamp: IsoTimestamp | str | None = None) -> T:
-    """Return a copy of a dataclass entity with its .audit attribute touched.
-
-    Args:
-        entity: Frozen dataclass instance exposing an 'audit' attribute of type AuditStamp.
-        timestamp: Optional explicit IsoTimestamp or ISO string.
-
-    Returns:
-        New entity instance with updated audit stamp.
-
-    Raises:
-        AttributeError: If entity does not carry a valid AuditStamp on '.audit'.
-    """
+    """Return a copy of a dataclass entity with its .audit attribute touched."""
     current_audit = getattr(entity, "audit", None)
     if not isinstance(current_audit, AuditStamp):
         raise AttributeError(
@@ -199,17 +151,7 @@ def touch_audit[T](entity: T, timestamp: IsoTimestamp | str | None = None) -> T:
 
 
 def is_modified(entity: Any) -> bool:
-    """Check whether an AuditStamp or audited entity has been modified since creation.
-
-    Args:
-        entity: AuditStamp instance or domain object exposing an '.audit' attribute.
-
-    Returns:
-        True if updated_at is strictly greater than created_at; False otherwise.
-
-    Raises:
-        AttributeError: If entity is neither an AuditStamp nor carries '.audit'.
-    """
+    """Check whether an AuditStamp or audited entity has been modified since creation."""
     stamp = entity if isinstance(entity, AuditStamp) else getattr(entity, "audit", None)
     if not isinstance(stamp, AuditStamp):
         raise AttributeError(

@@ -7,12 +7,7 @@ Operational Role:
     deprecation, and copy-on-write container operations for embedded Note value
     objects. Defines generic BaseEntity parameterized by AtomID subclasses for
     canonical domain entities, and BaseEntityGUID for primary source, media, and
-    citation assets.
-
-Classes:
-    EntityLifecycleMixin: Reusable lifecycle and embedded note manager mixin.
-    BaseEntity: Generic base node parameterized by ID_T (bound to AtomID).
-    BaseEntityGUID: Base node parameterized by string-based UUIDv4 identifiers.
+    citation assets with strict RFC 4122 UUIDv4 validation.
 """
 
 from __future__ import annotations
@@ -25,20 +20,21 @@ from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
 from gda.core.dates import utc_now_iso
-from gda.core.enums import coerce_enum
 from gda.core.enums.archival import NoteType
 from gda.core.enums.core import SmartIDPrefix
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.core.logging import GDALogger
+from gda.core.types import UUID_V4_REGEX
 from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import AtomID, NoteID, SourceID
+from gda.model.base._coerce import coerce_model_enum
 from gda.model.base.audit import AuditStamp
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.util.id import smart
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.10"
 
 __all__ = [
     "BaseEntity",
@@ -48,13 +44,73 @@ __all__ = [
 
 _logger = GDALogger(__name__)
 
+_NOTE_SORT_KEYS: dict[str, Callable[[Note], Any]] = {
+    "note_type": lambda n: n.note_type.value,
+    "updated_at": lambda n: n.audit.updated_at.value,
+    "title": lambda n: (n.title or "").lower(),
+    "id": lambda n: str(n.note_id),
+}
+
+
+def _apply_note_updates(
+    note: Note,
+    *,
+    text: str | None,
+    title: str | None,
+    note_type: NoteType | str | None,
+    tags: list[str] | None,
+) -> Note:
+    """Apply optional field-level copy-on-write updates to a Note instance."""
+    cur = note
+    if text is not None:
+        cur = cur.update_text(text)
+    if title is not None:
+        cur = cur.update_title(title)
+    if note_type is not None:
+        cur = cur.update_type(note_type)
+    if tags is not None:
+        cur = cur.update_tags(tags)
+    return cur
+
+
+def _matches_note_filters(
+    note: Note,
+    *,
+    sub: str | None,
+    resolved_type: NoteType | None,
+    clean_tag: str | None,
+) -> bool:
+    """Return True if a single Note satisfies all active filter predicates."""
+    if resolved_type is not None and note.note_type != resolved_type:
+        return False
+    if clean_tag is not None and clean_tag not in [t.lower() for t in note.tags]:
+        return False
+    if sub is None:
+        return True
+    in_text = sub in note.text.lower()
+    in_title = bool(note.title and sub in note.title.lower())
+    return in_text or in_title
+
+
+def _filter_notes(
+    notes: list[Note],
+    *,
+    text: str | None,
+    resolved_type: NoteType | None,
+    tag: str | None,
+) -> list[Note]:
+    """Filter embedded notes by optional note_type, tag, and text substring."""
+    clean_tag = tag.strip().lower() if tag is not None else None
+    sub = text.strip().lower() if text is not None else None
+    return [
+        n
+        for n in notes
+        if _matches_note_filters(n, sub=sub, resolved_type=resolved_type, clean_tag=clean_tag)
+    ]
+
 
 class EntityLifecycleMixin(IntrospectableMixin):
-    """Reusable lifecycle, deprecation, and embedded note management mixin.
-
-    Provides copy-on-write state mutators for audit timestamps, tombstone lifecycle
-    transitions, and embedded Note collection operations across all entity models.
-    """
+    """Reusable lifecycle, deprecation, and embedded note management mixin."""
 
     id: Any
     audit: AuditStamp
@@ -81,14 +137,7 @@ class EntityLifecycleMixin(IntrospectableMixin):
         return self.audit.updated_at.value > self.audit.created_at.value
 
     def touch(self, timestamp: IsoTimestamp | None = None) -> Self:
-        """Return a copy with refreshed updated_at timestamp on the audit stamp.
-
-        Args:
-            timestamp: Optional explicit IsoTimestamp; defaults to current UTC time.
-
-        Returns:
-            Updated entity copy with refreshed audit timestamp.
-        """
+        """Return a copy with refreshed updated_at timestamp on the audit stamp."""
         new_ts = timestamp if timestamp is not None else IsoTimestamp(utc_now_iso())
         _logger.debug(
             "Touching entity lifecycle timestamp",
@@ -115,15 +164,7 @@ class EntityLifecycleMixin(IntrospectableMixin):
         superseded_by: Any = None,
         timestamp: IsoTimestamp | None = None,
     ) -> Self:
-        """Return a copy marked as deprecated with optional successor reference.
-
-        Args:
-            superseded_by: Optional identifier of the superseding entity.
-            timestamp: Optional explicit IsoTimestamp; defaults to current UTC time.
-
-        Returns:
-            Deprecated entity copy with updated tombstone and audit stamp.
-        """
+        """Return a copy marked as deprecated with optional successor reference."""
         now_ts = timestamp if timestamp is not None else IsoTimestamp(utc_now_iso())
         _logger.debug(
             "Deprecating entity",
@@ -140,14 +181,7 @@ class EntityLifecycleMixin(IntrospectableMixin):
         )
 
     def restore(self, timestamp: IsoTimestamp | None = None) -> Self:
-        """Return a copy with tombstone restored to active state.
-
-        Args:
-            timestamp: Optional explicit IsoTimestamp; defaults to current UTC time.
-
-        Returns:
-            Restored active entity copy with refreshed audit stamp.
-        """
+        """Return a copy with tombstone restored to active state."""
         now_ts = timestamp if timestamp is not None else IsoTimestamp(utc_now_iso())
         _logger.debug("Restoring deprecated entity", details={"entity_id": str(self.id)})
         target_tombstone_cls = type(self.tombstone)
@@ -187,18 +221,7 @@ class EntityLifecycleMixin(IntrospectableMixin):
         sources: list[SourceID | str] | None = None,
         tags: list[str] | None = None,
     ) -> Self:
-        """Return a copy with an embedded note appended and refreshed audit.
-
-        Args:
-            text: Primary research note body text.
-            note_type: Note classification (defaults to NoteType.GENERAL).
-            title: Optional short summary title for the note.
-            sources: Optional list of supporting SourceID references.
-            tags: Optional list of search/categorization tags.
-
-        Returns:
-            Updated entity copy with the newly minted Note appended.
-        """
+        """Return a copy with an embedded note appended and refreshed audit."""
         existing_ids = [n.note_id for n in self.notes]
         max_seq = smart.max(str(k) for k in existing_ids)
         next_note_id = NoteID(smart.format(SmartIDPrefix.NOT, max_seq + 1, padding=6))
@@ -238,34 +261,16 @@ class EntityLifecycleMixin(IntrospectableMixin):
         note_type: NoteType | str | None = None,
         tags: list[str] | None = None,
     ) -> Self:
-        """Update an existing embedded note by NoteID, or return self if not found.
-
-        Args:
-            note_id: Target NoteID or string identifier.
-            text: Optional replacement body text.
-            title: Optional replacement title.
-            note_type: Optional replacement NoteType or string token.
-            tags: Optional replacement list of tags.
-
-        Returns:
-            Updated entity copy, or self if note_id is not present.
-        """
+        """Update an existing embedded note by NoteID, or return self if not found."""
         target_str = str(note_id).strip()
         updated_list: list[Note] = []
         modified = False
 
         for n in self.notes:
             if str(n.note_id) == target_str:
-                cur = n
-                if text is not None:
-                    cur = cur.update_text(text)
-                if title is not None:
-                    cur = cur.update_title(title)
-                if note_type is not None:
-                    cur = cur.update_type(note_type)
-                if tags is not None:
-                    cur = cur.update_tags(tags)
-                updated_list.append(cur)
+                updated_list.append(
+                    _apply_note_updates(n, text=text, title=title, note_type=note_type, tags=tags)
+                )
                 modified = True
             else:
                 updated_list.append(n)
@@ -283,14 +288,7 @@ class EntityLifecycleMixin(IntrospectableMixin):
         )
 
     def delete_note(self, note_id: NoteID | str) -> Self:
-        """Return a copy removing target note without compacting sibling IDs.
-
-        Args:
-            note_id: Target NoteID or string identifier to remove.
-
-        Returns:
-            Updated entity copy without the deleted note, or self if not found.
-        """
+        """Return a copy removing target note without compacting sibling IDs."""
         target_str = str(note_id)
         filtered = [n for n in self.notes if str(n.note_id) != target_str]
         if len(filtered) == len(self.notes):
@@ -314,14 +312,7 @@ class EntityLifecycleMixin(IntrospectableMixin):
         )
 
     def get_note(self, note_id: NoteID | str) -> Note | None:
-        """Retrieve a specific embedded note by NoteID or string identifier.
-
-        Args:
-            note_id: Target NoteID or string identifier.
-
-        Returns:
-            Matching Note instance if found; None otherwise.
-        """
+        """Retrieve a specific embedded note by NoteID or string identifier."""
         target_str = str(note_id)
         for n in self.notes:
             if str(n.note_id) == target_str:
@@ -336,52 +327,16 @@ class EntityLifecycleMixin(IntrospectableMixin):
         sort_by: Literal["id", "note_type", "updated_at", "title"] | None = None,
         reverse: bool = False,
     ) -> list[Note]:
-        """Filter and sort embedded notes by text, note_type, tag, or field.
-
-        Args:
-            text: Case-insensitive substring filter applied to note text and title.
-            note_type: Optional NoteType enum or string token filter.
-            tag: Optional case-insensitive tag match filter.
-            sort_by: Optional sort key ('id', 'note_type', 'updated_at', 'title').
-            reverse: If True, sorts in descending order.
-
-        Returns:
-            Filtered and sorted list of matching Note instances.
-
-        Raises:
-            ModelFormatError: If note_type is not a valid NoteType value.
-        """
-        results = list(self.notes)
-
-        if note_type is not None:
-            try:
-                resolved_type = coerce_enum(NoteType, note_type, field_name="note_type")
-            except ModelFormatError as err:
-                raise ModelFormatError(
-                    f"Invalid NoteType value: '{note_type}'.",
-                    error_code="ERR_MODEL_FORMAT",
-                    details={"note_type": str(note_type)},
-                ) from err
-            results = [n for n in results if n.note_type == resolved_type]
-
-        if tag is not None:
-            clean_tag = tag.strip().lower()
-            results = [n for n in results if clean_tag in [t.lower() for t in n.tags]]
-
-        if text is not None:
-            sub = text.strip().lower()
-            results = [
-                n for n in results if sub in n.text.lower() or (n.title and sub in n.title.lower())
-            ]
+        """Filter and sort embedded notes by text, note_type, tag, or field."""
+        resolved_type = (
+            coerce_model_enum(NoteType, note_type, field_name="note_type")
+            if note_type is not None
+            else None
+        )
+        results = _filter_notes(self.notes, text=text, resolved_type=resolved_type, tag=tag)
 
         if sort_by is not None:
-            sort_keys: dict[str, Callable[[Note], Any]] = {
-                "note_type": lambda n: n.note_type.value,
-                "updated_at": lambda n: n.audit.updated_at.value,
-                "title": lambda n: (n.title or "").lower(),
-                "id": lambda n: str(n.note_id),
-            }
-            key_func = sort_keys.get(sort_by)
+            key_func = _NOTE_SORT_KEYS.get(sort_by)
             if key_func is not None:
                 results.sort(key=key_func, reverse=reverse)
 
@@ -419,7 +374,7 @@ class EntityLifecycleMixin(IntrospectableMixin):
 
 
 @dataclass(
-    config=ConfigDict(frozen=True, extra="forbid", str_strip_whitespace=True),
+    config=ConfigDict(frozen=True, extra="forbid", strict=True),
     kw_only=True,
 )
 class BaseEntity[ID_T: AtomID](EntityLifecycleMixin):
@@ -454,13 +409,13 @@ class BaseEntity[ID_T: AtomID](EntityLifecycleMixin):
 
 
 @dataclass(
-    config=ConfigDict(frozen=True, extra="forbid", str_strip_whitespace=True),
+    config=ConfigDict(frozen=True, extra="forbid", strict=True),
     kw_only=True,
 )
 class BaseEntityGUID(EntityLifecycleMixin):
     """Archival digital asset entity identified by a UUIDv4 surrogate identifier."""
 
-    id: str = Field(..., description="Canonical UUIDv4 surrogate identifier.")
+    id: str = Field(..., description="Canonical lowercase RFC 4122 UUIDv4 surrogate identifier.")
     audit: AuditStamp = Field(..., description="Lifecycle audit metadata.")
     tombstone: Tombstone[Any] = Field(
         default_factory=Tombstone,
@@ -472,11 +427,12 @@ class BaseEntityGUID(EntityLifecycleMixin):
     )
 
     def __post_init__(self) -> None:
-        """Enforce string-based identity and supersession type alignment."""
-        if not isinstance(self.id, str) or not self.id.strip():
+        """Enforce strict lowercase RFC 4122 UUIDv4 identity and supersession type alignment."""
+        if not UUID_V4_REGEX.match(self.id):
             raise ModelFormatError(
-                "BaseEntityGUID 'id' cannot be empty or whitespace.",
+                f"BaseEntityGUID 'id' must be a valid lowercase RFC 4122 UUIDv4, got '{self.id}'.",
                 error_code="ERR_MODEL_FORMAT",
+                details={"id": self.id},
             )
         if self.tombstone.superseded_by is not None and not isinstance(
             self.tombstone.superseded_by, str

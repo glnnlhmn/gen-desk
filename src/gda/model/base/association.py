@@ -8,11 +8,6 @@ Operational Role:
     via either a canonical IndividualID or verbatim name_raw, governed by
     authoritative core role enumerations, secondary site references, and
     lightweight contextual comments.
-
-Architecture:
-    - AssociatedRole: Controlled enumeration imported from gda.core.enums.core.
-    - AssociatedIndividual: Strict Pydantic dataclass validating participant
-      associations, primary/tertiary role exclusivity, and residence site anchoring.
 """
 
 from __future__ import annotations
@@ -29,27 +24,32 @@ from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.core.logging import GDALogger
 from gda.model.atom.id import IndividualID, SiteID
+from gda.model.base._coerce import coerce_model_enum, coerce_optional_str, parse_json_payload
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
 
 __all__ = ["AssociatedIndividual"]
 
 _logger = GDALogger(__name__)
 
 
+def _resolve_optional_individual_id(value: IndividualID | str | None) -> IndividualID | None:
+    """Resolve an optional IndividualID or string token."""
+    if value is None or isinstance(value, IndividualID):
+        return value
+    return IndividualID(value)
+
+
+def _resolve_optional_site_id(value: SiteID | str | None) -> SiteID | None:
+    """Resolve an optional SiteID or string token."""
+    if value is None or isinstance(value, SiteID):
+        return value
+    return SiteID(value)
+
+
 @dataclass(repr=False, config=ConfigDict(frozen=True, extra="forbid", strict=True))
 class AssociatedIndividual(IntrospectableMixin):
-    """Secondary participant mentioned in an archival source or assertion.
-
-    Attributes:
-        role: Primary controlled classification from gda.core.enums.core.AssociatedRole.
-        individual_id: Resolved canonical individual entity ID (preferred if known).
-        name_raw: Verbatim transcribed name (mandatory if individual_id is omitted).
-        role_verbatim: Original unconstrained title or relationship text.
-        tertiary_roles: Supplemental controlled roles held on this record (disjoint from role).
-        residence: Canonical SiteID pointing to the entity's recorded residence.
-        comment: Lightweight transcription remark or collateral observation.
-    """
+    """Secondary participant mentioned in an archival source or assertion."""
 
     role: AssociatedRole = AssociatedRole.OTHER
     individual_id: IndividualID | None = None
@@ -71,11 +71,7 @@ class AssociatedIndividual(IntrospectableMixin):
             )
             _logger.debug(
                 "AssociatedIndividual identity validation failed",
-                details={
-                    "role": self.role.value,
-                    "has_id": has_id,
-                    "has_name": has_name,
-                },
+                details={"role": self.role.value, "has_id": has_id, "has_name": has_name},
             )
             raise ModelFormatError(
                 err_msg,
@@ -113,63 +109,39 @@ class AssociatedIndividual(IntrospectableMixin):
         comment: str | None = None,
     ) -> AssociatedIndividual:
         """Factory constructor instantiating a validated AssociatedIndividual."""
-        resolved_id = (
-            individual_id
-            if (individual_id is None or isinstance(individual_id, IndividualID))
-            else IndividualID(individual_id)
-        )
-        try:
-            resolved_role = (
-                role if isinstance(role, AssociatedRole) else AssociatedRole(role.strip().upper())
-            )
-            resolved_tertiary = [
-                r if isinstance(r, AssociatedRole) else AssociatedRole(r.strip().upper())
-                for r in (tertiary_roles or [])
-            ]
-        except ValueError as exc:
-            raise ModelFormatError(f"Invalid AssociatedRole value: {exc}") from exc
-
-        resolved_residence = (
-            residence if (residence is None or isinstance(residence, SiteID)) else SiteID(residence)
-        )
-        clean_name = name_raw.strip() if name_raw and name_raw.strip() else None
-        clean_comment = comment.strip() if comment and comment.strip() else None
-        clean_verbatim = role_verbatim.strip() if role_verbatim and role_verbatim.strip() else None
+        resolved_role = coerce_model_enum(AssociatedRole, role, field_name="role")
+        resolved_tertiary = [
+            coerce_model_enum(AssociatedRole, r, field_name="tertiary_roles")
+            for r in (tertiary_roles or [])
+        ]
 
         return cls(
             role=resolved_role,
-            individual_id=resolved_id,
-            name_raw=clean_name,
-            role_verbatim=clean_verbatim,
+            individual_id=_resolve_optional_individual_id(individual_id),
+            name_raw=coerce_optional_str(name_raw),
+            role_verbatim=coerce_optional_str(role_verbatim),
             tertiary_roles=resolved_tertiary,
-            residence=resolved_residence,
-            comment=clean_comment,
+            residence=_resolve_optional_site_id(residence),
+            comment=coerce_optional_str(comment),
         )
 
     def update_role(self, role: AssociatedRole | str) -> Self:
         """Return a new immutable copy with updated primary role."""
-        try:
-            resolved_role = (
-                role if isinstance(role, AssociatedRole) else AssociatedRole(role.strip().upper())
-            )
-        except ValueError as exc:
-            raise ModelFormatError(f"Invalid AssociatedRole value: {exc}") from exc
+        resolved_role = coerce_model_enum(AssociatedRole, role, field_name="role")
         if resolved_role == self.role:
             return self
         return replace(self, role=resolved_role)
 
     def update_residence(self, residence: SiteID | str | None) -> Self:
         """Return a new immutable copy with updated residence anchor."""
-        resolved = (
-            residence if (residence is None or isinstance(residence, SiteID)) else SiteID(residence)
-        )
+        resolved = _resolve_optional_site_id(residence)
         if resolved == self.residence:
             return self
         return replace(self, residence=resolved)
 
     def update_comment(self, comment: str | None) -> Self:
         """Return a new immutable copy with updated commentary."""
-        clean = comment.strip() if comment and comment.strip() else None
+        clean = coerce_optional_str(comment)
         if clean == self.comment:
             return self
         return replace(self, comment=clean)
@@ -202,21 +174,17 @@ class AssociatedIndividual(IntrospectableMixin):
         )
 
     def to_json(self) -> str:
-        """Serialize AssociatedIndividual to a JSON formatted string."""
-        return json.dumps(self.to_dict(), ensure_ascii=False)
+        """Serialize AssociatedIndividual to a deterministic JSON string."""
+        return json.dumps(self.to_dict(), sort_keys=True, ensure_ascii=False)
 
     @classmethod
     def from_json(cls, payload: str) -> AssociatedIndividual:
         """Deserialize a JSON string directly into an AssociatedIndividual instance."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse AssociatedIndividual JSON: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, "AssociatedIndividual"))
 
     def __str__(self) -> str:
         label = str(self.individual_id) if self.individual_id else (self.name_raw or "Unknown")
-        roles_summary = [self.role.value] + [r.value for r in self.tertiary_roles]
+        roles_summary = [self.role.value, *(r.value for r in self.tertiary_roles)]
         return f"{label} ({', '.join(roles_summary)})"
 
     def __repr__(self) -> str:
