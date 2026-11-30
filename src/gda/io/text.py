@@ -1,10 +1,10 @@
 """Path: src/gda/io/text.py
 
-Normalized UTF-8 text and markdown atomic persistence engine.
+Normalized UTF-8 text and Markdown atomic persistence engine.
 
 Operational Role:
     Provides canonical, line-ending preserving UTF-8 reading and writing for
-    textual documents, narratives, markdown files, and transcripts within the
+    textual documents, narratives, Markdown files, and transcripts within the
     digital archive. Integrates with GDABackupManager for pre-write Safe
     Backups and utilizes atomic_write_text for failure-resilient commits.
 """
@@ -26,7 +26,7 @@ __all__ = [
 
 
 class GDATextIO(IntrospectableMixin):
-    """Engine for line-ending preserving text and markdown atomic file operations."""
+    """Engine for line-ending preserving text and Markdown atomic file operations."""
 
     DEFAULT_ENCODING: str = "utf-8"
 
@@ -37,7 +37,7 @@ class GDATextIO(IntrospectableMixin):
         encoding: str = DEFAULT_ENCODING,
         newline: str | None = "",
     ) -> str:
-        """Read a text or markdown file from disk into a string.
+        """Read a text or Markdown file from disk into a string.
 
         Defaults to newline="" so original line endings (LF or CRLF) are
         preserved verbatim on Windows.

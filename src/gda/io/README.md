@@ -16,11 +16,11 @@ Governs physical filesystem interactions, line-ending preserving UTF-8 file acce
 | `backup.py` | `1.0.0+build.4` | Safe Backup Protocol and snapshot lifecycle manager. |
 | `errors.py` | `1.0.0+build.3` | Canonical I/O error hierarchy and specialized persistence exceptions. |
 | `json.py` | `1.0.0+build.4` | Deterministic JSON serialization and atomic persistence engine. |
-| `text.py` | `1.0.0+build.4` | Normalized UTF-8 text and markdown atomic persistence engine. |
+| `text.py` | `1.0.0+build.4` | Normalized UTF-8 text and Markdown atomic persistence engine. |
 
 ## Public Exports & Consumption Contract
 Exports: `AtomicWriteError`, `AtomicWriter`, `BackupError`, `DirectoryCreationError`, `FileLockError`, `FileReadError`, `GDABackupManager`, `GDAIOError`, `GDAJsonIO`, `GDATextIO`, `SerializationError`, `atomic_write`, `atomic_write_bytes`, `atomic_write_stream`, `atomic_write_text`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 680aff7f629edd8a -->
+<!-- gdrm-hash: 932e131f25f6b3fc -->

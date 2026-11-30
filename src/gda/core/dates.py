@@ -41,7 +41,7 @@ def validate_iso_date(value: Any) -> bool:
 
     Enforces structural regex syntax ('YYYY', 'YYYY-MM', 'YYYY-MM-DD'),
     Gregorian year bounds (rejecting year 0000), and real calendar day bounds
-    (rejecting impossible dates such as February 30 or April 31).
+    (rejecting impossible dates).
 
     Args:
         value: Date string candidate to validate.
