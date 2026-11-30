@@ -4,21 +4,26 @@ Unit, regression, and integrity test suite verifying BaseEntity contracts.
 
 Operational Role:
     Verifies EntityLifecycleMixin, BaseEntity, and BaseEntityGUID: strict
-    AtomID and RFC 4122 UUIDv4 identity typing, audit and tombstone lifecycle
-    delegation, embedded Note container operations (add, update, delete, get,
-    find/sort), copy-on-write mutators, and frozen immutability with 100%
-    statement and branch coverage.
+    AtomID and RFC 4122 UUIDv4 identity typing, dirty-state tracking
+    (_dirty / mark_clean / mark_dirty), guarded copy-on-write evolve(),
+    hoisted update_urn(), audit and tombstone lifecycle delegation, embedded
+    Note container operations, and frozen immutability with 100% statement
+    and branch coverage.
 """
 
 from __future__ import annotations
 
+import re
 from dataclasses import FrozenInstanceError
+from typing import ClassVar
 
 import pytest
-from pydantic import ValidationError
+from pydantic import ConfigDict, Field, ValidationError
+from pydantic.dataclasses import dataclass
 
 from gda.core.enums.archival import NoteType
 from gda.core.errors import ModelFormatError
+from gda.core.types import ENTITY_URN_REGEXES
 from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import FactID, IndividualID, NoteID
 from gda.model.base.audit import AuditStamp
@@ -26,7 +31,19 @@ from gda.model.base.entity import BaseEntity, BaseEntityGUID
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
+
+
+@dataclass(
+    config=ConfigDict(frozen=True, extra="forbid", strict=True),
+    kw_only=True,
+)
+class _UrnCarrierEntity(BaseEntity[IndividualID]):
+    """In-memory test subclass exercising hoisted BaseEntity.update_urn()."""
+
+    canonical_urn: str = Field(...)
+    _URN_PATTERN: ClassVar[re.Pattern[str]] = ENTITY_URN_REGEXES["IND"]
+    _URN_FORMAT_HINT: ClassVar[str] = "urn:gda:ind:<slug>"
 
 
 # ==============================================================================
@@ -38,12 +55,13 @@ __version__ = "1.0.0+build.3"
 @pytest.mark.unit
 @pytest.mark.smoke
 def test_base_entity_default_creation(golden_audit: AuditStamp) -> None:
-    """Verify BaseEntity instantiates with default tombstone and empty notes."""
+    """Verify BaseEntity instantiates clean with default tombstone and empty notes."""
     eid = IndividualID("IND-000001")
     entity: BaseEntity[IndividualID] = BaseEntity(id=eid, audit=golden_audit)
 
     assert entity.id == eid
     assert entity.audit == golden_audit
+    assert entity.is_dirty is False
     assert entity.created_at == golden_audit.created_at
     assert entity.updated_at == golden_audit.updated_at
     assert entity.is_deprecated is False
@@ -64,8 +82,58 @@ def test_base_entity_default_creation(golden_audit: AuditStamp) -> None:
 
 # ==============================================================================
 # GROUP 2: Core Logic & Happy Paths
-# Note: Lifecycle mutators (touch, deprecate, restore), embedded notes, GUIDs.
+# Note: Dirty tracking, evolve(), update_urn(), lifecycle mutators, notes, GUIDs.
 # ==============================================================================
+
+
+@pytest.mark.unit
+def test_base_entity_dirty_tracking_and_evolve(
+    golden_audit: AuditStamp,
+    advanced_timestamp: IsoTimestamp,
+    sample_note: Note,
+) -> None:
+    """Verify mark_dirty/mark_clean idempotency and guarded evolve() state cycles."""
+    eid = IndividualID("IND-000001")
+    entity: BaseEntity[IndividualID] = BaseEntity(id=eid, audit=golden_audit)
+
+    assert entity.mark_clean() is entity
+    dirty = entity.mark_dirty()
+    assert dirty is not entity and dirty.is_dirty is True
+    assert dirty.mark_dirty() is dirty
+    assert dirty.mark_clean().is_dirty is False
+
+    # Empty call and identical values return self without allocating a copy.
+    assert entity.evolve() is entity
+    assert entity.evolve(notes=[]) is entity
+
+    # Evolving notes defensively copies the caller list and marks dirty.
+    caller_notes = [sample_note]
+    evolved = entity.evolve(notes=caller_notes)
+    caller_notes.clear()
+    assert evolved.is_dirty is True
+    assert evolved.note_count == 1
+
+    # Explicit audit override is respected without overwriting with utc_now_iso.
+    custom_audit = golden_audit.touch(advanced_timestamp)
+    with_audit = entity.evolve(audit=custom_audit)
+    assert with_audit.audit == custom_audit
+    assert with_audit.is_dirty is True
+
+
+@pytest.mark.unit
+def test_base_entity_hoisted_update_urn_behavior(golden_audit: AuditStamp) -> None:
+    """Verify hoisted update_urn validates URN syntax, skips no-ops, and marks dirty."""
+    carrier = _UrnCarrierEntity(
+        id=IndividualID("IND-000001"),
+        audit=golden_audit,
+        canonical_urn="urn:gda:ind:smith_john_1842",
+    )
+    assert carrier.update_urn("  urn:gda:ind:smith_john_1842  ") is carrier
+
+    updated = carrier.update_urn("  urn:gda:ind:smith_john_1843  ")
+    assert updated is not carrier
+    assert updated.canonical_urn == "urn:gda:ind:smith_john_1843"
+    assert updated.is_dirty is True
 
 
 @pytest.mark.unit
@@ -101,27 +169,31 @@ def test_base_entity_lifecycle_touch_deprecate_and_restore(
     golden_audit: AuditStamp,
     advanced_timestamp: IsoTimestamp,
 ) -> None:
-    """Verify touch, deprecate, and restore copy-on-write state cycles."""
+    """Verify touch, deprecate, and restore copy-on-write cycles set _dirty=True."""
     eid = IndividualID("IND-000001")
     succ_id = IndividualID("IND-000002")
     entity: BaseEntity[IndividualID] = BaseEntity(id=eid, audit=golden_audit)
     assert entity.is_modified is False
+    assert entity.is_dirty is False
 
     touched = entity.touch(advanced_timestamp)
     assert touched is not entity
     assert touched.updated_at == advanced_timestamp
     assert touched.is_modified is True
+    assert touched.is_dirty is True
     assert entity.touch() is not entity
 
     deprecated = entity.deprecate(superseded_by=succ_id, timestamp=advanced_timestamp)
     assert deprecated.is_deprecated is True
     assert deprecated.superseded_by == succ_id
+    assert deprecated.is_dirty is True
 
     restore_ts = IsoTimestamp("2026-10-30T16:00:00Z")
-    restored = deprecated.restore(timestamp=restore_ts)
+    restored = deprecated.mark_clean().restore(timestamp=restore_ts)
     assert restored.is_deprecated is False
     assert restored.superseded_by is None
     assert restored.updated_at == restore_ts
+    assert restored.is_dirty is True
 
 
 @pytest.mark.unit
@@ -135,19 +207,21 @@ def test_base_entity_add_and_update_note_operations(golden_audit: AuditStamp) ->
         tags=["draft"],
     )
     assert entity.note_count == 1
+    assert entity.is_dirty is True
     note_id = entity.notes[0].note_id
     assert note_id == NoteID("NOT-000001")
 
     with_second = entity.add_note("Second note.", note_type=NoteType.PROOF)
     assert with_second.notes[1].note_id == NoteID("NOT-000002")
 
-    updated_all = entity.update_note(
+    updated_all = entity.mark_clean().update_note(
         note_id=note_id,
         text="Updated note text.",
         title="Updated Title",
         note_type=NoteType.RESEARCH,
         tags=["verified", "census"],
     )
+    assert updated_all.is_dirty is True
     target = updated_all.get_note(note_id)
     assert target is not None
     assert target.text == "Updated note text."
@@ -175,8 +249,9 @@ def test_base_entity_delete_note_gap_preservation(
     sample_entity_with_notes: BaseEntity[IndividualID],
 ) -> None:
     """Verify delete_note preserves sibling NoteIDs and avoids index compaction."""
-    entity = sample_entity_with_notes
+    entity = sample_entity_with_notes.mark_clean()
     deleted = entity.delete_note("NOT-000004")
+    assert deleted.is_dirty is True
     assert [str(n.note_id) for n in deleted.notes] == [
         "NOT-000001",
         "NOT-000002",
@@ -241,10 +316,12 @@ def test_base_entity_guid_creation_and_lifecycle(
     """Verify BaseEntityGUID accepts valid lowercase UUIDv4 and executes lifecycle methods."""
     entity = BaseEntityGUID(id=sample_uuid_v4, audit=golden_audit)
     assert entity.id == sample_uuid_v4
+    assert entity.is_dirty is False
     assert "BaseEntityGUID" in repr(entity)
 
     with_note = entity.add_note("Digital artifact memo", note_type=NoteType.PROOF)
     assert with_note.note_count == 1
+    assert with_note.is_dirty is True
     assert with_note.delete_note("NOT-000001").note_count == 0
 
     deprecated = entity.deprecate(superseded_by=sample_uuid_v4_2)
@@ -255,8 +332,35 @@ def test_base_entity_guid_creation_and_lifecycle(
 
 # ==============================================================================
 # GROUP 4: Error Handling & Validation Failures
-# Note: Strict mode, UUIDv4 validation on BaseEntityGUID, type mismatches, notes.
+# Note: evolve() guards, update_urn() guards, strict mode, UUIDv4 validation.
 # ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_base_entity_evolve_and_update_urn_error_guards(golden_audit: AuditStamp) -> None:
+    """Verify evolve() blocks read-only/unknown fields and update_urn() rejects invalid URNs."""
+    entity: BaseEntity[IndividualID] = BaseEntity(id=IndividualID("IND-000001"), audit=golden_audit)
+
+    with pytest.raises(ModelFormatError, match="Cannot mutate read-only field 'id'"):
+        entity.evolve(id=IndividualID("IND-000002"))
+
+    with pytest.raises(ModelFormatError, match="Cannot mutate read-only field '_dirty'"):
+        entity.evolve(_dirty=True)
+
+    with pytest.raises(ModelFormatError, match="Unknown field 'nonexistent'"):
+        entity.evolve(nonexistent="x")
+
+    with pytest.raises(ModelFormatError, match="does not define a canonical_urn contract"):
+        entity.update_urn("urn:gda:ind:smith_john_1842")
+
+    carrier = _UrnCarrierEntity(
+        id=IndividualID("IND-000001"),
+        audit=golden_audit,
+        canonical_urn="urn:gda:ind:smith_john_1842",
+    )
+    with pytest.raises(ModelFormatError, match="Invalid canonical_urn format"):
+        carrier.update_urn("bad-urn")
 
 
 @pytest.mark.unit

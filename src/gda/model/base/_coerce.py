@@ -4,9 +4,18 @@ Shared internal coercion and JSON parsing helpers for gda.model.base.
 
 Operational Role:
     Centralizes optional token-style string cleaning (delegating to
-    gda.util.text.clean_string), uniform enum coercion (delegating to
-    gda.core.enums.coerce_enum), and deterministic JSON payload parsing
-    for Tier 1/2 composite value objects.
+    gda.util.text.clean_string), uniform required/optional enum coercion
+    (delegating to gda.core.enums.coerce_enum), typed AtomID/UUIDv4Str
+    coercion, and deterministic JSON payload parsing for Tier 2 and Tier 3
+    models without production type-ignore suppressions.
+
+Functions:
+    coerce_optional_str: Token-style string cleaner returning None on blanks.
+    coerce_model_enum: Required Enum coercer with uniform ModelFormatError.
+    coerce_optional_enum: Optional Enum coercer returning None when absent.
+    coerce_id: Required typed AtomID/UUIDv4Str coercer.
+    coerce_optional_id: Optional typed AtomID/UUIDv4Str coercer.
+    parse_json_payload: Deterministic JSON parser wrapping decode errors.
 """
 
 from __future__ import annotations
@@ -17,12 +26,16 @@ from typing import Any
 
 from gda.core.enums import coerce_enum
 from gda.core.errors import ModelFormatError
+from gda.model.atom.id import AtomID, UUIDv4Str
 from gda.util.text import clean_string
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
 
 __all__ = [
+    "coerce_id",
     "coerce_model_enum",
+    "coerce_optional_enum",
+    "coerce_optional_id",
     "coerce_optional_str",
     "parse_json_payload",
 ]
@@ -54,6 +67,34 @@ def coerce_model_enum[E: Enum](
             error_code="ERR_MODEL_FORMAT",
             details={field_name: str(value)},
         ) from err
+
+
+def coerce_optional_enum[E: Enum](
+    enum_cls: type[E],
+    value: E | str | None,
+    field_name: str,
+) -> E | None:
+    """Coerce an optional enum member or string token into enum_cls, or return None."""
+    if value is None:
+        return None
+    return coerce_model_enum(enum_cls, value, field_name=field_name)
+
+
+def coerce_id[TID: AtomID | UUIDv4Str](value: TID | str, id_cls: type[TID]) -> TID:
+    """Coerce a required typed AtomID/UUIDv4Str instance or string token into id_cls."""
+    if isinstance(value, id_cls):
+        return value
+    return id_cls(str(value).strip())
+
+
+def coerce_optional_id[TID: AtomID | UUIDv4Str](
+    value: TID | str | None,
+    id_cls: type[TID],
+) -> TID | None:
+    """Coerce an optional typed AtomID/UUIDv4Str or string token into id_cls, or return None."""
+    if value is None:
+        return None
+    return coerce_id(value, id_cls)
 
 
 def parse_json_payload(raw_json: str, model_name: str) -> Any:

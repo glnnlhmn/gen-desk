@@ -6,7 +6,8 @@ Operational Role:
     Freezes and validates the gda.model.base package layout and facade exports,
     submodule __all__ contracts, frozen/extra='forbid' Pydantic dataclass
     invariants, IntrospectableMixin inheritance, dataclass field ordering,
-    properties, and serialization method contracts across gda.model.base.
+    properties, evolve() contracts, and serialization methods across
+    gda.model.base.
 """
 
 from __future__ import annotations
@@ -60,7 +61,7 @@ from gda.model.base import (
     Transcript,
 )
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.7"
 
 _EXPECTED_SUBMODULES = {
     "_coerce",
@@ -263,8 +264,8 @@ def test_base_dataclass_fields_and_methods_contract() -> None:
             "associated_people",
             "tombstone",
         ],
-        BaseEntity: ["id", "audit", "tombstone", "notes"],
-        BaseEntityGUID: ["id", "audit", "tombstone", "notes"],
+        BaseEntity: ["id", "audit", "tombstone", "notes", "_dirty"],
+        BaseEntityGUID: ["id", "audit", "tombstone", "notes", "_dirty"],
         RegistryEnvelope: ["schema_version", "last_modified", "total_count", "records"],
     }
 
@@ -289,6 +290,13 @@ def test_base_dataclass_fields_and_methods_contract() -> None:
             assert callable(getattr(serializable_cls, method_name))
 
     assert callable(RegistryEnvelope.create)
+    assert callable(BaseEntity.evolve)
+    assert callable(BaseEntity.mark_clean)
+    assert callable(BaseEntity.mark_dirty)
+    assert callable(BaseEntity.update_urn)
+    assert callable(BaseEntityGUID.evolve)
+    assert callable(SourceRecord.evolve)
+    assert isinstance(BaseEntity.is_dirty, property)
     assert isinstance(Address.formatted_address, property)
     assert isinstance(Note.value, property)
     assert isinstance(Transcript.word_count, property)

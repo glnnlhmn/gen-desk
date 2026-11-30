@@ -3,9 +3,10 @@
 Unit and regression test suite verifying gda.model.base.source.record.
 
 Operational Role:
-    Verifies SourceRecord initialization, properties, dict/JSON round-trips,
-    subclass reflection helpers, strict mode boundaries, and frozen immutability
-    with 100% statement and branch coverage.
+    Verifies SourceRecord initialization, properties, guarded copy-on-write
+    evolve() updates, dict/JSON round-trips, subclass reflection helpers,
+    strict mode boundaries, and frozen immutability with 100% statement and
+    branch coverage.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from gda.core.enums.core import AssociatedRole
 from gda.core.enums.military import DraftCardTier
 from gda.core.enums.sources import SourceRecordCategory
 from gda.core.errors import ModelFormatError
+from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import (
     DraftRecordID,
     IndividualID,
@@ -47,7 +49,7 @@ from gda.model.base.source.record import (
 from gda.model.base.tombstone import Tombstone
 from gda.model.source.military.draft import WwiDraftCardRecord, WwiPhysicalDescription
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
 
 
 # ==============================================================================
@@ -79,7 +81,7 @@ def test_source_record_base_creation_and_roundtrip(
         source_id=golden_guid,
         source_urn=sample_source_urn.value,
         record_category="census",
-        description=" 1880 Census Household Extract ",
+        description="  1880 Census Household Extract  ",
         repository_id="REP-000001",
         audit=golden_audit,
         media_ids=[mid, mid.value],
@@ -117,16 +119,72 @@ def test_source_record_base_creation_and_roundtrip(
 
 # ==============================================================================
 # GROUP 2: Core Logic & Happy Paths
-# Note: Subclass reflection serialization/deserialization and URN helpers.
+# Note: Guarded evolve() updates, subclass reflection, and URN helpers.
 # ==============================================================================
 
 
 @pytest.mark.unit
-def test_source_record_subclass_reflection_and_urn_helpers(
+def test_source_record_evolve_coercion_noop_and_audit_touch(
+    golden_guid: str,
+    golden_audit: AuditStamp,
+    advanced_timestamp: IsoTimestamp,
+    sample_source_urn: SourceURN,
+) -> None:
+    """Verify SourceRecord.evolve() coerces base fields, skips no-ops, and refreshes audit."""
+    rec = SourceRecord.create(
+        source_id=golden_guid,
+        source_urn=sample_source_urn,
+        record_category=SourceRecordCategory.CENSUS,
+        description="Initial Census Extract",
+        repository_id="REP-000001",
+        audit=golden_audit,
+    )
+
+    # Empty call and identical values return self without allocating a new snapshot.
+    assert rec.evolve() is rec
+    assert rec.evolve(description="Initial Census Extract") is rec
+
+    mid = MediaID("f0000000-0000-4000-8000-000000000001")
+    person = AssociatedIndividual.create(individual_id="IND-000001", role=AssociatedRole.WITNESS)
+    evolved = rec.evolve(
+        source_urn="URN:CENSUS:1880:US_PA:ED1_SH1",
+        record_category="vital",
+        description="  Updated Extract  ",
+        repository_id="REP-000002",
+        media_ids=[mid, mid.value],
+        associated_people=[person, person.to_dict()],
+        tombstone={
+            "is_deprecated": True,
+            "deprecated_at": advanced_timestamp.value,
+            "superseded_by": None,
+        },
+    )
+    assert evolved is not rec
+    assert isinstance(evolved.source_urn, CensusUrn)
+    assert evolved.record_category is SourceRecordCategory.VITAL
+    assert evolved.description == "Updated Extract"
+    assert evolved.repository_id == RepositoryID("REP-000002")
+    assert evolved.media_ids == [mid]
+    assert evolved.participant_count == 2
+    assert evolved.is_deprecated is True
+    assert evolved.audit.updated_at.value >= golden_audit.updated_at.value
+
+    # Explicit AuditStamp and Tombstone instance / None clear paths.
+    custom_audit = golden_audit.touch(advanced_timestamp)
+    cleared = evolved.evolve(tombstone=None, audit=custom_audit)
+    assert cleared.tombstone is None
+    assert cleared.audit == custom_audit
+
+    re_tomb = Tombstone[SourceID](is_deprecated=True, deprecated_at=advanced_timestamp)
+    assert cleared.evolve(tombstone=re_tomb).tombstone is re_tomb
+
+
+@pytest.mark.unit
+def test_source_record_subclass_reflection_evolve_and_urn_helpers(
     golden_guid: str,
     golden_audit: AuditStamp,
 ) -> None:
-    """Verify SourceRecord subclass reflection round-trip and helper branches."""
+    """Verify SourceRecord subclass reflection, evolve() passthrough, and helper branches."""
     assert isinstance(_resolve_archival_urn("URN:CENSUS:1880:US_PA:ED1_SH1"), CensusUrn)
     assert isinstance(
         _resolve_archival_urn("URN:VITAL:BIRTH:1900:US_PA:BIR_001"), VitalCertificateUrn
@@ -180,6 +238,11 @@ def test_source_record_subclass_reflection_and_urn_helpers(
         ),
     )
 
+    # Subclass fields pass cleanly through SourceRecord.evolve().
+    updated_draft = draft.evolve(occupation_verbatim="Master Blacksmith")
+    assert updated_draft.occupation_verbatim == "Master Blacksmith"
+    assert draft.occupation_verbatim == "Blacksmith"
+
     payload = draft.to_dict()
     assert payload["draft_record_id"] == "DRF-000001"
     assert payload["physical_description"]["eye_color"] == "Blue"
@@ -190,8 +253,35 @@ def test_source_record_subclass_reflection_and_urn_helpers(
 
 # ==============================================================================
 # GROUP 4: Error Handling & Validation Failures
-# Note: Description/duplicate media guards, strict mode, and bad payloads.
+# Note: Description/duplicate media guards, evolve() guards, strict mode, bad JSON.
 # ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_source_record_evolve_rejects_readonly_unknown_and_blank_fields(
+    golden_guid: str,
+    golden_audit: AuditStamp,
+    sample_source_urn: SourceURN,
+) -> None:
+    """Verify SourceRecord.evolve() blocks source_id, unknown keys, and blank description."""
+    rec = SourceRecord.create(
+        source_id=golden_guid,
+        source_urn=sample_source_urn,
+        record_category=SourceRecordCategory.CENSUS,
+        description="Valid description",
+        repository_id="REP-000001",
+        audit=golden_audit,
+    )
+
+    with pytest.raises(ModelFormatError, match="Cannot mutate read-only field 'source_id'"):
+        rec.evolve(source_id="b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e")
+
+    with pytest.raises(ModelFormatError, match="Unknown field 'bogus_field'"):
+        rec.evolve(bogus_field="nope")
+
+    with pytest.raises(ModelFormatError, match="description cannot be empty"):
+        rec.evolve(description="   ")
 
 
 @pytest.mark.unit
@@ -211,7 +301,7 @@ def test_source_record_defensive_errors(
             source_id=sid,
             source_urn=sample_source_urn,
             record_category=SourceRecordCategory.CENSUS,
-            description=" ",
+            description="   ",
             repository_id=rep,
             audit=golden_audit,
         )
@@ -232,7 +322,7 @@ def test_source_record_defensive_errors(
             source_id=sid,
             source_urn=sample_source_urn,
             record_category=SourceRecordCategory.CENSUS,
-            description=" ",
+            description="   ",
             repository_id=rep,
         )
 

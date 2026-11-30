@@ -16,13 +16,13 @@ Reusable Tier-1 and Tier-2 composite building blocks and subpackages (source/, n
 ## Module Inventory & Descriptions
 | Module | Version | Canonical Description |
 | :--- | :--- | :--- |
-| `_coerce.py` | `1.0.0+build.1` | Shared internal coercion and JSON parsing helpers for gda.model.base. |
+| `_coerce.py` | `1.0.0+build.2` | Shared internal coercion and JSON parsing helpers for gda.model.base. |
 | `address.py` | `1.0.0+build.2` | Structured postal address representation using Pydantic dataclasses. |
 | `age.py` | `1.0.0+build.2` | Age record representation using Pydantic dataclasses. |
 | `association.py` | `1.0.0+build.2` | Associated participant representation using Pydantic dataclasses. |
 | `audit.py` | `1.0.0+build.7` | Immutable temporal audit stamping for archive records and entities. |
 | `date.py` | `1.0.0+build.4` | Composite historical event dates and temporal bounding ranges. |
-| `entity.py` | `1.0.0+build.12` | Foundational base entity schemas and lifecycle mixin for domain entities and assets. |
+| `entity.py` | `1.0.0+build.13` | Foundational base entity schemas and lifecycle mixin for domain entities and assets. |
 | `envelope.py` | `1.0.0+build.1` | Administrative collection envelope using Pydantic dataclasses. |
 | `family.py` | `1.0.0+build.2` | Relational value objects representing domestic unions and pedigree linkages. |
 | `geo.py` | `1.0.0+build.1` | Composite geospatial coordinate base structures. |
@@ -36,4 +36,4 @@ Exports: `Address`, `Age`, `AssociatedIndividual`, `AuditStamp`, `BaseEntity`, `
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 459b091156e4100b -->
+<!-- gdrm-hash: 605502d8f6604c6f -->

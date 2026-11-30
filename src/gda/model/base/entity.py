@@ -4,19 +4,26 @@ Foundational base entity schemas and lifecycle mixin for domain entities and ass
 
 Operational Role:
     Defines EntityLifecycleMixin providing unified audit management, tombstone
-    deprecation, and copy-on-write container operations for embedded Note value
-    objects. Defines generic BaseEntity parameterized by AtomID subclasses for
-    canonical domain entities, BaseEntityGUID for primary source/media assets
-    with strict RFC 4122 UUIDv4 validation, and shared entity deserialization
-    helpers (CIU-B3B-001).
+    deprecation, dirty-state tracking (_dirty / mark_clean / mark_dirty),
+    guarded copy-on-write evolution (evolve()), canonical URN updates
+    (update_urn()), and embedded Note container operations. Defines generic
+    BaseEntity parameterized by AtomID subclasses, BaseEntityGUID for primary
+    digital assets with strict RFC 4122 UUIDv4 validation, and shared entity
+    deserialization helpers (CIU-B3B-001).
+
+Classes:
+    EntityLifecycleMixin: Reusable lifecycle, dirty-tracking, evolve(), and note mixin.
+    BaseEntity: Generic archival entity node parameterized by AtomID.
+    BaseEntityGUID: Archival digital asset node keyed by RFC 4122 UUIDv4.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any, Literal, Self, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self, cast
 
 if TYPE_CHECKING:
     import re
@@ -39,7 +46,7 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.util.id import smart
 
-__version__ = "1.0.0+build.12"
+__version__ = "1.0.0+build.13"
 
 __all__ = [
     "BaseEntity",
@@ -143,6 +150,22 @@ def parse_json_object(payload: str, *, entity_name: str) -> dict[str, Any]:
     return data
 
 
+def _validate_entity_evolve_keys(
+    entity: Any,
+    changes: Mapping[str, Any],
+    immutable_fields: frozenset[str],
+) -> None:
+    """Reject read-only or unknown field names passed to EntityLifecycleMixin.evolve()."""
+    valid_fields = {f.name for f in dataclasses.fields(entity)}
+    for key in changes:
+        if key in immutable_fields:
+            raise ModelFormatError(
+                f"Cannot mutate read-only field '{key}' on {entity.__class__.__name__}."
+            )
+        if key not in valid_fields:
+            raise ModelFormatError(f"Unknown field '{key}' for {entity.__class__.__name__}.")
+
+
 def _apply_note_updates(
     note: Note,
     *,
@@ -201,15 +224,74 @@ def _filter_notes(
 
 
 class EntityLifecycleMixin(IntrospectableMixin):
-    """Reusable lifecycle, deprecation, and embedded note management mixin."""
+    """Reusable lifecycle, dirty-tracking, copy-on-write evolve(), and note mixin."""
+
+    _IMMUTABLE_FIELDS: ClassVar[frozenset[str]] = frozenset({"id", "_dirty"})
+    _URN_PATTERN: ClassVar[re.Pattern[str] | None] = None
+    _URN_FORMAT_HINT: ClassVar[str | None] = None
 
     id: Any
     audit: AuditStamp
     tombstone: Any
     notes: list[Note]
+    _dirty: bool
 
     # ==========================================================================
-    # SECTION 1: AUDIT ATTRIBUTE HELPERS
+    # SECTION 1: DIRTY TRACKING & COPY-ON-WRITE EVOLUTION
+    # ==========================================================================
+
+    @property
+    def is_dirty(self) -> bool:
+        """Return True if entity has unpersisted in-memory modifications."""
+        return self._dirty
+
+    def mark_clean(self) -> Self:
+        """Return an immutable copy marking entity as clean (persisted to storage)."""
+        if not self._dirty:
+            return self
+        return cast(Self, replace(cast(Any, self), _dirty=False))
+
+    def mark_dirty(self) -> Self:
+        """Return an immutable copy marking entity as modified in working memory."""
+        if self._dirty:
+            return self
+        return cast(Self, replace(cast(Any, self), _dirty=True))
+
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce field updates for evolve(); subclasses override and delegate via super()."""
+        resolved = dict(changes)
+        if "notes" in resolved and isinstance(resolved["notes"], list):
+            resolved["notes"] = list(resolved["notes"])
+        return resolved
+
+    def evolve(self, **changes: Any) -> Self:
+        """Return a validated copy-on-write snapshot with coerced updates, audit touch, and dirty flag."""
+        if not changes:
+            return self
+        _validate_entity_evolve_keys(self, changes, self._IMMUTABLE_FIELDS)
+        resolved = self._coerce_evolve_changes(dict(changes))
+        if all(resolved[k] == getattr(self, k) for k in resolved):
+            return self
+        if "audit" not in resolved:
+            resolved["audit"] = self.audit.touch(IsoTimestamp(utc_now_iso()))
+        resolved["_dirty"] = True
+        return cast(Self, replace(cast(Any, self), **resolved))
+
+    def update_urn(self, canonical_urn: str) -> Self:
+        """Return a copy with validated canonical_urn, refreshed audit, and dirty flag."""
+        urn_pattern = self._URN_PATTERN
+        if not hasattr(self, "canonical_urn") or urn_pattern is None:
+            raise ModelFormatError(
+                f"{self.__class__.__name__} does not define a canonical_urn contract."
+            )
+        clean_urn = canonical_urn.strip() if canonical_urn else ""
+        if not clean_urn or not urn_pattern.match(clean_urn):
+            hint = f" Must match '{self._URN_FORMAT_HINT}'." if self._URN_FORMAT_HINT else ""
+            raise ModelFormatError(f"Invalid canonical_urn format: '{clean_urn}'.{hint}")
+        return self.evolve(canonical_urn=clean_urn)
+
+    # ==========================================================================
+    # SECTION 2: AUDIT ATTRIBUTE HELPERS
     # ==========================================================================
 
     @property
@@ -228,16 +310,19 @@ class EntityLifecycleMixin(IntrospectableMixin):
         return self.audit.updated_at.value > self.audit.created_at.value
 
     def touch(self, timestamp: IsoTimestamp | None = None) -> Self:
-        """Return a copy with refreshed updated_at timestamp on the audit stamp."""
+        """Return a copy with refreshed updated_at timestamp and dirty flag set."""
         new_ts = timestamp if timestamp is not None else IsoTimestamp(utc_now_iso())
         _logger.debug(
             "Touching entity lifecycle timestamp",
             details={"entity_id": str(self.id), "timestamp": str(new_ts)},
         )
-        return cast(Self, replace(cast(Any, self), audit=self.audit.touch(new_ts)))
+        return cast(
+            Self,
+            replace(cast(Any, self), audit=self.audit.touch(new_ts), _dirty=True),
+        )
 
     # ==========================================================================
-    # SECTION 2: TOMBSTONE ATTRIBUTE HELPERS
+    # SECTION 3: TOMBSTONE ATTRIBUTE HELPERS
     # ==========================================================================
 
     @property
@@ -268,6 +353,7 @@ class EntityLifecycleMixin(IntrospectableMixin):
                 cast(Any, self),
                 audit=self.audit.touch(now_ts),
                 tombstone=new_tombstone,
+                _dirty=True,
             ),
         )
 
@@ -287,11 +373,12 @@ class EntityLifecycleMixin(IntrospectableMixin):
                 cast(Any, self),
                 audit=self.audit.touch(now_ts),
                 tombstone=restored_tombstone,
+                _dirty=True,
             ),
         )
 
     # ==========================================================================
-    # SECTION 3: EMBEDDED NOTE CONTAINER HELPERS
+    # SECTION 4: EMBEDDED NOTE CONTAINER HELPERS
     # ==========================================================================
 
     @property
@@ -312,7 +399,7 @@ class EntityLifecycleMixin(IntrospectableMixin):
         sources: list[SourceID | str] | None = None,
         tags: list[str] | None = None,
     ) -> Self:
-        """Return a copy with an embedded note appended and refreshed audit."""
+        """Return a copy with an embedded note appended, refreshed audit, and dirty flag."""
         existing_ids = [n.note_id for n in self.notes]
         max_seq = smart.max(str(k) for k in existing_ids)
         next_note_id = NoteID(smart.format(SmartIDPrefix.NOT, max_seq + 1, padding=6))
@@ -340,6 +427,7 @@ class EntityLifecycleMixin(IntrospectableMixin):
                 cast(Any, self),
                 audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
                 notes=[*self.notes, new_note],
+                _dirty=True,
             ),
         )
 
@@ -375,6 +463,7 @@ class EntityLifecycleMixin(IntrospectableMixin):
                 cast(Any, self),
                 audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
                 notes=updated_list,
+                _dirty=True,
             ),
         )
 
@@ -399,6 +488,7 @@ class EntityLifecycleMixin(IntrospectableMixin):
                 cast(Any, self),
                 audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
                 notes=filtered,
+                _dirty=True,
             ),
         )
 
@@ -434,7 +524,7 @@ class EntityLifecycleMixin(IntrospectableMixin):
         return results
 
     # ==========================================================================
-    # SECTION 4: SERIALIZATION HELPERS
+    # SECTION 5: SERIALIZATION HELPERS
     # ==========================================================================
 
     def to_dict(self) -> dict[str, Any]:
@@ -459,9 +549,9 @@ class EntityLifecycleMixin(IntrospectableMixin):
         }
 
 
-# ==========================================================================
-# SECTION 5: CANONICAL CONCRETE ENTITY NODES
-# ==========================================================================
+# ==============================================================================
+# SECTION 6: CANONICAL CONCRETE ENTITY NODES
+# ==============================================================================
 
 
 @dataclass(
@@ -469,7 +559,7 @@ class EntityLifecycleMixin(IntrospectableMixin):
     kw_only=True,
 )
 class BaseEntity[ID_T: AtomID](EntityLifecycleMixin):
-    """Generic archival entity node composing identity, audit, tombstone, and notes."""
+    """Generic archival entity node composing identity, audit, tombstone, notes, and dirty flag."""
 
     id: ID_T = Field(..., description="Canonical strongly-typed domain identifier.")
     audit: AuditStamp = Field(..., description="Lifecycle audit metadata.")
@@ -480,6 +570,10 @@ class BaseEntity[ID_T: AtomID](EntityLifecycleMixin):
     notes: list[Note] = Field(
         default_factory=list,
         description="Associated embedded archival research note value objects.",
+    )
+    _dirty: bool = Field(
+        default=False,
+        description="True if entity has unpersisted state changes in working memory.",
     )
 
     def __post_init__(self) -> None:
@@ -515,6 +609,10 @@ class BaseEntityGUID(EntityLifecycleMixin):
     notes: list[Note] = Field(
         default_factory=list,
         description="Associated embedded archival research note value objects.",
+    )
+    _dirty: bool = Field(
+        default=False,
+        description="True if entity has unpersisted state changes in working memory.",
     )
 
     def __post_init__(self) -> None:

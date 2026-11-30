@@ -3,9 +3,13 @@
 Foundational documentary source record base class and reflection serializers.
 
 Operational Role:
-    Defines SourceRecord (the kw_only=True base dataclass inherited by all 32
+    Defines SourceRecord (the kw_only=True base dataclass inherited by all
     concrete documentary source models across the 12 archival domains) along
-    with subclass reflection helpers for recursive dict/JSON round-tripping.
+    with guarded copy-on-write evolution (evolve()) and subclass reflection
+    helpers for recursive dict/JSON round-tripping.
+
+Classes:
+    SourceRecord: Foundational immutable documentary source base dataclass.
 """
 
 from __future__ import annotations
@@ -13,26 +17,35 @@ from __future__ import annotations
 import dataclasses
 import json
 import sys
+from collections.abc import Callable, Iterable, Mapping
 from enum import Enum
-from typing import Any, Self, cast
+from typing import Any, ClassVar, Self, cast
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
+from gda.core.dates import utc_now_iso
 from gda.core.enums import coerce_enum
 from gda.core.enums.sources import SourceRecordCategory
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
+from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import AtomID, MediaID, RepositoryID, SourceID, UUIDv4Str
 from gda.model.atom.scalar import ConfidenceScore, QuayScore
 from gda.model.atom.urn import ArchivalURN
 from gda.model.atom.year import HistoricalYear
-from gda.model.base._coerce import coerce_model_enum, coerce_optional_str, parse_json_payload
+from gda.model.base._coerce import (
+    coerce_id,
+    coerce_model_enum,
+    coerce_optional_str,
+    parse_json_payload,
+)
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
+from gda.model.base.source._helpers import build_source_kwargs, deduplicate_media_ids
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
 
 __all__ = ["SourceRecord"]
 
@@ -120,16 +133,60 @@ def _coerce_subclass_field(cls: type[Any], type_str: str, raw_val: Any) -> Any:
     return raw_val
 
 
-def _deduplicate_media_ids(media_ids: list[MediaID | str] | None) -> list[MediaID]:
-    """Coerce and deduplicate a list of MediaID or UUID string references."""
-    resolved_media: list[MediaID] = []
-    seen_mid: set[MediaID] = set()
-    for item in media_ids or []:
-        mid = item if isinstance(item, MediaID) else MediaID(str(item).strip())
-        if mid not in seen_mid:
-            seen_mid.add(mid)
-            resolved_media.append(mid)
-    return resolved_media
+def _validate_source_evolve_keys(
+    record: SourceRecord,
+    changes: Mapping[str, Any],
+    immutable_fields: frozenset[str],
+) -> None:
+    """Reject read-only or unknown field names passed to SourceRecord.evolve()."""
+    valid_fields = {f.name for f in dataclasses.fields(record)}
+    for key in changes:
+        if key in immutable_fields:
+            raise ModelFormatError(
+                f"Cannot mutate read-only field '{key}' on {record.__class__.__name__}."
+            )
+        if key not in valid_fields:
+            raise ModelFormatError(f"Unknown field '{key}' for {record.__class__.__name__}.")
+
+
+def _coerce_evolve_description(value: Any) -> str:
+    """Normalize a non-blank SourceRecord description during evolve()."""
+    clean = coerce_optional_str(value)
+    if clean is None:
+        raise ModelFormatError("SourceRecord description cannot be empty or whitespace.")
+    return clean
+
+
+def _coerce_evolve_people(value: Any) -> list[AssociatedIndividual]:
+    """Coerce and defensively copy associated_people during evolve()."""
+    return [
+        person
+        if isinstance(person, AssociatedIndividual)
+        else AssociatedIndividual.from_dict(person)
+        for person in (value or [])
+    ]
+
+
+def _coerce_evolve_tombstone(value: Any) -> Tombstone[SourceID] | None:
+    """Coerce an optional Tombstone[SourceID] payload during evolve()."""
+    if value is None:
+        return None
+    if isinstance(value, Tombstone):
+        return value
+    return Tombstone.from_dict(value, id_cls=SourceID)
+
+
+_BASE_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "source_urn": _resolve_archival_urn,
+    "record_category": lambda v: coerce_model_enum(
+        SourceRecordCategory, v, field_name="record_category"
+    ),
+    "description": _coerce_evolve_description,
+    "repository_id": lambda v: coerce_id(v, RepositoryID),
+    "media_ids": deduplicate_media_ids,
+    "associated_people": _coerce_evolve_people,
+    "tombstone": _coerce_evolve_tombstone,
+}
 
 
 @dataclass(
@@ -139,6 +196,8 @@ def _deduplicate_media_ids(media_ids: list[MediaID | str] | None) -> list[MediaI
 )
 class SourceRecord(IntrospectableMixin):
     """Foundational documentary source record base class across all 12 archival domains."""
+
+    _IMMUTABLE_FIELDS: ClassVar[frozenset[str]] = frozenset({"source_id"})
 
     source_id: SourceID = Field(..., description="Canonical UUIDv4 SourceID.")
     source_urn: ArchivalURN = Field(..., description="Validated domain-specific ArchivalURN.")
@@ -188,6 +247,26 @@ class SourceRecord(IntrospectableMixin):
         """Return count of associated individuals."""
         return len(self.associated_people)
 
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce base SourceRecord fields; subclasses override and delegate via super()."""
+        resolved: dict[str, Any] = {}
+        for key, val in changes.items():
+            coercer = _BASE_EVOLVE_COERCERS.get(key)
+            resolved[key] = coercer(val) if coercer is not None else val
+        return resolved
+
+    def evolve(self, **changes: Any) -> Self:
+        """Return a validated copy-on-write snapshot with coerced updates and refreshed audit."""
+        if not changes:
+            return self
+        _validate_source_evolve_keys(self, changes, self._IMMUTABLE_FIELDS)
+        resolved = self._coerce_evolve_changes(dict(changes))
+        if all(resolved[k] == getattr(self, k) for k in resolved):
+            return self
+        if "audit" not in resolved:
+            resolved["audit"] = self.audit.touch(IsoTimestamp(utc_now_iso()))
+        return dataclasses.replace(self, **resolved)
+
     @classmethod
     def _normalize_base_kwargs(
         cls,
@@ -198,49 +277,22 @@ class SourceRecord(IntrospectableMixin):
         description: str,
         repository_id: RepositoryID | str,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual | dict[str, Any]] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
         tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Normalize and validate base SourceRecord parameters for .create() factories."""
-        resolved_sid = (
-            source_id if isinstance(source_id, SourceID) else SourceID(str(source_id).strip())
+        return build_source_kwargs(
+            source_id=source_id,
+            source_urn=source_urn,
+            record_category=record_category,
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
+            tombstone=tombstone,
         )
-        resolved_urn = _resolve_archival_urn(source_urn)
-        resolved_cat = coerce_model_enum(
-            SourceRecordCategory, record_category, field_name="record_category"
-        )
-        clean_desc = coerce_optional_str(description)
-        if clean_desc is None:
-            raise ModelFormatError("SourceRecord description cannot be empty or whitespace.")
-
-        resolved_repo = (
-            repository_id
-            if isinstance(repository_id, RepositoryID)
-            else RepositoryID(str(repository_id).strip())
-        )
-        resolved_audit = audit if audit is not None else AuditStamp.now()
-        resolved_people = [
-            person
-            if isinstance(person, AssociatedIndividual)
-            else AssociatedIndividual.from_dict(person)
-            for person in (associated_people or [])
-        ]
-        resolved_tomb = (
-            Tombstone.from_dict(tombstone, id_cls=SourceID) if tombstone is not None else None
-        )
-
-        return {
-            "source_id": resolved_sid,
-            "source_urn": resolved_urn,
-            "record_category": resolved_cat,
-            "description": clean_desc,
-            "repository_id": resolved_repo,
-            "audit": resolved_audit,
-            "media_ids": _deduplicate_media_ids(media_ids),
-            "associated_people": resolved_people,
-            "tombstone": resolved_tomb,
-        }
 
     @classmethod
     def create(
@@ -304,7 +356,8 @@ class SourceRecord(IntrospectableMixin):
         required = {"source_id", "source_urn", "record_category", "description", "repository_id"}
         if not required.issubset(data.keys()):
             raise ModelFormatError(
-                f"{cls.__name__} payload requires source_id, source_urn, record_category, description, and repository_id."
+                f"{cls.__name__} payload requires source_id, source_urn, "
+                "record_category, description, and repository_id."
             )
 
         raw_audit = data.get("audit")
@@ -344,7 +397,10 @@ class SourceRecord(IntrospectableMixin):
         return cls.from_dict(parse_json_payload(json_str, cls.__name__))
 
     def __str__(self) -> str:
-        return f"{self.__class__.__name__} [{self.record_category.value}] {self.source_urn.value}: {self.description}"
+        return (
+            f"{self.__class__.__name__} [{self.record_category.value}] "
+            f"{self.source_urn.value}: {self.description}"
+        )
 
     def __repr__(self) -> str:
         return (
