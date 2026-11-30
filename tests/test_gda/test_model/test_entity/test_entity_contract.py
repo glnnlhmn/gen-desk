@@ -3,12 +3,13 @@
 Authoritative public interface and contract verification suite for gda.model.entity.
 
 Operational Role:
-    Freezes and validates the 6-submodule topology, 9-symbol __all__ facade,
-    submodule __all__ exports, centralized ENTITY_ID_REGEXES and
-    ENTITY_URN_REGEXES integration from gda.core.types, BaseEntity and
-    IntrospectableMixin inheritance, strict frozen Pydantic dataclass
-    configuration, mandatory lifecycle/dirty-tracking/serialization method
-    contracts, and zero upward dependency leaks.
+    Freezes and validates the submodule topology (including the temporary
+    _compat legacy mutator package scheduled for B5-SUNSET-1 deletion),
+    9-symbol __all__ facade, submodule __all__ exports, centralized
+    ENTITY_ID_REGEXES and ENTITY_URN_REGEXES integration from gda.core.types,
+    BaseEntity and IntrospectableMixin inheritance, strict frozen Pydantic
+    dataclass configuration, mandatory lifecycle/evolve/dirty-tracking/
+    serialization method contracts, and zero upward dependency leaks.
 """
 
 from __future__ import annotations
@@ -32,9 +33,10 @@ from gda.core.introspectable import IntrospectableMixin
 from gda.core.types import ENTITY_ID_REGEXES, ENTITY_URN_REGEXES
 from gda.model.base.entity import BaseEntity
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 _EXPECTED_SUBMODULES = {
+    "_compat",  # Temporary legacy update_* mixins; delete in B5-SUNSET-1.
     "fact",
     "fact_participant",
     "family",
@@ -67,6 +69,7 @@ _ENTITY_CLASSES = (
 
 _REQUIRED_ENTITY_MEMBERS = (
     "create",
+    "evolve",
     "to_dict",
     "from_dict",
     "to_json",
@@ -177,7 +180,7 @@ def test_entity_models_enforce_strict_frozen_pydantic_config(model_cls: type) ->
 def test_entity_classes_implement_required_lifecycle_and_serialization_members(
     entity_cls: type,
 ) -> None:
-    """Verify every entity class exposes the full lifecycle, note, dirty-tracking, and JSON API."""
+    """Verify every entity class exposes the full lifecycle, evolve, note, dirty-tracking, and JSON API."""
     for member in _REQUIRED_ENTITY_MEMBERS:
         assert hasattr(entity_cls, member), (
             f"{entity_cls.__name__} missing required member '{member}'"

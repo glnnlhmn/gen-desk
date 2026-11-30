@@ -3,35 +3,34 @@
 Genealogical individual entity model extending BaseEntity[IndividualID].
 
 Operational Role:
-    Defines Individual representing genealogical personas across the digital archive.
-    Inherits lifecycle management, audit timestamps, soft-deprecation tombstones, and
-    embedded Note collections from BaseEntity[IndividualID]. Incorporates NamePerson
-    for structured onomastic identity, GenderAtom for biological/birth sex classification,
-    temporal vital bounds (EventDate supporting exact, approximate, and BETWEEN ranges),
-    copy-on-write mutators, full dictionary/JSON serialization parity, and explicit
-    in-memory dirty tracking (_dirty).
+    Defines Individual representing genealogical personas across the digital
+    archive. Inherits lifecycle management, dirty tracking, guarded evolve(),
+    audit timestamps, soft-deprecation tombstones, and embedded Note collections
+    from BaseEntity[IndividualID], while temporarily mixing in
+    IndividualLegacyMutatorsMixin for backward-compatible update_* methods.
+
+Classes:
+    Individual: Genealogical individual entity model.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
-from dataclasses import replace
+from collections.abc import Callable, Sequence
 from typing import Any, ClassVar, Self
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.dates import calculate_age_years, parse_iso_date_parts, utc_now_iso
-from gda.core.enums.archival import NoteType
+from gda.core.dates import calculate_age_years, parse_iso_date_parts
 from gda.core.enums.core import Sex
 from gda.core.enums.date import DateModifier
 from gda.core.errors import ModelFormatError, ModelRangeError
 from gda.core.types import ENTITY_ID_REGEXES, ENTITY_URN_REGEXES
-from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.gender import GenderAtom
-from gda.model.atom.id import IndividualID, LocationID, NoteID, SiteID
+from gda.model.atom.id import IndividualID, LocationID, SiteID
+from gda.model.base._coerce import coerce_id
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.entity import (
@@ -43,8 +42,9 @@ from gda.model.base.entity import (
 from gda.model.base.name import NamePerson
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
+from gda.model.entity._compat.individual import IndividualLegacyMutatorsMixin
 
-__version__ = "1.0.0+build.9"
+__version__ = "1.0.0+build.10"
 
 __all__ = ["Individual"]
 
@@ -137,6 +137,16 @@ def _validate_vital_bounds(ind: Individual) -> None:
         )
 
 
+_INDIVIDUAL_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "name": _resolve_person_name,
+    "gender": _resolve_gender,
+    "birth_date": _resolve_vital_date,
+    "death_date": _resolve_vital_date,
+    "birth_place_id": _resolve_place_id,
+    "death_place_id": _resolve_place_id,
+}
+
+
 # ==============================================================================
 # INDIVIDUAL DOMAIN ENTITY
 # ==============================================================================
@@ -147,7 +157,7 @@ def _validate_vital_bounds(ind: Individual) -> None:
     config=ConfigDict(frozen=True, extra="forbid", strict=True),
     kw_only=True,
 )
-class Individual(BaseEntity[IndividualID]):
+class Individual(BaseEntity[IndividualID], IndividualLegacyMutatorsMixin):
     """Genealogical individual record capturing intrinsic identity, vital bounds, and anchors."""
 
     name: NamePerson = Field(
@@ -181,13 +191,10 @@ class Individual(BaseEntity[IndividualID]):
         default=True,
         description="Death status flag; distinguishes confirmed deceased from living individuals.",
     )
-    _dirty: bool = Field(
-        default=False,
-        description="True if entity has unpersisted state changes in working memory.",
-    )
 
     _ID_PATTERN: ClassVar[re.Pattern[str]] = _INDIVIDUAL_ID_PATTERN
     _URN_PATTERN: ClassVar[re.Pattern[str]] = _INDIVIDUAL_URN_PATTERN
+    _URN_FORMAT_HINT: ClassVar[str] = "urn:gda:ind:<slug>"
 
     def __post_init__(self) -> None:
         """Enforce domain invariants, regex formatting, and boundary guards."""
@@ -199,7 +206,7 @@ class Individual(BaseEntity[IndividualID]):
             urn_pattern=self._URN_PATTERN,
             entity_name="Individual",
             id_format_hint="IND-######",
-            urn_format_hint="urn:gda:ind:<slug>",
+            urn_format_hint=self._URN_FORMAT_HINT,
         )
         _validate_vital_bounds(self)
 
@@ -246,11 +253,6 @@ class Individual(BaseEntity[IndividualID]):
     def alternate_names(self) -> list[str]:
         """Backward-compatibility accessor returning aliases list."""
         return self.name.aliases
-
-    @property
-    def is_dirty(self) -> bool:
-        """Return True if entity has unpersisted in-memory modifications."""
-        return self._dirty
 
     @property
     def birth_year(self) -> int | None:
@@ -308,14 +310,8 @@ class Individual(BaseEntity[IndividualID]):
         is_deceased: bool | None = None,
     ) -> Individual:
         """Factory constructor instantiating a validated Individual entity."""
-        resolved_id = (
-            individual_id
-            if isinstance(individual_id, IndividualID)
-            else IndividualID(individual_id)
-        )
-
         return cls(
-            id=resolved_id,
+            id=coerce_id(individual_id, IndividualID),
             name=_resolve_person_name(name),
             canonical_urn=canonical_urn.strip() if canonical_urn else "",
             gender=_resolve_gender(gender),
@@ -327,184 +323,36 @@ class Individual(BaseEntity[IndividualID]):
             audit=audit if audit is not None else AuditStamp.now(),
             tombstone=tombstone if tombstone is not None else Tombstone[IndividualID](),
             notes=list(notes) if notes is not None else [],
-            _dirty=False,
         )
 
     # ==========================================================================
-    # COPY-ON-WRITE MUTATORS
+    # EVOLUTION COERCION & DOMAIN VERBS
     # ==========================================================================
 
-    def mark_clean(self) -> Self:
-        """Return a new immutable copy marking entity as clean (persisted to storage)."""
-        if not self._dirty:
-            return self
-        return replace(self, _dirty=False)
-
-    def mark_dirty(self) -> Self:
-        """Return a new immutable copy marking entity as modified in memory."""
-        if self._dirty:
-            return self
-        return replace(self, _dirty=True)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce Individual-specific fields prior to BaseEntity.evolve() replacement."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _INDIVIDUAL_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     def add_alias(self, alias: str) -> Self:
         """Return a new immutable copy with unique alias appended to naming value object."""
-        updated_name = self.name.add_alias(alias)
-        if updated_name is self.name:
-            return self
-        return replace(
-            self,
-            name=updated_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self.evolve(name=self.name.add_alias(alias))
 
     def remove_alias(self, alias: str) -> Self:
         """Return a new immutable copy with alias removed from naming value object."""
-        updated_name = self.name.remove_alias(alias)
-        if updated_name is self.name:
-            return self
-        return replace(
-            self,
-            name=updated_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self.evolve(name=self.name.remove_alias(alias))
 
     def add_married(self, married_name: str) -> Self:
         """Return a new immutable copy with unique married surname appended."""
-        updated_name = self.name.add_married(married_name)
-        if updated_name is self.name:
-            return self
-        return replace(
-            self,
-            name=updated_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self.evolve(name=self.name.add_married(married_name))
 
     def remove_married(self, married_name: str) -> Self:
         """Return a new immutable copy with married surname removed."""
-        updated_name = self.name.remove_married(married_name)
-        if updated_name is self.name:
-            return self
-        return replace(
-            self,
-            name=updated_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_name(self, name: NamePerson | str) -> Self:
-        """Return a new immutable copy with updated onomastic personal name."""
-        new_name = _resolve_person_name(name)
-        if new_name == self.name:
-            return self
-        return replace(
-            self,
-            name=new_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_gender(self, gender: GenderAtom | Sex | str) -> Self:
-        """Return a new immutable copy with updated gender at birth atom."""
-        res_gender = _resolve_gender(gender)
-        if res_gender == self.gender:
-            return self
-        return replace(
-            self,
-            gender=res_gender,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_birth(
-        self,
-        birth_date: EventDate | str | dict[str, Any] | None = None,
-        birth_place_id: LocationID | SiteID | str | None = None,
-    ) -> Self:
-        """Return a new immutable copy with updated birth event bounds."""
-        resolved_date = _resolve_vital_date(birth_date)
-        final_date = resolved_date if resolved_date is not None else self.birth_date
-        final_place = (
-            _resolve_place_id(birth_place_id) if birth_place_id is not None else self.birth_place_id
-        )
-
-        if final_date == self.birth_date and final_place == self.birth_place_id:
-            return self
-
-        return replace(
-            self,
-            birth_date=final_date,
-            birth_place_id=final_place,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_death(
-        self,
-        death_date: EventDate | str | dict[str, Any] | None = None,
-        death_place_id: LocationID | SiteID | str | None = None,
-        is_deceased: bool = True,
-    ) -> Self:
-        """Return a new immutable copy with updated death event bounds."""
-        resolved_date = _resolve_vital_date(death_date)
-        final_date = resolved_date if resolved_date is not None else self.death_date
-        final_place = (
-            _resolve_place_id(death_place_id) if death_place_id is not None else self.death_place_id
-        )
-
-        if (
-            final_date == self.death_date
-            and final_place == self.death_place_id
-            and is_deceased == self.is_deceased
-        ):
-            return self
-
-        return replace(
-            self,
-            death_date=final_date,
-            death_place_id=final_place,
-            is_deceased=is_deceased,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_urn(self, canonical_urn: str) -> Self:
-        """Return a new immutable copy with updated canonical URN."""
-        clean_urn = canonical_urn.strip() if canonical_urn else ""
-        if not clean_urn or not self._URN_PATTERN.match(clean_urn):
-            raise ModelFormatError(
-                f"Invalid canonical_urn format: '{clean_urn}'. Must match 'urn:gda:ind:<slug>'."
-            )
-        if clean_urn == self.canonical_urn:
-            return self
-        return replace(
-            self,
-            canonical_urn=clean_urn,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_note(
-        self,
-        note_id: NoteID | str,
-        text: str | None = None,
-        title: str | None = None,
-        note_type: NoteType | str | None = None,
-        tags: list[str] | None = None,
-    ) -> Self:
-        """Return a new immutable copy with the targeted embedded note updated."""
-        updated = super().update_note(
-            note_id=note_id,
-            text=text,
-            title=title,
-            note_type=note_type,
-            tags=tags,
-        )
-        if updated is self:
-            return self
-        return replace(updated, _dirty=True)
+        return self.evolve(name=self.name.remove_married(married_name))
 
     # ==========================================================================
     # SERIALIZATION
@@ -580,7 +428,6 @@ class Individual(BaseEntity[IndividualID]):
         return cls.from_dict(parse_json_object(payload, entity_name="Individual"))
 
     def __str__(self) -> str:
-        """Render concise human-readable individual summary."""
         dates: list[str] = []
         if self.birth_date:
             dates.append(f"b. {self.birth_date}")

@@ -5,31 +5,31 @@ Genealogical family entity model representing nuclear and domestic relations.
 Operational Role:
     Defines the Family domain entity representing conjugal unions, parental
     partnerships, and child lineage attachments across the digital archive.
-    Inherits lifecycle management, audit stamps, soft-deprecation tombstones,
-    and embedded Note collections from BaseEntity[FamilyID]. Incorporates
-    FamilyUnion for union lifecycle bounds, ChildLink for filiation pedigree
-    links, copy-on-write mutators, full serialization parity, and explicit
-    in-memory dirty tracking (_dirty).
+    Inherits lifecycle management, dirty tracking, guarded evolve(), audit
+    stamps, soft-deprecation tombstones, and embedded Note collections from
+    BaseEntity[FamilyID], while temporarily mixing in FamilyLegacyMutatorsMixin
+    for backward-compatible union update_* methods through Batch 5.
+
+Classes:
+    Family: Genealogical family nexus entity model.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
-from dataclasses import replace
+from collections.abc import Callable, Sequence
 from typing import Any, ClassVar, Self
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.dates import parse_iso_date_parts, utc_now_iso
-from gda.core.enums.archival import NoteType
+from gda.core.dates import parse_iso_date_parts
 from gda.core.enums.vital import PedigreeType, UnionDissolutionType, UnionType
 from gda.core.errors import ModelFormatError
 from gda.core.types import ENTITY_ID_REGEXES, ENTITY_URN_REGEXES
-from gda.model.atom.date import IsoTimestamp
-from gda.model.atom.id import FamilyID, IndividualID, NoteID
+from gda.model.atom.id import FamilyID, IndividualID
+from gda.model.base._coerce import coerce_id
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate, TimePeriod
 from gda.model.base.entity import (
@@ -41,8 +41,9 @@ from gda.model.base.entity import (
 from gda.model.base.family import ChildLink, FamilyUnion
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
+from gda.model.entity._compat.family import FamilyLegacyMutatorsMixin
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 __all__ = ["Family"]
 
@@ -61,7 +62,7 @@ def _resolve_partner_ids(
     """Coerce an optional sequence of IndividualID or string tokens into IndividualIDs."""
     if partner_ids is None:
         return []
-    return [pid if isinstance(pid, IndividualID) else IndividualID(pid) for pid in partner_ids]
+    return [coerce_id(pid, IndividualID) for pid in partner_ids]
 
 
 def _resolve_union(union: FamilyUnion | dict[str, Any] | None) -> FamilyUnion:
@@ -122,6 +123,13 @@ def _validate_family_relations(fam: Family) -> None:
         )
 
 
+_FAMILY_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "union": _resolve_union,
+    "partner_ids": _resolve_partner_ids,
+    "children": _resolve_children_payload,
+}
+
+
 # ==============================================================================
 # FAMILY DOMAIN ENTITY
 # ==============================================================================
@@ -132,7 +140,7 @@ def _validate_family_relations(fam: Family) -> None:
     config=ConfigDict(frozen=True, extra="forbid", strict=True),
     kw_only=True,
 )
-class Family(BaseEntity[FamilyID]):
+class Family(BaseEntity[FamilyID], FamilyLegacyMutatorsMixin):
     """Genealogical family nexus binding partners, children, and union state."""
 
     canonical_urn: str = Field(
@@ -151,13 +159,10 @@ class Family(BaseEntity[FamilyID]):
         default_factory=list,
         description="Ordered list of child links with lineage pedigree classifications.",
     )
-    _dirty: bool = Field(
-        default=False,
-        description="True if entity has unpersisted state changes in working memory.",
-    )
 
     _ID_PATTERN: ClassVar[re.Pattern[str]] = _FAMILY_ID_PATTERN
     _URN_PATTERN: ClassVar[re.Pattern[str]] = _FAMILY_URN_PATTERN
+    _URN_FORMAT_HINT: ClassVar[str] = "urn:gda:fam:<slug>"
 
     def __post_init__(self) -> None:
         """Enforce domain invariants, relational uniqueness, and boundary guards."""
@@ -169,7 +174,7 @@ class Family(BaseEntity[FamilyID]):
             urn_pattern=self._URN_PATTERN,
             entity_name="Family",
             id_format_hint="FAM-######",
-            urn_format_hint="urn:gda:fam:<slug>",
+            urn_format_hint=self._URN_FORMAT_HINT,
         )
         _validate_family_relations(self)
 
@@ -191,11 +196,6 @@ class Family(BaseEntity[FamilyID]):
     def child_count(self) -> int:
         """Total number of registered children in the family unit."""
         return len(self.children)
-
-    @property
-    def is_dirty(self) -> bool:
-        """Return True if entity has unpersisted in-memory modifications."""
-        return self._dirty
 
     @property
     def union_type(self) -> UnionType:
@@ -256,10 +256,8 @@ class Family(BaseEntity[FamilyID]):
         notes: Sequence[Note] | None = None,
     ) -> Family:
         """Factory constructor instantiating a validated Family entity."""
-        resolved_id = family_id if isinstance(family_id, FamilyID) else FamilyID(family_id)
-
         return cls(
-            id=resolved_id,
+            id=coerce_id(family_id, FamilyID),
             canonical_urn=canonical_urn.strip() if canonical_urn else "",
             partner_ids=_resolve_partner_ids(partner_ids),
             children=_resolve_children_payload(children),
@@ -267,61 +265,33 @@ class Family(BaseEntity[FamilyID]):
             audit=audit if audit is not None else AuditStamp.now(),
             tombstone=tombstone if tombstone is not None else Tombstone[FamilyID](),
             notes=list(notes) if notes is not None else [],
-            _dirty=False,
         )
 
     # ==========================================================================
-    # COPY-ON-WRITE MUTATORS
+    # EVOLUTION COERCION & DOMAIN VERBS
     # ==========================================================================
 
-    def mark_clean(self) -> Self:
-        """Return a new immutable copy marking entity as clean (persisted to storage)."""
-        if not self._dirty:
-            return self
-        return replace(self, _dirty=False)
-
-    def mark_dirty(self) -> Self:
-        """Return a new immutable copy marking entity as modified in memory."""
-        if self._dirty:
-            return self
-        return replace(self, _dirty=True)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce Family-specific fields prior to BaseEntity.evolve() replacement."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _FAMILY_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     def add_partner(self, partner_id: IndividualID | str) -> Self:
         """Return a new immutable copy appending a partner IndividualID."""
-        resolved_pid = (
-            partner_id if isinstance(partner_id, IndividualID) else IndividualID(partner_id)
-        )
+        resolved_pid = coerce_id(partner_id, IndividualID)
         if resolved_pid in self.partner_ids:
             return self
-
-        if len(self.partner_ids) >= 2:
-            raise ModelFormatError("Family partner_ids cannot exceed 2 partners.")
-
-        if resolved_pid in self.child_ids:
-            raise ModelFormatError(
-                "An individual cannot be both a partner and a child within the same family unit."
-            )
-
-        return replace(
-            self,
-            partner_ids=[*self.partner_ids, resolved_pid],
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self.evolve(partner_ids=[*self.partner_ids, resolved_pid])
 
     def remove_partner(self, partner_id: IndividualID | str) -> Self:
         """Return a new immutable copy with target partner removed."""
         target_str = str(partner_id)
         filtered = [pid for pid in self.partner_ids if pid.value != target_str]
-        if len(filtered) == len(self.partner_ids):
-            return self
-
-        return replace(
-            self,
-            partner_ids=filtered,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self.evolve(partner_ids=filtered)
 
     def add_child(
         self,
@@ -330,11 +300,6 @@ class Family(BaseEntity[FamilyID]):
     ) -> Self:
         """Return a new immutable copy appending a ChildLink."""
         new_link = ChildLink.create(child_id=child_id, pedigree=pedigree)
-
-        if new_link.child_id in self.partner_ids:
-            raise ModelFormatError(
-                "An individual cannot be both a partner and a child within the same family unit."
-            )
 
         for existing in self.children:
             if existing.child_id == new_link.child_id:
@@ -345,26 +310,13 @@ class Family(BaseEntity[FamilyID]):
                     "Use update_child_pedigree instead."
                 )
 
-        return replace(
-            self,
-            children=[*self.children, new_link],
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self.evolve(children=[*self.children, new_link])
 
     def remove_child(self, child_id: IndividualID | str) -> Self:
         """Return a new immutable copy with target child removed."""
         target_str = str(child_id)
         filtered = [c for c in self.children if c.child_id.value != target_str]
-        if len(filtered) == len(self.children):
-            return self
-
-        return replace(
-            self,
-            children=filtered,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self.evolve(children=filtered)
 
     def update_child_pedigree(
         self,
@@ -379,130 +331,14 @@ class Family(BaseEntity[FamilyID]):
         for c in self.children:
             if c.child_id.value == target_str:
                 found = True
-                new_c = c.update_pedigree(pedigree)
-                updated_links.append(new_c)
+                updated_links.append(c.update_pedigree(pedigree))
             else:
                 updated_links.append(c)
 
         if not found:
             raise ModelFormatError(f"Child '{target_str}' not found in family children.")
 
-        if updated_links == self.children:
-            return self
-
-        return replace(
-            self,
-            children=updated_links,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_union(self, union: FamilyUnion) -> Self:
-        """Return a new immutable copy with updated FamilyUnion composite."""
-        if union == self.union:
-            return self
-        return replace(
-            self,
-            union=union,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_union_type(self, union_type: UnionType | str) -> Self:
-        """Return a new immutable copy with updated union formation type."""
-        new_union = self.union.update_type(union_type)
-        if new_union is self.union:
-            return self
-        return replace(
-            self,
-            union=new_union,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_dissolution(self, dissolution_type: UnionDissolutionType | str | None) -> Self:
-        """Return a new immutable copy with updated union dissolution type."""
-        new_union = self.union.update_dissolution(dissolution_type)
-        if new_union is self.union:
-            return self
-        return replace(
-            self,
-            union=new_union,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_period(self, period: TimePeriod | None) -> Self:
-        """Return a new immutable copy with updated union temporal period."""
-        new_union = self.union.update_period(period)
-        if new_union is self.union:
-            return self
-        return replace(
-            self,
-            union=new_union,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_marriage_date(self, date: EventDate | str | None) -> Self:
-        """Return a new immutable copy with updated union inception date."""
-        new_union = self.union.update_marriage_date(date)
-        if new_union is self.union:
-            return self
-        return replace(
-            self,
-            union=new_union,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_dissolution_date(self, date: EventDate | str | None) -> Self:
-        """Return a new immutable copy with updated union dissolution date."""
-        new_union = self.union.update_dissolution_date(date)
-        if new_union is self.union:
-            return self
-        return replace(
-            self,
-            union=new_union,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_urn(self, canonical_urn: str) -> Self:
-        """Return a new immutable copy with updated canonical URN."""
-        clean_urn = canonical_urn.strip() if canonical_urn else ""
-        if not clean_urn or not self._URN_PATTERN.match(clean_urn):
-            raise ModelFormatError(
-                f"Invalid canonical_urn format: '{clean_urn}'. Must match 'urn:gda:fam:<slug>'."
-            )
-        if clean_urn == self.canonical_urn:
-            return self
-        return replace(
-            self,
-            canonical_urn=clean_urn,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_note(
-        self,
-        note_id: NoteID | str,
-        text: str | None = None,
-        title: str | None = None,
-        note_type: NoteType | str | None = None,
-        tags: list[str] | None = None,
-    ) -> Self:
-        """Return a new immutable copy with the targeted embedded note updated."""
-        updated = super().update_note(
-            note_id=note_id,
-            text=text,
-            title=title,
-            note_type=note_type,
-            tags=tags,
-        )
-        if updated is self:
-            return self
-        return replace(updated, _dirty=True)
+        return self.evolve(children=updated_links)
 
     # ==========================================================================
     # SERIALIZATION
@@ -554,7 +390,6 @@ class Family(BaseEntity[FamilyID]):
         return cls.from_dict(parse_json_object(payload, entity_name="Family"))
 
     def __str__(self) -> str:
-        """Render concise human-readable family summary."""
         partner_str = " & ".join(p.value for p in self.partner_ids) if self.partner_ids else "None"
         union_summary = f"[{self.union.union_type.value}"
         if self.union.dissolution_type:

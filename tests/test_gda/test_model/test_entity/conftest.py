@@ -4,9 +4,10 @@ Shared pytest fixtures and entity helpers for the gda.model.entity suite.
 
 Operational Role:
     Centralizes domain entity fixtures (Fact, Family, Individual, Location,
-    Site, citations, names, notes, and date bounds) and entity-specific
-    dirty-state mutator assertion helpers. Inherits shared model fixtures and
-    assert_model_frozen_attr from tests/test_gda/test_model/conftest.py.
+    Organization, Site, citations, names, notes, and date bounds) and
+    entity-specific dirty-state mutator assertion helpers. Inherits shared
+    model fixtures and assert_model_frozen_attr from
+    tests/test_gda/test_model/conftest.py.
 """
 
 from __future__ import annotations
@@ -20,6 +21,7 @@ from gda.core.enums.archival import NoteType
 from gda.core.enums.core import AssociatedRole, FactType
 from gda.core.enums.date import DateModifier
 from gda.core.enums.location import JurisdictionCategory
+from gda.core.enums.orgs import OrganizationCategory
 from gda.core.enums.site import SiteType
 from gda.core.enums.vital import HistoricNameType, PedigreeType, UnionDissolutionType, UnionType
 from gda.model.atom.date import DateString
@@ -30,6 +32,7 @@ from gda.model.atom.id import (
     FamilyID,
     IndividualID,
     LocationID,
+    OrganizationID,
     SiteID,
 )
 from gda.model.base.address import Address
@@ -44,9 +47,10 @@ from gda.model.entity.fact import Fact, FactParticipant
 from gda.model.entity.family import Family
 from gda.model.entity.individual import Individual
 from gda.model.entity.location import Location
+from gda.model.entity.organization import Organization
 from gda.model.entity.site import Site
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 
 def assert_frozen_and_dirty_cycle(entity: Any, mutator: Callable[[Any], Any]) -> Any:
@@ -328,4 +332,21 @@ def golden_site(
         coordinates=coords,
         period=golden_period,
         is_active=False,
+    )
+
+
+@pytest.fixture
+def valid_organization(golden_audit: AuditStamp, golden_period: TimePeriod) -> Organization:
+    """Fixture providing a complete standard Organization instance."""
+    return Organization.create(
+        org_id=OrganizationID("ORG-000411"),
+        name="VFW Post 411",
+        category=OrganizationCategory.VETERANS,
+        canonical_urn="urn:gda:org:us:nh:concord:vfw_post_411",
+        parent_org_id=OrganizationID("ORG-000001"),
+        location_id=LocationID("LOC-000004"),
+        meeting_site_id=SiteID("SID-000001"),
+        period=golden_period,
+        is_active=True,
+        audit=golden_audit,
     )

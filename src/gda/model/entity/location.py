@@ -5,33 +5,31 @@ Jurisdictional boundary and administrative entity model.
 Operational Role:
     Defines the Location domain entity representing administrative jurisdictions
     (countries, statoids, counties, civil townships, municipalities, unincorporated
-    places). Inherits lifecycle management, audit timestamps, soft-deprecation
-    tombstones, and copy-on-write embedded Note collections from
-    BaseEntity[LocationID]. Incorporates NameThing for canonical and historical
-    naming, Coordinates from gda.model.base.geo, explicit dirty state tracking
-    (_dirty), and full dictionary/JSON serialization parity.
+    places). Inherits lifecycle management, dirty tracking, guarded evolve(),
+    audit timestamps, soft-deprecation tombstones, and embedded Note collections
+    from BaseEntity[LocationID], while temporarily mixing in
+    LocationLegacyMutatorsMixin for backward-compatible scalar update_* methods.
+
+Classes:
+    Location: Administrative jurisdiction entity model.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
-from dataclasses import replace
+from collections.abc import Callable, Sequence
 from typing import Any, ClassVar, Self
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.dates import utc_now_iso
-from gda.core.enums.archival import NoteType
 from gda.core.enums.location import JurisdictionCategory
 from gda.core.enums.vital import HistoricNameType
 from gda.core.errors import ModelFormatError
 from gda.core.types import ENTITY_ID_REGEXES, ENTITY_URN_REGEXES
-from gda.model.atom.date import IsoTimestamp
-from gda.model.atom.id import LocationID, NoteID
-from gda.model.base._coerce import coerce_model_enum
+from gda.model.atom.id import LocationID
+from gda.model.base._coerce import coerce_id, coerce_model_enum, coerce_optional_id
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import TimePeriod
 from gda.model.base.entity import (
@@ -44,8 +42,9 @@ from gda.model.base.geo import Coordinates
 from gda.model.base.name import HistoricVariant, NameThing
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
+from gda.model.entity._compat.location import LocationLegacyMutatorsMixin
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.7"
 
 __all__ = ["Location"]
 
@@ -78,7 +77,7 @@ def _resolve_location_id_list(
     """Coerce an optional sequence of LocationID or string tokens into LocationIDs."""
     if items is None:
         return []
-    return [item if isinstance(item, LocationID) else LocationID(item) for item in items]
+    return [coerce_id(item, LocationID) for item in items]
 
 
 def _coerce_optional_period(raw: Any) -> TimePeriod | None:
@@ -115,6 +114,15 @@ def _validate_location_relations(loc: Location) -> None:
         raise ModelFormatError("Duplicate entries found in successor_ids.")
 
 
+_LOCATION_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "name": _resolve_location_name,
+    "category": lambda v: coerce_model_enum(JurisdictionCategory, v, field_name="category"),
+    "parent_id": lambda v: coerce_optional_id(v, LocationID),
+    "predecessor_ids": _resolve_location_id_list,
+    "successor_ids": _resolve_location_id_list,
+}
+
+
 # ==============================================================================
 # LOCATION DOMAIN ENTITY
 # ==============================================================================
@@ -125,7 +133,7 @@ def _validate_location_relations(loc: Location) -> None:
     config=ConfigDict(frozen=True, extra="forbid", strict=True),
     kw_only=True,
 )
-class Location(BaseEntity[LocationID]):
+class Location(BaseEntity[LocationID], LocationLegacyMutatorsMixin):
     """Administrative jurisdiction entity representing a civil territory or government body."""
 
     name: NameThing = Field(
@@ -165,13 +173,10 @@ class Location(BaseEntity[LocationID]):
     coordinates: Coordinates | None = Field(
         default=None, description="Centroid or benchmark spatial coordinates."
     )
-    _dirty: bool = Field(
-        default=False,
-        description="True if entity has unpersisted state changes in working memory.",
-    )
 
     _ID_PATTERN: ClassVar[re.Pattern[str]] = _LOCATION_ID_PATTERN
     _URN_PATTERN: ClassVar[re.Pattern[str]] = _LOCATION_URN_PATTERN
+    _URN_FORMAT_HINT: ClassVar[str] = "urn:gda:loc:<namespace>"
 
     def __post_init__(self) -> None:
         """Enforce domain invariants, relational integrity, and boundary checks."""
@@ -183,7 +188,7 @@ class Location(BaseEntity[LocationID]):
             urn_pattern=self._URN_PATTERN,
             entity_name="Location",
             id_format_hint="LOC-######",
-            urn_format_hint="urn:gda:loc:<namespace>",
+            urn_format_hint=self._URN_FORMAT_HINT,
         )
         _validate_location_relations(self)
 
@@ -195,11 +200,6 @@ class Location(BaseEntity[LocationID]):
     def canonical_name(self) -> str:
         """Forward standardized canonical modern string."""
         return self.name.canonical
-
-    @property
-    def is_dirty(self) -> bool:
-        """Return True if entity has unpersisted in-memory modifications."""
-        return self._dirty
 
     @property
     def aliases(self) -> list[str]:
@@ -249,74 +249,43 @@ class Location(BaseEntity[LocationID]):
         coordinates: Coordinates | None = None,
     ) -> Location:
         """Factory constructor instantiating a validated Location entity."""
-        resolved_id = (
-            location_id if isinstance(location_id, LocationID) else LocationID(location_id)
-        )
-        resolved_name = _resolve_location_name(name)
-        resolved_cat = coerce_model_enum(JurisdictionCategory, category, field_name="category")
-        resolved_parent = (
-            parent_id
-            if parent_id is None or isinstance(parent_id, LocationID)
-            else LocationID(parent_id)
-        )
-
         return cls(
-            id=resolved_id,
-            name=resolved_name,
-            category=resolved_cat,
+            id=coerce_id(location_id, LocationID),
+            name=_resolve_location_name(name),
+            category=coerce_model_enum(JurisdictionCategory, category, field_name="category"),
             canonical_urn=canonical_urn.strip() if canonical_urn else "",
             audit=audit if audit is not None else AuditStamp.now(),
             tombstone=tombstone if tombstone is not None else Tombstone[LocationID](),
             notes=list(notes) if notes is not None else [],
-            parent_id=resolved_parent,
+            parent_id=coerce_optional_id(parent_id, LocationID),
             predecessor_ids=_resolve_location_id_list(predecessor_ids),
             successor_ids=_resolve_location_id_list(successor_ids),
             is_primary_local_authority=is_primary_local_authority,
             is_unincorporated=is_unincorporated,
             period=period,
             coordinates=coordinates,
-            _dirty=False,
         )
 
     # ==========================================================================
-    # COPY-ON-WRITE MUTATORS
+    # EVOLUTION COERCION & DOMAIN VERBS
     # ==========================================================================
 
-    def mark_clean(self) -> Self:
-        """Return a new immutable copy marking entity as clean (persisted to storage)."""
-        if not self._dirty:
-            return self
-        return replace(self, _dirty=False)
-
-    def mark_dirty(self) -> Self:
-        """Return a new immutable copy marking entity as modified in memory."""
-        if self._dirty:
-            return self
-        return replace(self, _dirty=True)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce Location-specific fields prior to BaseEntity.evolve() replacement."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _LOCATION_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     def add_alias(self, alias: str) -> Self:
         """Return a new immutable copy with unique alias appended to naming value object."""
-        updated_name = self.name.add_alias(alias)
-        if updated_name is self.name:
-            return self
-        return replace(
-            self,
-            name=updated_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self.evolve(name=self.name.add_alias(alias))
 
     def remove_alias(self, alias: str) -> Self:
         """Return a new immutable copy with alias removed from naming value object."""
-        updated_name = self.name.remove_alias(alias)
-        if updated_name is self.name:
-            return self
-        return replace(
-            self,
-            name=updated_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self.evolve(name=self.name.remove_alias(alias))
 
     def add_historic_variant(
         self,
@@ -334,204 +303,37 @@ class Location(BaseEntity[LocationID]):
             valid_period=valid_period,
             comment=comment,
         )
-        return replace(
-            self,
-            name=updated_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self.evolve(name=updated_name)
 
     def remove_historic_variant(self, raw: str) -> Self:
         """Return a new immutable copy removing matching historic naming phase by raw text."""
-        updated_name = self.name.remove_historic_variant(raw)
-        if updated_name is self.name:
-            return self
-        return replace(
-            self,
-            name=updated_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_name(self, name: NameThing | str) -> Self:
-        """Return a new immutable copy with updated naming value object."""
-        new_name = _resolve_location_name(name)
-        if new_name == self.name:
-            return self
-        return replace(
-            self,
-            name=new_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_category(self, category: JurisdictionCategory | str) -> Self:
-        """Return a new immutable copy with updated jurisdictional category."""
-        res_cat = coerce_model_enum(JurisdictionCategory, category, field_name="category")
-        if res_cat == self.category:
-            return self
-        return replace(
-            self,
-            category=res_cat,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_parent(self, parent_id: LocationID | str | None) -> Self:
-        """Return a new immutable copy with updated parent jurisdiction."""
-        res_parent = (
-            parent_id
-            if parent_id is None or isinstance(parent_id, LocationID)
-            else LocationID(parent_id)
-        )
-        if res_parent == self.id:
-            raise ModelFormatError("Location cannot be its own parent.")
-        if res_parent == self.parent_id:
-            return self
-        return replace(
-            self,
-            parent_id=res_parent,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_urn(self, canonical_urn: str) -> Self:
-        """Return a new immutable copy with updated canonical URN."""
-        clean_urn = canonical_urn.strip() if canonical_urn else ""
-        if not clean_urn or not self._URN_PATTERN.match(clean_urn):
-            raise ModelFormatError(
-                f"Invalid canonical_urn format: '{clean_urn}'. Must match 'urn:gda:loc:<namespace>'."
-            )
-        if clean_urn == self.canonical_urn:
-            return self
-        return replace(
-            self,
-            canonical_urn=clean_urn,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_authority(self, is_primary_local_authority: bool) -> Self:
-        """Return a new immutable copy with updated primary local record-keeping authority flag."""
-        if is_primary_local_authority == self.is_primary_local_authority:
-            return self
-        return replace(
-            self,
-            is_primary_local_authority=is_primary_local_authority,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_unincorporated(self, is_unincorporated: bool) -> Self:
-        """Return a new immutable copy with updated municipal incorporation flag."""
-        if is_unincorporated == self.is_unincorporated:
-            return self
-        return replace(
-            self,
-            is_unincorporated=is_unincorporated,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self.evolve(name=self.name.remove_historic_variant(raw))
 
     def add_predecessor(self, predecessor_id: LocationID | str) -> Self:
         """Return a new immutable copy with unique predecessor jurisdiction appended."""
-        res_id = (
-            predecessor_id if isinstance(predecessor_id, LocationID) else LocationID(predecessor_id)
-        )
-        if res_id == self.id:
-            raise ModelFormatError("Location cannot reference itself in predecessor_ids.")
+        res_id = coerce_id(predecessor_id, LocationID)
         if res_id in self.predecessor_ids:
             return self
-        return replace(
-            self,
-            predecessor_ids=[*self.predecessor_ids, res_id],
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self.evolve(predecessor_ids=[*self.predecessor_ids, res_id])
 
     def remove_predecessor(self, predecessor_id: LocationID | str) -> Self:
         """Return a new immutable copy with predecessor jurisdiction removed."""
-        res_id = (
-            predecessor_id if isinstance(predecessor_id, LocationID) else LocationID(predecessor_id)
-        )
+        res_id = coerce_id(predecessor_id, LocationID)
         filtered = [pid for pid in self.predecessor_ids if pid != res_id]
-        if len(filtered) == len(self.predecessor_ids):
-            return self
-        return replace(
-            self,
-            predecessor_ids=filtered,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self.evolve(predecessor_ids=filtered)
 
     def add_successor(self, successor_id: LocationID | str) -> Self:
         """Return a new immutable copy with unique successor jurisdiction appended."""
-        res_id = successor_id if isinstance(successor_id, LocationID) else LocationID(successor_id)
-        if res_id == self.id:
-            raise ModelFormatError("Location cannot reference itself in successor_ids.")
+        res_id = coerce_id(successor_id, LocationID)
         if res_id in self.successor_ids:
             return self
-        return replace(
-            self,
-            successor_ids=[*self.successor_ids, res_id],
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self.evolve(successor_ids=[*self.successor_ids, res_id])
 
     def remove_successor(self, successor_id: LocationID | str) -> Self:
         """Return a new immutable copy with successor jurisdiction removed."""
-        res_id = successor_id if isinstance(successor_id, LocationID) else LocationID(successor_id)
+        res_id = coerce_id(successor_id, LocationID)
         filtered = [sid for sid in self.successor_ids if sid != res_id]
-        if len(filtered) == len(self.successor_ids):
-            return self
-        return replace(
-            self,
-            successor_ids=filtered,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_coordinates(self, coordinates: Coordinates | None) -> Self:
-        """Return a new immutable copy with updated spatial coordinates."""
-        if coordinates == self.coordinates:
-            return self
-        return replace(
-            self,
-            coordinates=coordinates,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_period(self, period: TimePeriod | None) -> Self:
-        """Return a new immutable copy with updated temporal bounds."""
-        if period == self.period:
-            return self
-        return replace(
-            self,
-            period=period,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_note(
-        self,
-        note_id: NoteID | str,
-        text: str | None = None,
-        title: str | None = None,
-        note_type: NoteType | str | None = None,
-        tags: list[str] | None = None,
-    ) -> Self:
-        """Return a new immutable copy with the targeted embedded note updated."""
-        updated = super().update_note(
-            note_id=note_id,
-            text=text,
-            title=title,
-            note_type=note_type,
-            tags=tags,
-        )
-        if updated is self:
-            return self
-        return replace(updated, _dirty=True)
+        return self.evolve(successor_ids=filtered)
 
     # ==========================================================================
     # SERIALIZATION
@@ -608,7 +410,6 @@ class Location(BaseEntity[LocationID]):
         return cls.from_dict(parse_json_object(payload, entity_name="Location"))
 
     def __str__(self) -> str:
-        """Render concise human-readable jurisdictional representation."""
         return f"{self.canonical_name} [{self.category.value}] ({self.id.value})"
 
     def __repr__(self) -> str:

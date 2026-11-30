@@ -6,31 +6,32 @@ Operational Role:
     Defines the Fact domain entity representing evidentiary assertions anchoring
     personas and families to temporal events, micro/macro geographic sites,
     documentary citations, and secondary participants. Inherits BaseEntity[FactID]
-    lifecycle management, audit stamping, soft-deprecation tombstones, and
-    embedded Note collections. Composes FactParticipant for contextual
-    participant linkages, copy-on-write mutators, full serialization parity,
-    and explicit in-memory dirty tracking (_dirty).
+    lifecycle management, dirty tracking, guarded evolve(), audit stamping,
+    soft-deprecation tombstones, and embedded Note collections, while temporarily
+    mixing in FactLegacyMutatorsMixin for backward-compatible scalar update_*
+    methods through Batch 5.
+
+Classes:
+    Fact: Evidentiary event assertion entity model.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
-from dataclasses import replace
+from collections.abc import Callable, Sequence
 from typing import Any, ClassVar, Self
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.dates import parse_iso_date_parts, utc_now_iso
+from gda.core.dates import parse_iso_date_parts
 from gda.core.enums import coerce_enum
-from gda.core.enums.archival import NoteType
 from gda.core.enums.core import AssociatedRole, FactType
 from gda.core.errors import ModelFormatError
 from gda.core.types import ENTITY_ID_REGEXES, ENTITY_URN_REGEXES
-from gda.model.atom.date import IsoTimestamp
-from gda.model.atom.id import FactID, FamilyID, IndividualID, LocationID, NoteID, SiteID
+from gda.model.atom.id import FactID, FamilyID, IndividualID, LocationID, SiteID
+from gda.model.base._coerce import coerce_id, coerce_optional_id
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate, TimePeriod
 from gda.model.base.entity import (
@@ -42,17 +43,17 @@ from gda.model.base.entity import (
 from gda.model.base.note import Note
 from gda.model.base.source import SourceReference
 from gda.model.base.tombstone import Tombstone
+from gda.model.entity._compat.fact import FactLegacyMutatorsMixin
 from gda.model.entity.fact_participant import (
     FactParticipant,
     _normalize_role,
     _opt_clean_str,
 )
 
-__version__ = "1.0.0+build.10"
+__version__ = "1.0.0+build.11"
 
 __all__ = ["Fact", "FactParticipant"]
 
-# Canonical regex patterns for Fact SmartID ('FID-######') and URN ('urn:gda:fact:...')
 _FACT_ID_PATTERN: re.Pattern[str] = ENTITY_ID_REGEXES["FID"]
 _FACT_URN_PATTERN: re.Pattern[str] = ENTITY_URN_REGEXES["FID"]
 
@@ -64,37 +65,20 @@ _FACT_URN_PATTERN: re.Pattern[str] = ENTITY_URN_REGEXES["FID"]
 
 def _normalize_fact_type(fact_type: FactType | str) -> FactType:
     """Resolve enum member or raw string token to canonical FactType."""
-    # Delegate enum matching to Tier 0 coerce_enum and normalize failure message
     try:
         return coerce_enum(FactType, fact_type, field_name="fact_type")
     except ModelFormatError as exc:
         raise ModelFormatError(f"Cannot normalize '{fact_type}' to a valid FactType.") from exc
 
 
-def _opt_location_id(val: LocationID | str | None) -> LocationID | None:
-    """Coerce an optional LocationID or string token into LocationID."""
-    if val is None or isinstance(val, LocationID):
-        return val
-    return LocationID(val)
-
-
-def _opt_site_id(val: SiteID | str | None) -> SiteID | None:
-    """Coerce an optional SiteID or string token into SiteID."""
-    if val is None or isinstance(val, SiteID):
-        return val
-    return SiteID(val)
-
-
 def _resolve_fact_date(
     date: EventDate | TimePeriod | str | dict[str, Any] | None,
 ) -> EventDate | TimePeriod | None:
     """Resolve raw date payload into canonical EventDate or TimePeriod."""
-    # Fast-path for None or already-hydrated temporal objects
     if date is None or isinstance(date, (EventDate, TimePeriod)):
         return date
     if isinstance(date, str):
         return EventDate.create(date)
-    # Distinguish bounded TimePeriod dicts from single-point EventDate dicts
     if isinstance(date, dict):
         if "start_date" in date or "end_date" in date:
             return TimePeriod.from_dict(date)
@@ -109,7 +93,6 @@ def _resolve_primary_subject(
     if isinstance(primary_subject_id, (IndividualID, FamilyID)):
         return primary_subject_id
     subj_str = str(primary_subject_id).strip()
-    # Route FAM- prefixes to FamilyID and all other persona tokens to IndividualID
     return FamilyID(subj_str) if subj_str.startswith("FAM-") else IndividualID(subj_str)
 
 
@@ -120,7 +103,6 @@ def _resolve_participants_payload(
     if participants is None:
         return []
     resolved: list[FactParticipant] = []
-    # Hydrate dict items while passing pre-validated FactParticipant objects through
     for p in participants:
         if isinstance(p, FactParticipant):
             resolved.append(p)
@@ -138,7 +120,6 @@ def _resolve_citations_payload(
     if citations is None:
         return []
     resolved: list[SourceReference] = []
-    # Hydrate dict items while passing pre-validated SourceReference objects through
     for c in citations:
         if isinstance(c, SourceReference):
             resolved.append(c)
@@ -175,7 +156,6 @@ def _validate_fact_title(fact: Fact) -> None:
     clean_title = fact.title.strip() if fact.title else ""
     if not clean_title:
         raise ModelFormatError("Fact 'title' cannot be empty or whitespace.")
-    # Normalize leading/trailing title whitespace on frozen instances during init
     if clean_title != fact.title:
         object.__setattr__(fact, "title", clean_title)
 
@@ -188,7 +168,6 @@ def _validate_fact_relationships(fact: Fact) -> None:
             f"got {type(fact.primary_subject_id).__name__}."
         )
 
-    # Guard against duplicate or self-referential secondary participants
     participant_ids = [p.individual_id for p in fact.participants]
     if len(participant_ids) != len(set(participant_ids)):
         raise ModelFormatError("Duplicate individual entries found in participants.")
@@ -198,6 +177,20 @@ def _validate_fact_relationships(fact: Fact) -> None:
         and fact.primary_subject_id in participant_ids
     ):
         raise ModelFormatError("Primary subject cannot also be listed as a secondary participant.")
+
+
+_FACT_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "title": lambda v: _opt_clean_str(v) or "",
+    "fact_type": _normalize_fact_type,
+    "date": _resolve_fact_date,
+    "location_id": lambda v: coerce_optional_id(v, LocationID),
+    "site_id": lambda v: coerce_optional_id(v, SiteID),
+    "value": _opt_clean_str,
+    "description": _opt_clean_str,
+    "narrative": _opt_clean_str,
+    "participants": _resolve_participants_payload,
+    "citations": _resolve_citations_payload,
+}
 
 
 # ==============================================================================
@@ -210,7 +203,7 @@ def _validate_fact_relationships(fact: Fact) -> None:
     config=ConfigDict(frozen=True, extra="forbid", strict=True),
     kw_only=True,
 )
-class Fact(BaseEntity[FactID]):
+class Fact(BaseEntity[FactID], FactLegacyMutatorsMixin):
     """Evidentiary event assertion anchoring entities to time, place, and citations."""
 
     canonical_urn: str = Field(
@@ -261,13 +254,10 @@ class Fact(BaseEntity[FactID]):
         default_factory=list,
         description="Documentary evidentiary citations linking the fact to supporting sources.",
     )
-    _dirty: bool = Field(
-        default=False,
-        description="True if entity has unpersisted state changes in working memory.",
-    )
 
     _ID_PATTERN: ClassVar[re.Pattern[str]] = _FACT_ID_PATTERN
     _URN_PATTERN: ClassVar[re.Pattern[str]] = _FACT_URN_PATTERN
+    _URN_FORMAT_HINT: ClassVar[str] = "urn:gda:fact:<slug>"
 
     def __post_init__(self) -> None:
         """Enforce domain invariants, participant uniqueness, and relational integrity."""
@@ -279,7 +269,7 @@ class Fact(BaseEntity[FactID]):
             urn_pattern=self._URN_PATTERN,
             entity_name="Fact",
             id_format_hint="FID-######",
-            urn_format_hint="urn:gda:fact:<slug>",
+            urn_format_hint=self._URN_FORMAT_HINT,
         )
         _validate_fact_title(self)
         _validate_fact_relationships(self)
@@ -304,11 +294,6 @@ class Fact(BaseEntity[FactID]):
         return len(self.participants)
 
     @property
-    def is_dirty(self) -> bool:
-        """Return True if entity has unpersisted in-memory modifications."""
-        return self._dirty
-
-    @property
     def is_family_fact(self) -> bool:
         """Return True if fact subject is a FamilyID."""
         return isinstance(self.primary_subject_id, FamilyID)
@@ -321,7 +306,6 @@ class Fact(BaseEntity[FactID]):
     @property
     def year_lower_bound(self) -> int | None:
         """Extract earliest calendar year from date atom or time period bounds."""
-        # Extract start year from either single EventDate or bounded TimePeriod
         if isinstance(self.date, EventDate):
             return parse_iso_date_parts(self.date.date.value)[0]
         if isinstance(self.date, TimePeriod) and self.date.start_date is not None:
@@ -331,7 +315,6 @@ class Fact(BaseEntity[FactID]):
     @property
     def sort_key(self) -> tuple[str, int, str, str]:
         """Deterministic ordering: subject ID, year lower bound, fact type, fact ID."""
-        # Place undated facts after dated facts using 9999 sentinel
         yr = self.year_lower_bound if self.year_lower_bound is not None else 9999
         return (self.primary_subject_id.value, yr, self.fact_type.value, self.id.value)
 
@@ -360,16 +343,15 @@ class Fact(BaseEntity[FactID]):
         notes: Sequence[Note] | None = None,
     ) -> Fact:
         """Factory constructor instantiating a validated Fact entity."""
-        resolved_id = fact_id if isinstance(fact_id, FactID) else FactID(fact_id)
         return cls(
-            id=resolved_id,
+            id=coerce_id(fact_id, FactID),
             canonical_urn=_opt_clean_str(canonical_urn) or "",
             fact_type=_normalize_fact_type(fact_type),
             title=_opt_clean_str(title) or "",
             primary_subject_id=_resolve_primary_subject(primary_subject_id),
             date=_resolve_fact_date(date),
-            location_id=_opt_location_id(location_id),
-            site_id=_opt_site_id(site_id),
+            location_id=coerce_optional_id(location_id, LocationID),
+            site_id=coerce_optional_id(site_id, SiteID),
             value=_opt_clean_str(value),
             description=_opt_clean_str(description),
             narrative=_opt_clean_str(narrative),
@@ -378,81 +360,20 @@ class Fact(BaseEntity[FactID]):
             audit=audit or AuditStamp.now(),
             tombstone=tombstone or Tombstone[FactID](),
             notes=list(notes) if notes is not None else [],
-            _dirty=False,
         )
 
     # ==========================================================================
-    # LIFECYCLE & COPY-ON-WRITE MUTATORS
+    # EVOLUTION COERCION & DOMAIN VERBS
     # ==========================================================================
 
-    def _mutate(self, **changes: Any) -> Self:
-        """Return a touched, dirty-marked immutable copy with applied field changes."""
-        # Centralize audit timestamp refresh and dirty-bit flagging for all mutators
-        return replace(
-            self,
-            **changes,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def mark_clean(self) -> Self:
-        """Return a new immutable copy marking entity as clean (persisted to storage)."""
-        return self if not self._dirty else replace(self, _dirty=False)
-
-    def mark_dirty(self) -> Self:
-        """Return a new immutable copy marking entity as modified in memory."""
-        return self if self._dirty else replace(self, _dirty=True)
-
-    def update_title(self, title: str) -> Self:
-        """Return a new immutable copy with updated title summary."""
-        clean = _opt_clean_str(title) or ""
-        if not clean:
-            raise ModelFormatError("Fact 'title' cannot be empty or whitespace.")
-        return self if clean == self.title else self._mutate(title=clean)
-
-    def update_fact_type(self, fact_type: FactType | str) -> Self:
-        """Return a new immutable copy with updated fact classification."""
-        resolved = _normalize_fact_type(fact_type)
-        return self if resolved == self.fact_type else self._mutate(fact_type=resolved)
-
-    def update_date(self, date: EventDate | TimePeriod | str | dict[str, Any] | None) -> Self:
-        """Return a new immutable copy with updated temporal bound."""
-        resolved = _resolve_fact_date(date)
-        return self if resolved == self.date else self._mutate(date=resolved)
-
-    def update_location(self, location_id: LocationID | str | None) -> Self:
-        """Return a new immutable copy with updated macro jurisdiction anchor."""
-        resolved = _opt_location_id(location_id)
-        return self if resolved == self.location_id else self._mutate(location_id=resolved)
-
-    def update_site(self, site_id: SiteID | str | None) -> Self:
-        """Return a new immutable copy with updated micro venue anchor."""
-        resolved = _opt_site_id(site_id)
-        return self if resolved == self.site_id else self._mutate(site_id=resolved)
-
-    def update_value(self, value: str | None) -> Self:
-        """Return a new immutable copy with updated assertion value."""
-        clean = _opt_clean_str(value)
-        return self if clean == self.value else self._mutate(value=clean)
-
-    def update_description(self, description: str | None) -> Self:
-        """Return a new immutable copy with updated structured description."""
-        clean = _opt_clean_str(description)
-        return self if clean == self.description else self._mutate(description=clean)
-
-    def update_narrative(self, narrative: str | None) -> Self:
-        """Return a new immutable copy with updated prose narrative."""
-        clean = _opt_clean_str(narrative)
-        return self if clean == self.narrative else self._mutate(narrative=clean)
-
-    def update_urn(self, canonical_urn: str) -> Self:
-        """Return a new immutable copy with updated canonical URN."""
-        clean_urn = _opt_clean_str(canonical_urn) or ""
-        if not clean_urn or not self._URN_PATTERN.match(clean_urn):
-            raise ModelFormatError(
-                f"Invalid canonical_urn format: '{clean_urn}'. Must match 'urn:gda:fact:<slug>'."
-            )
-        return self if clean_urn == self.canonical_urn else self._mutate(canonical_urn=clean_urn)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce Fact-specific fields prior to BaseEntity.evolve() replacement."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _FACT_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     def add_participant(
         self,
@@ -463,16 +384,6 @@ class Fact(BaseEntity[FactID]):
         """Return a new immutable copy appending a secondary participant."""
         new_part = FactParticipant.create(individual_id, role, notes)
 
-        # Reject adding the primary subject as a secondary participant
-        if (
-            isinstance(self.primary_subject_id, IndividualID)
-            and new_part.individual_id == self.primary_subject_id
-        ):
-            raise ModelFormatError(
-                "Primary subject cannot also be listed as a secondary participant."
-            )
-
-        # Preserve identity on exact duplicate, reject conflicting role/notes
         for p in self.participants:
             if p.individual_id == new_part.individual_id:
                 if p.role == new_part.role and p.notes == new_part.notes:
@@ -482,15 +393,13 @@ class Fact(BaseEntity[FactID]):
                     "Use update_participant_role instead."
                 )
 
-        return self._mutate(participants=[*self.participants, new_part])
+        return self.evolve(participants=[*self.participants, new_part])
 
     def remove_participant(self, individual_id: IndividualID | str) -> Self:
         """Return a new immutable copy with targeted secondary participant removed."""
         target_str = str(individual_id)
         filtered = [p for p in self.participants if p.individual_id.value != target_str]
-        return (
-            self if len(filtered) == len(self.participants) else self._mutate(participants=filtered)
-        )
+        return self.evolve(participants=filtered)
 
     def update_participant_role(
         self,
@@ -504,7 +413,6 @@ class Fact(BaseEntity[FactID]):
         found = False
         new_participants: list[FactParticipant] = []
 
-        # Rebuild participant list immutably while updating only the targeted entry
         for p in self.participants:
             if p.individual_id.value == target_str:
                 found = True
@@ -518,10 +426,7 @@ class Fact(BaseEntity[FactID]):
         if not found:
             raise ModelFormatError(f"Participant '{target_str}' not found in fact participants.")
 
-        if new_participants == self.participants:
-            return self
-
-        return self._mutate(participants=new_participants)
+        return self.evolve(participants=new_participants)
 
     def add_citation(self, citation: SourceReference | dict[str, Any]) -> Self:
         """Return a new immutable copy appending a SourceReference citation."""
@@ -530,35 +435,15 @@ class Fact(BaseEntity[FactID]):
             if isinstance(citation, SourceReference)
             else SourceReference.from_dict(citation)
         )
-        return (
-            self
-            if resolved in self.citations
-            else self._mutate(citations=[*self.citations, resolved])
-        )
+        if resolved in self.citations:
+            return self
+        return self.evolve(citations=[*self.citations, resolved])
 
     def remove_citation(self, citation_text: str) -> Self:
         """Return a new immutable copy with targeted citation removed by text."""
         clean = citation_text.strip()
         filtered = [c for c in self.citations if c.citation_text != clean]
-        return self if len(filtered) == len(self.citations) else self._mutate(citations=filtered)
-
-    def update_note(
-        self,
-        note_id: NoteID | str,
-        text: str | None = None,
-        title: str | None = None,
-        note_type: NoteType | str | None = None,
-        tags: list[str] | None = None,
-    ) -> Self:
-        """Return a new immutable copy with targeted research note updated."""
-        updated = super().update_note(
-            note_id=note_id,
-            text=text,
-            title=title,
-            note_type=note_type,
-            tags=tags,
-        )
-        return self if updated is self else replace(updated, _dirty=True)
+        return self.evolve(citations=filtered)
 
     # ==========================================================================
     # SERIALIZATION & DESERIALIZATION
@@ -579,7 +464,6 @@ class Fact(BaseEntity[FactID]):
             "notes": [n.to_dict() for n in self.notes],
         }
 
-        # Include optional temporal, spatial, and descriptive fields only when populated
         if self.date is not None:
             data["date"] = self.date.to_dict()
         if self.location_id is not None:
@@ -609,7 +493,6 @@ class Fact(BaseEntity[FactID]):
         if not all((fact_type, title, subject)):
             raise ModelFormatError("Fact requires 'fact_type', 'title', and 'primary_subject_id'.")
 
-        # Reuse shared BaseEntity envelope deserializer (CIU-B3B-001)
         audit_obj, tombstone_obj, notes_list = deserialize_entity_envelope(data, id_cls=FactID)
 
         return cls.create(

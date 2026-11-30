@@ -5,33 +5,31 @@ Physical venue and archival site entity model implementations.
 Operational Role:
     Defines Site representing physical venues, structures, cemeteries, churches,
     and repositories situated within civil jurisdictions. Inherits lifecycle
-    management, audit timestamps, soft-deprecation tombstones, and embedded Note
-    collections from BaseEntity[SiteID]. Incorporates NameThing for structured
-    temporal naming evolution, SiteType for controlled classification, Address
-    for physical location, Coordinates from gda.model.base.geo, explicit in-memory
-    dirty tracking (_dirty), and full dictionary/JSON serialization parity.
+    management, dirty tracking, guarded copy-on-write evolution (evolve()),
+    audit timestamps, soft-deprecation tombstones, and embedded Note collections
+    from BaseEntity[SiteID], while temporarily mixing in SiteLegacyMutatorsMixin
+    for backward-compatible scalar update_* methods through Batch 5.
+
+Classes:
+    Site: Primary physical venue, facility, or landmark entity model.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
-from dataclasses import replace
+from collections.abc import Callable, Sequence
 from typing import Any, ClassVar, Self
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.dates import utc_now_iso
-from gda.core.enums.archival import NoteType
 from gda.core.enums.site import SiteType
 from gda.core.enums.vital import HistoricNameType
 from gda.core.errors import ModelFormatError
 from gda.core.types import ENTITY_ID_REGEXES, ENTITY_URN_REGEXES
-from gda.model.atom.date import IsoTimestamp
-from gda.model.atom.id import LocationID, NoteID, SiteID
-from gda.model.base._coerce import coerce_model_enum
+from gda.model.atom.id import LocationID, SiteID
+from gda.model.base._coerce import coerce_id, coerce_model_enum
 from gda.model.base.address import Address
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate, TimePeriod
@@ -45,8 +43,9 @@ from gda.model.base.geo import Coordinates
 from gda.model.base.name import HistoricVariant, NameThing
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
+from gda.model.entity._compat.site import SiteLegacyMutatorsMixin
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
     "Site",
@@ -105,6 +104,13 @@ def _coerce_optional_period(raw: Any) -> TimePeriod | None:
     return None
 
 
+_SITE_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "name": _resolve_site_name,
+    "category": lambda v: coerce_model_enum(SiteType, v, field_name="category"),
+    "location_id": lambda v: coerce_id(v, LocationID),
+}
+
+
 # ==============================================================================
 # SITE DOMAIN ENTITY
 # ==============================================================================
@@ -115,7 +121,7 @@ def _coerce_optional_period(raw: Any) -> TimePeriod | None:
     config=ConfigDict(frozen=True, extra="forbid", strict=True),
     kw_only=True,
 )
-class Site(BaseEntity[SiteID]):
+class Site(BaseEntity[SiteID], SiteLegacyMutatorsMixin):
     """Primary physical venue, facility, or landmark entity model."""
 
     name: NameThing = Field(
@@ -147,13 +153,10 @@ class Site(BaseEntity[SiteID]):
         default=True,
         description="Indicates whether the facility is currently extant or operational.",
     )
-    _dirty: bool = Field(
-        default=False,
-        description="True if entity has unpersisted state changes in working memory.",
-    )
 
     _ID_PATTERN: ClassVar[re.Pattern[str]] = _SITE_ID_PATTERN
     _URN_PATTERN: ClassVar[re.Pattern[str]] = _SITE_URN_PATTERN
+    _URN_FORMAT_HINT: ClassVar[str] = "urn:gda:site:<namespace>"
 
     def __post_init__(self) -> None:
         """Enforce domain invariants and structural boundary guards."""
@@ -165,7 +168,7 @@ class Site(BaseEntity[SiteID]):
             urn_pattern=self._URN_PATTERN,
             entity_name="Site",
             id_format_hint="SID-######",
-            urn_format_hint="urn:gda:site:<namespace>",
+            urn_format_hint=self._URN_FORMAT_HINT,
         )
 
     # ==========================================================================
@@ -176,11 +179,6 @@ class Site(BaseEntity[SiteID]):
     def canonical_name(self) -> str:
         """Forward standardized canonical modern string."""
         return self.name.canonical
-
-    @property
-    def is_dirty(self) -> bool:
-        """Return True if entity has unpersisted in-memory modifications."""
-        return self._dirty
 
     @property
     def aliases(self) -> list[str]:
@@ -228,19 +226,12 @@ class Site(BaseEntity[SiteID]):
         is_active: bool = True,
     ) -> Site:
         """Factory constructor instantiating a validated Site entity."""
-        resolved_id = site_id if isinstance(site_id, SiteID) else SiteID(site_id)
-        resolved_name = _resolve_site_name(name)
-        resolved_cat = coerce_model_enum(SiteType, category, field_name="category")
-        resolved_loc = (
-            location_id if isinstance(location_id, LocationID) else LocationID(location_id)
-        )
-
         return cls(
-            id=resolved_id,
-            name=resolved_name,
-            category=resolved_cat,
+            id=coerce_id(site_id, SiteID),
+            name=_resolve_site_name(name),
+            category=coerce_model_enum(SiteType, category, field_name="category"),
             canonical_urn=canonical_urn.strip() if canonical_urn else "",
-            location_id=resolved_loc,
+            location_id=coerce_id(location_id, LocationID),
             audit=audit if audit is not None else AuditStamp.now(),
             tombstone=tombstone if tombstone is not None else Tombstone[SiteID](),
             notes=list(notes) if notes is not None else [],
@@ -248,48 +239,28 @@ class Site(BaseEntity[SiteID]):
             coordinates=coordinates,
             period=period,
             is_active=is_active,
-            _dirty=False,
         )
 
     # ==========================================================================
-    # COPY-ON-WRITE MUTATORS
+    # EVOLUTION COERCION & DOMAIN VERBS
     # ==========================================================================
 
-    def mark_clean(self) -> Self:
-        """Return a new immutable copy marking entity as clean (persisted to storage)."""
-        if not self._dirty:
-            return self
-        return replace(self, _dirty=False)
-
-    def mark_dirty(self) -> Self:
-        """Return a new immutable copy marking entity as modified in memory."""
-        if self._dirty:
-            return self
-        return replace(self, _dirty=True)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce Site-specific fields prior to BaseEntity.evolve() replacement."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _SITE_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     def add_alias(self, alias: str) -> Self:
         """Return a new immutable copy with unique alias appended to naming value object."""
-        updated_name = self.name.add_alias(alias)
-        if updated_name is self.name:
-            return self
-        return replace(
-            self,
-            name=updated_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self.evolve(name=self.name.add_alias(alias))
 
     def remove_alias(self, alias: str) -> Self:
         """Return a new immutable copy with alias removed from naming value object."""
-        updated_name = self.name.remove_alias(alias)
-        if updated_name is self.name:
-            return self
-        return replace(
-            self,
-            name=updated_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self.evolve(name=self.name.remove_alias(alias))
 
     def add_historic_variant(
         self,
@@ -307,141 +278,11 @@ class Site(BaseEntity[SiteID]):
             valid_period=valid_period,
             comment=comment,
         )
-        return replace(
-            self,
-            name=updated_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
+        return self.evolve(name=updated_name)
 
     def remove_historic_variant(self, raw: str) -> Self:
         """Return a new immutable copy removing matching historic naming phase by raw text."""
-        updated_name = self.name.remove_historic_variant(raw)
-        if updated_name is self.name:
-            return self
-        return replace(
-            self,
-            name=updated_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_name(self, name: NameThing | str) -> Self:
-        """Return a new immutable copy with updated naming value object."""
-        new_name = _resolve_site_name(name)
-        if new_name == self.name:
-            return self
-        return replace(
-            self,
-            name=new_name,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_category(self, category: SiteType | str) -> Self:
-        """Return a new immutable copy with updated site classification."""
-        res_cat = coerce_model_enum(SiteType, category, field_name="category")
-        if res_cat == self.category:
-            return self
-        return replace(
-            self,
-            category=res_cat,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_location(self, location_id: LocationID | str) -> Self:
-        """Return a new immutable copy with updated governing jurisdiction."""
-        res_loc = location_id if isinstance(location_id, LocationID) else LocationID(location_id)
-        if res_loc == self.location_id:
-            return self
-        return replace(
-            self,
-            location_id=res_loc,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_address(self, address: Address | None) -> Self:
-        """Return a new immutable copy with updated physical street address."""
-        if address == self.address:
-            return self
-        return replace(
-            self,
-            address=address,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_coordinates(self, coordinates: Coordinates | None) -> Self:
-        """Return a new immutable copy with updated geospatial coordinates."""
-        if coordinates == self.coordinates:
-            return self
-        return replace(
-            self,
-            coordinates=coordinates,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_period(self, period: TimePeriod | None) -> Self:
-        """Return a new immutable copy with updated temporal lifespan bounds."""
-        if period == self.period:
-            return self
-        return replace(
-            self,
-            period=period,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_active(self, is_active: bool) -> Self:
-        """Return a new immutable copy with updated operational status."""
-        if is_active == self.is_active:
-            return self
-        return replace(
-            self,
-            is_active=is_active,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_urn(self, canonical_urn: str) -> Self:
-        """Return a new immutable copy with updated canonical URN."""
-        clean_urn = canonical_urn.strip() if canonical_urn else ""
-        if not clean_urn or not self._URN_PATTERN.match(clean_urn):
-            raise ModelFormatError(
-                f"Invalid canonical_urn format: '{clean_urn}'. "
-                "Must match 'urn:gda:site:<namespace>'."
-            )
-        if clean_urn == self.canonical_urn:
-            return self
-        return replace(
-            self,
-            canonical_urn=clean_urn,
-            audit=self.audit.touch(IsoTimestamp(utc_now_iso())),
-            _dirty=True,
-        )
-
-    def update_note(
-        self,
-        note_id: NoteID | str,
-        text: str | None = None,
-        title: str | None = None,
-        note_type: NoteType | str | None = None,
-        tags: list[str] | None = None,
-    ) -> Self:
-        """Return a new immutable copy with the targeted embedded note updated."""
-        updated = super().update_note(
-            note_id=note_id,
-            text=text,
-            title=title,
-            note_type=note_type,
-            tags=tags,
-        )
-        if updated is self:
-            return self
-        return replace(updated, _dirty=True)
+        return self.evolve(name=self.name.remove_historic_variant(raw))
 
     # ==========================================================================
     # SERIALIZATION
@@ -517,7 +358,6 @@ class Site(BaseEntity[SiteID]):
         return cls.from_dict(parse_json_object(payload, entity_name="Site"))
 
     def __str__(self) -> str:
-        """Return concise human-readable string representation of the site entity."""
         return f"{self.canonical_name} [{self.category.value}] ({self.id.value})"
 
     def __repr__(self) -> str:
