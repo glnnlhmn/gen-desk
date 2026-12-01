@@ -4,12 +4,19 @@ Atomized behavioral test suite for TaxAssessmentRecord and SeptennialCensusRecor
 
 Operational Role:
     Verifies real estate, personal property, poll, occupation, and Pennsylvania
-    septennial tax assessment records and dict/JSON serialization round-trips.
+    septennial tax assessment records, guarded evolve() coercion, Hypothesis
+    round-trip properties, runtime frozen immutability, and dict/JSON
+    serialization.
 """
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+from tests.test_gda.test_model.conftest import assert_model_frozen_attr
 
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.errors import ModelFormatError
@@ -24,7 +31,19 @@ from gda.model.source.enumerated.taxes import (
     TaxpayerClassification,
 )
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
+
+_ST_TRIMMED_TEXT = st.text(
+    alphabet=st.characters(blacklist_categories=("Cc", "Cs")),
+    min_size=1,
+    max_size=40,
+).filter(lambda s: s == s.strip() and len(s) > 0)
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: End-to-end TaxAssessmentRecord, AssessedProperty, and Septennial round-trip.
+# ==============================================================================
 
 
 @pytest.mark.unit
@@ -90,88 +109,175 @@ def test_tax_assessment_and_septennial_valid_and_roundtrip(
     assert SeptennialCensusRecord.from_json(sept_clean.to_json()) == sept_clean
 
 
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Guarded evolve() coercion, pre-typed property pass-through, and Hypothesis.
+# ==============================================================================
+
+
 @pytest.mark.unit
-@pytest.mark.regression
-def test_tax_assessment_validation_and_serialization_failures(
+def test_tax_assessment_evolve_and_direct_deserialization(
     valid_source_id: SourceID,
     valid_tax_urn: SourceURN,
     valid_repo_id: RepositoryID,
     valid_audit: AuditStamp,
 ) -> None:
-    """Verify ModelFormatError raised on invalid category, record_type, year, blank text, and bad JSON."""
+    """Verify guarded evolve() ID/enum/property coercion and direct AssessedProperty pass-through."""
+    tax_rec = TaxAssessmentRecord(
+        source_id=valid_source_id,
+        source_urn=valid_tax_urn,
+        record_category=SourceRecordCategory.TAX,
+        description="1807 Hopewell Township Tax Assessment",
+        repository_id=valid_repo_id,
+        audit=valid_audit,
+        enumeration_year=HistoricalYear(1807),
+        jurisdiction_raw="Hopewell Township, Cumberland County, PA",
+        roll_locator_raw="Page 14",
+        taxpayer_name_raw="Glenn Lehman",
+    )
+
+    evolved = tax_rec.evolve(
+        taxpayer_id="IND-000002",
+        classification="SINGLE_FREEMAN",
+        assessed_property={"acres_seated": 50.0, "horses": 2},
+        tax_note="Adjusted on appeal",
+    )
+    assert evolved is not tax_rec
+    assert evolved.taxpayer_id == IndividualID("IND-000002")
+    assert evolved.classification is TaxpayerClassification.SINGLE_FREEMAN
+    assert evolved.assessed_property == AssessedProperty(acres_seated=50.0, horses=2)
+    assert evolved.tax_note == "Adjusted on appeal"
+
+    prop = AssessedProperty(acres_seated=75.0)
+    direct_payload: dict[str, Any] = {
+        **tax_rec.to_dict(),
+        "assessed_property": prop,
+    }
+    restored_direct = TaxAssessmentRecord.from_dict(direct_payload)
+    assert restored_direct.assessed_property == prop
+
+
+@pytest.mark.unit
+@given(
+    locator=_ST_TRIMMED_TEXT,
+    taxpayer_name=_ST_TRIMMED_TEXT,
+)
+def test_tax_assessment_hypothesis_roundtrip_and_whitespace_idempotence(
+    locator: str,
+    taxpayer_name: str,
+) -> None:
+    """Verify Hypothesis-generated locator and taxpayer strings normalize and round-trip via JSON."""
+    now = "2026-01-01T00:00:00Z"
+    rec = TaxAssessmentRecord.from_dict(
+        {
+            "source_id": "11111111-1111-4111-8111-111111111111",
+            "source_urn": "URN:SRC:1807:PA_CUMBERLAND:TAX_HOPEWELL_P14",
+            "record_category": "TAX",
+            "description": "Property-based tax roll check",
+            "repository_id": "REP-000001",
+            "audit": {"created_at": now, "updated_at": now},
+            "enumeration_year": 1807,
+            "jurisdiction_raw": "Hopewell Township, PA",
+            "roll_locator_raw": f"  {locator}  ",
+            "taxpayer_name_raw": f"  {taxpayer_name}  ",
+        }
+    )
+    assert rec.roll_locator_raw == locator
+    assert rec.taxpayer_name_raw == taxpayer_name
+    assert TaxAssessmentRecord.from_json(rec.to_json()) == rec
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Parametrized category, record_type, year floor, blank text, and serde errors.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_assessed_property_deserialization_errors() -> None:
+    """Verify AssessedProperty rejects non-dicts and malformed JSON strings."""
     with pytest.raises(ModelFormatError, match="AssessedProperty payload must be a dictionary"):
         AssessedProperty.from_dict("bad")  # type: ignore[arg-type]
 
     with pytest.raises(ModelFormatError, match="Failed to parse AssessedProperty JSON"):
         AssessedProperty.from_json("{bad")
 
-    with pytest.raises(ModelFormatError, match="requires record_category in"):
-        TaxAssessmentRecord(
-            source_id=valid_source_id,
-            source_urn=valid_tax_urn,
-            record_category=SourceRecordCategory.MILITARY,
-            description="Invalid category",
-            repository_id=valid_repo_id,
-            audit=valid_audit,
-            enumeration_year=HistoricalYear(1807),
-            jurisdiction_raw="Hopewell Twp, PA",
-            roll_locator_raw="P. 14",
-            taxpayer_name_raw="Glenn Lehman",
-        )
 
-    with pytest.raises(ModelFormatError, match="requires record_type in"):
-        TaxAssessmentRecord(
-            source_id=valid_source_id,
-            source_urn=valid_tax_urn,
-            record_category=SourceRecordCategory.TAX,
-            record_type=SourceRecordType.POPULATION_SCHEDULE,
-            description="Invalid record_type",
-            repository_id=valid_repo_id,
-            audit=valid_audit,
-            enumeration_year=HistoricalYear(1807),
-            jurisdiction_raw="Hopewell Twp, PA",
-            roll_locator_raw="P. 14",
-            taxpayer_name_raw="Glenn Lehman",
-        )
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("overrides", "match_pattern"),
+    [
+        ({"record_category": SourceRecordCategory.MILITARY}, "requires record_category in"),
+        ({"record_type": SourceRecordType.POPULATION_SCHEDULE}, "requires record_type in"),
+        ({"enumeration_year": HistoricalYear(1599)}, "enumeration_year must be 1600 or later"),
+        ({"roll_locator_raw": "   "}, "'roll_locator_raw' cannot be empty"),
+        ({"taxpayer_name_raw": "   "}, "'taxpayer_name_raw' cannot be empty"),
+    ],
+    ids=[
+        "invalid-category",
+        "invalid-record-type",
+        "year-before-1600",
+        "blank-roll-locator",
+        "blank-taxpayer-name",
+    ],
+)
+def test_tax_assessment_validation_errors(
+    valid_source_id: SourceID,
+    valid_tax_urn: SourceURN,
+    valid_repo_id: RepositoryID,
+    valid_audit: AuditStamp,
+    overrides: dict[str, Any],
+    match_pattern: str,
+) -> None:
+    """Verify TaxAssessmentRecord enforces category, record_type, year floor, and strings."""
+    base_kwargs: dict[str, Any] = {
+        "source_id": valid_source_id,
+        "source_urn": valid_tax_urn,
+        "record_category": SourceRecordCategory.TAX,
+        "description": "Validation check",
+        "repository_id": valid_repo_id,
+        "audit": valid_audit,
+        "enumeration_year": HistoricalYear(1807),
+        "jurisdiction_raw": "Hopewell Twp, PA",
+        "roll_locator_raw": "P. 14",
+        "taxpayer_name_raw": "Glenn Lehman",
+    }
+    base_kwargs.update(overrides)
+    with pytest.raises(ModelFormatError, match=match_pattern):
+        TaxAssessmentRecord(**base_kwargs)
 
-    with pytest.raises(ModelFormatError, match="enumeration_year must be 1600 or later"):
-        TaxAssessmentRecord(
-            source_id=valid_source_id,
-            source_urn=valid_tax_urn,
-            record_category=SourceRecordCategory.TAX,
-            description="Year before 1600",
-            repository_id=valid_repo_id,
-            audit=valid_audit,
-            enumeration_year=HistoricalYear(1599),
-            jurisdiction_raw="Hopewell Twp, PA",
-            roll_locator_raw="P. 14",
-            taxpayer_name_raw="Glenn Lehman",
-        )
 
-    with pytest.raises(ModelFormatError, match="'roll_locator_raw' cannot be empty"):
-        TaxAssessmentRecord(
-            source_id=valid_source_id,
-            source_urn=valid_tax_urn,
-            record_category=SourceRecordCategory.TAX,
-            description="Blank locator",
-            repository_id=valid_repo_id,
-            audit=valid_audit,
-            enumeration_year=HistoricalYear(1807),
-            jurisdiction_raw="Hopewell Twp, PA",
-            roll_locator_raw="   ",
-            taxpayer_name_raw="Glenn Lehman",
-        )
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Runtime frozen immutability checks on AssessedProperty and TaxAssessmentRecord.
+# ==============================================================================
 
-    with pytest.raises(ModelFormatError, match="'taxpayer_name_raw' cannot be empty"):
-        TaxAssessmentRecord(
-            source_id=valid_source_id,
-            source_urn=valid_tax_urn,
-            record_category=SourceRecordCategory.TAX,
-            description="Blank taxpayer",
-            repository_id=valid_repo_id,
-            audit=valid_audit,
-            enumeration_year=HistoricalYear(1807),
-            jurisdiction_raw="Hopewell Twp, PA",
-            roll_locator_raw="P. 14",
-            taxpayer_name_raw="   ",
-        )
+
+@pytest.mark.unit
+@pytest.mark.integrity
+def test_tax_assessment_runtime_immutability(
+    valid_source_id: SourceID,
+    valid_tax_urn: SourceURN,
+    valid_repo_id: RepositoryID,
+    valid_audit: AuditStamp,
+) -> None:
+    """Verify AssessedProperty and TaxAssessmentRecord reject runtime attribute mutation."""
+    prop = AssessedProperty(acres_seated=50.0)
+    assert_model_frozen_attr(prop, "acres_seated", 99.0)
+
+    rec = TaxAssessmentRecord(
+        source_id=valid_source_id,
+        source_urn=valid_tax_urn,
+        record_category=SourceRecordCategory.TAX,
+        description="Immutability check",
+        repository_id=valid_repo_id,
+        audit=valid_audit,
+        enumeration_year=HistoricalYear(1807),
+        jurisdiction_raw="Hopewell Twp, PA",
+        roll_locator_raw="P. 14",
+        taxpayer_name_raw="Glenn Lehman",
+    )
+    assert_model_frozen_attr(rec, "taxpayer_name_raw", "Mutated Name")
+    assert_model_frozen_attr(rec, "source_id", valid_source_id)
