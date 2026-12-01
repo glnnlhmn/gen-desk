@@ -4,13 +4,16 @@ Atomized behavioral test suite for MilitaryAwardRecord domain entity.
 
 Operational Role:
     Verifies military awards, valor medals, general orders, citation narratives,
-    posthumous indicators, string hygiene, and chronological action invariants
-    with 100% statement and branch coverage.
+    posthumous indicators, string hygiene, guarded evolve() coercion,
+    chronological action invariants, and runtime frozen immutability with 100%
+    statement and branch coverage.
 """
 
 from __future__ import annotations
 
 import pytest
+from tests.test_gda.conftest import INVALID_BOOL_VALUES
+from tests.test_gda.test_model.conftest import assert_model_frozen_attr
 
 from gda.core.enums.sources import SourceRecordCategory
 from gda.core.errors import ModelFormatError
@@ -31,7 +34,13 @@ from gda.model.source.military.awards import (
 )
 from gda.model.source.military.service import MilitaryBranch
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Minimal valid MilitaryAwardRecord instantiation and string formatting.
+# ==============================================================================
 
 
 @pytest.mark.unit
@@ -69,6 +78,12 @@ def test_military_award_smoke_valid_initialization(
     assert "Silver Star" in str(rec)
     assert "1945" in str(rec)
     assert "MilitaryAwardRecord(" in repr(rec)
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Full attributes, equal years, and guarded evolve() coercion branches.
+# ==============================================================================
 
 
 @pytest.mark.unit
@@ -114,13 +129,13 @@ def test_military_award_full_attributes_and_posthumous(
 
 
 @pytest.mark.unit
-def test_military_award_same_action_and_award_year(
+def test_military_award_same_action_and_award_year_and_evolve(
     valid_source_id: SourceID,
     valid_award_urn: SourceURN,
     valid_repo_id: RepositoryID,
     valid_audit: AuditStamp,
 ) -> None:
-    """Verify MilitaryAwardRecord permits pre-trimmed optional strings and equal years."""
+    """Verify pre-trimmed strings, equal years, and guarded evolve() coercion."""
     rec = MilitaryAwardRecord(
         source_id=valid_source_id,
         source_urn=valid_award_urn,
@@ -144,6 +159,62 @@ def test_military_award_same_action_and_award_year(
     assert rec.general_order_raw == "GO No. 12"
     assert rec.issuing_authority_raw == "HQ 1st Infantry Division"
     assert rec.action_location_raw == "Normandy, France"
+
+    # Guarded evolve() coerces int years, enums, optional None, and HistoricalYear pass-through.
+    evolved = rec.evolve(
+        award_year=1945,
+        action_year=1944,
+        award_tier="bronze_star",
+        is_posthumous=True,
+    )
+    assert evolved is not rec
+    assert evolved.award_year == HistoricalYear(1945)
+    assert evolved.action_year == HistoricalYear(1944)
+    assert evolved.award_tier is MilitaryAwardTier.BRONZE_STAR
+    assert evolved.is_posthumous is True
+
+    cleared = evolved.evolve(
+        award_year=HistoricalYear(1946),
+        action_year=None,
+    )
+    assert cleared.award_year == HistoricalYear(1946)
+    assert cleared.action_year is None
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Category, chronology, blank strings, and bool-as-int year rejection.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize("bad_bool", INVALID_BOOL_VALUES, ids=["true", "false"])
+def test_military_award_evolve_rejects_bool_as_year(
+    valid_source_id: SourceID,
+    valid_award_urn: SourceURN,
+    valid_repo_id: RepositoryID,
+    valid_audit: AuditStamp,
+    bad_bool: bool,
+) -> None:
+    """Verify MilitaryAwardRecord.evolve rejects boolean values for award_year."""
+    rec = MilitaryAwardRecord(
+        source_id=valid_source_id,
+        source_urn=valid_award_urn,
+        record_category=SourceRecordCategory.MILITARY,
+        description="Bool year rejection",
+        repository_id=valid_repo_id,
+        audit=valid_audit,
+        recipient_id=IndividualID("IND-000001"),
+        recipient_name_raw="Glenn Lehman",
+        award_name_raw="Silver Star",
+        branch=MilitaryBranch.ARMY,
+        award_tier=MilitaryAwardTier.SILVER_STAR,
+        award_scope=AwardScope.VALOR_IN_COMBAT,
+        award_year=HistoricalYear(1945),
+    )
+    with pytest.raises(ModelFormatError, match="Invalid HistoricalYear payload"):
+        rec.evolve(award_year=bad_bool)
 
 
 @pytest.mark.unit
@@ -307,3 +378,37 @@ def test_military_award_empty_optional_strings_fail(
             award_year=HistoricalYear(1945),
             action_location_raw="   ",
         )
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Runtime frozen immutability check on MilitaryAwardRecord.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.integrity
+def test_military_award_runtime_immutability(
+    valid_source_id: SourceID,
+    valid_award_urn: SourceURN,
+    valid_repo_id: RepositoryID,
+    valid_audit: AuditStamp,
+) -> None:
+    """Verify MilitaryAwardRecord rejects runtime attribute mutation on frozen instances."""
+    rec = MilitaryAwardRecord(
+        source_id=valid_source_id,
+        source_urn=valid_award_urn,
+        record_category=SourceRecordCategory.MILITARY,
+        description="Immutability check",
+        repository_id=valid_repo_id,
+        audit=valid_audit,
+        recipient_id=IndividualID("IND-000001"),
+        recipient_name_raw="Glenn Lehman",
+        award_name_raw="Silver Star",
+        branch=MilitaryBranch.ARMY,
+        award_tier=MilitaryAwardTier.SILVER_STAR,
+        award_scope=AwardScope.VALOR_IN_COMBAT,
+        award_year=HistoricalYear(1945),
+    )
+    assert_model_frozen_attr(rec, "award_name_raw", "Mutated Medal")
+    assert_model_frozen_attr(rec, "source_id", valid_source_id)

@@ -4,12 +4,14 @@ Atomized behavioral test suite for MilitaryCasualtyRecord domain entity.
 
 Operational Role:
     Verifies base military casualty report instantiation, string sanitization,
-    source category enforcement, and representation contracts with 100% coverage.
+    guarded evolve() coercion, source category enforcement, runtime frozen
+    immutability, and representation contracts with 100% coverage.
 """
 
 from __future__ import annotations
 
 import pytest
+from tests.test_gda.test_model.conftest import assert_model_frozen_attr
 
 from gda.core.enums.sources import SourceRecordCategory
 from gda.core.errors import ModelFormatError
@@ -27,7 +29,13 @@ from gda.model.source.military.casualty import CasualtyCategory
 from gda.model.source.military.casualty.base import MilitaryCasualtyRecord
 from gda.model.source.military.service import MilitaryBranch
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Minimal valid MilitaryCasualtyRecord instantiation and formatting.
+# ==============================================================================
 
 
 @pytest.mark.unit
@@ -68,14 +76,20 @@ def test_military_casualty_smoke_valid_initialization(
     assert "MilitaryCasualtyRecord(" in repr(rec)
 
 
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Full attributes, pre-trimmed strings, and guarded evolve() coercion.
+# ==============================================================================
+
+
 @pytest.mark.unit
-def test_military_casualty_full_attributes(
+def test_military_casualty_full_attributes_and_evolve(
     valid_source_id: SourceID,
     valid_casualty_urn: SourceURN,
     valid_repo_id: RepositoryID,
     valid_audit: AuditStamp,
 ) -> None:
-    """Verify MilitaryCasualtyRecord preserves both padded and pre-trimmed optional strings."""
+    """Verify MilitaryCasualtyRecord optional strings and guarded evolve() coercion."""
     loc_id = LocationID("LOC-000088")
     trn_id = TranscriptID("e1a646d3-9c61-4a70-8b14-c48c8b417c8f")
     rec_padded = MilitaryCasualtyRecord(
@@ -123,6 +137,22 @@ def test_military_casualty_full_attributes(
     )
     assert rec_clean.service_number_raw == "312-99-01"
     assert rec_clean.casualty_location_raw == "Battle of the Santa Cruz Islands"
+
+    evolved = rec_clean.evolve(
+        casualty_year=1943,
+        casualty_location_id="LOC-000099",
+        rank_raw="Chief Petty Officer",
+    )
+    assert evolved is not rec_clean
+    assert evolved.casualty_year == HistoricalYear(1943)
+    assert evolved.casualty_location_id == LocationID("LOC-000099")
+    assert evolved.rank_raw == "Chief Petty Officer"
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Category, required blank strings, and optional blank string errors.
+# ==============================================================================
 
 
 @pytest.mark.unit
@@ -257,3 +287,37 @@ def test_military_casualty_empty_optional_strings_fail(
             rank_raw="Private",
             casualty_location_raw="   ",
         )
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Runtime frozen immutability check on MilitaryCasualtyRecord.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.integrity
+def test_military_casualty_runtime_immutability(
+    valid_source_id: SourceID,
+    valid_casualty_urn: SourceURN,
+    valid_repo_id: RepositoryID,
+    valid_audit: AuditStamp,
+) -> None:
+    """Verify MilitaryCasualtyRecord rejects runtime attribute mutation on frozen instances."""
+    rec = MilitaryCasualtyRecord(
+        source_id=valid_source_id,
+        source_urn=valid_casualty_urn,
+        record_category=SourceRecordCategory.MILITARY,
+        description="Immutability check",
+        repository_id=valid_repo_id,
+        audit=valid_audit,
+        servicemember_id=IndividualID("IND-000001"),
+        servicemember_name_raw="Glenn Lehman",
+        branch=MilitaryBranch.ARMY,
+        casualty_category=CasualtyCategory.WOUNDED_IN_ACTION,
+        casualty_year=HistoricalYear(1944),
+        unit_designation_raw="Company C",
+        rank_raw="Private",
+    )
+    assert_model_frozen_attr(rec, "rank_raw", "General")
+    assert_model_frozen_attr(rec, "source_id", valid_source_id)
