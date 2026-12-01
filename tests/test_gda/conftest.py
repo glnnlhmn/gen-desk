@@ -6,8 +6,9 @@ Operational Role:
     Provides universal, Tier-0-safe fixtures (environment isolation, fixed UTC
     strings/datetimes, canonical UUIDs, shared invalid input vectors, hermetic
     sandboxes, and Windows-safe logger teardown) at the top of the file,
-    followed by separate Tier 2 and Tier 5 compatibility sections using lazy
-    imports so Tier 0 test collection remains strictly isolated from higher tiers.
+    followed by separate Tier 2, Tier 3, and Tier 5 compatibility sections using
+    lazy imports so Tier 0 test collection remains strictly isolated from higher
+    tiers.
 """
 
 from __future__ import annotations
@@ -26,8 +27,10 @@ if TYPE_CHECKING:
     from gda.core.logging import GDALogger
     from gda.model.atom.date import IsoTimestamp
     from gda.model.base.audit import AuditStamp
+    from gda.model.source.cemetery.marker import CemeteryMarkerRecord
+    from gda.model.source.vital.birth import BirthRecord
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
     "INVALID_BOOL_VALUES",
@@ -39,6 +42,8 @@ __all__ = [
     "fixed_utc_iso_str",
     "fixed_utc_timestamp",
     "gda_sandbox_dir",
+    "make_birth_record",
+    "make_cemetery_marker_record",
     "managed_gda_logger",
     "mock_db_session",
     "sample_uuid_v4",
@@ -159,7 +164,91 @@ def valid_audit(fixed_utc_timestamp: IsoTimestamp) -> AuditStamp:
 
 
 # ==============================================================================
-# SECTION 3: TIER 5 COMPATIBILITY FIXTURES (MOCK DB SESSION)
+# SECTION 3: TIER 3 COMPATIBILITY SOURCE BUILDERS
+# Note: Lazy-imported deterministic SourceRecord factories shared across
+# test_model, test_entity, test_db, and test_repository suites.
+# ==============================================================================
+
+
+@pytest.fixture
+def make_birth_record(valid_audit: AuditStamp) -> Callable[..., BirthRecord]:
+    """Return a factory building deterministic BirthRecord instances across tiers."""
+    from gda.core.enums.core import Sex
+    from gda.core.enums.sources import SourceRecordType
+    from gda.core.enums.vital import BirthPlurality
+    from gda.model.source.vital.birth import BirthRecord
+
+    def _factory(
+        idx: int = 1,
+        *,
+        urn_suffix: str | None = None,
+        child_name_raw: str = "Samuel H. Abbott",
+        date_of_birth: str = "1895-04-12",
+        place_of_birth_raw: str = "Concord, Merrimack County, NH",
+        child_id: str | None = "IND-000001",
+        place_of_birth_id: str | None = "LOC-000001",
+        audit: AuditStamp | None = None,
+    ) -> BirthRecord:
+        suffix = urn_suffix or f"BIR_{idx:03d}"
+        return BirthRecord.create(
+            source_id=f"00000000-0000-4000-8000-{idx:012d}",
+            source_urn=f"URN:VITAL:BIRTH:1895:US_NH_CONCORD:{suffix}",
+            description=f"Civil Birth Record {idx}",
+            repository_id="REP-000001",
+            child_name_raw=child_name_raw,
+            date_of_birth=date_of_birth,
+            place_of_birth_raw=place_of_birth_raw,
+            record_type=SourceRecordType.BIRTH_CERTIFICATE,
+            child_id=child_id,
+            place_of_birth_id=place_of_birth_id,
+            sex=Sex.MALE,
+            plurality=BirthPlurality.SINGLE,
+            is_stillborn=False,
+            audit=audit or valid_audit,
+        )
+
+    return _factory
+
+
+@pytest.fixture
+def make_cemetery_marker_record(
+    valid_audit: AuditStamp,
+) -> Callable[..., CemeteryMarkerRecord]:
+    """Return a factory building deterministic CemeteryMarkerRecord instances across tiers."""
+    from gda.model.source.cemetery.marker import CemeteryMarkerRecord, MarkerInterment
+
+    def _factory(
+        idx: int = 1,
+        *,
+        urn_suffix: str | None = None,
+        cemetery_name_raw: str = "Blossom Hill Cemetery",
+        inscribed_name: str = "John H. Abbott",
+        cemetery_site_id: str | None = "SID-000001",
+        location_id: str | None = "LOC-000001",
+        audit: AuditStamp | None = None,
+    ) -> CemeteryMarkerRecord:
+        suffix = urn_suffix or f"SEC_A_LOT_{idx:03d}"
+        interment = MarkerInterment.create(
+            inscribed_name=inscribed_name,
+            individual_id="IND-000001",
+        )
+        return CemeteryMarkerRecord.create(
+            source_id=f"10000000-0000-4000-8000-{idx:012d}",
+            source_urn=f"URN:CEM:BLOSSOM_HILL_NH:{suffix}",
+            description=f"Cemetery Marker Record {idx}",
+            repository_id="REP-000001",
+            cemetery_name_raw=cemetery_name_raw,
+            interments=[interment],
+            cemetery_site_id=cemetery_site_id,
+            location_id=location_id,
+            audit=audit or valid_audit,
+        )
+
+    return _factory
+
+
+# ==============================================================================
+# SECTION 4: TIER 5 COMPATIBILITY FIXTURES (MOCK DB SESSION)
 # Note: Lightweight mock session for unit tests that do not touch SQLite.
 # ==============================================================================
 

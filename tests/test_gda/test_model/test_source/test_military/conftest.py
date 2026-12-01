@@ -3,55 +3,42 @@
 Shared pytest fixtures for the gda.model.source.military test suite.
 
 Operational Role:
-    Centralizes shared domain fixtures across all gda.model.source.military
-    unit and contract tests.
+    Provides military-domain URN and identifier fixtures (awards, casualties,
+    drafts, pensions, and service records). Inherits valid_audit from
+    tests/test_gda/conftest.py and valid_source_id / valid_repo_id from
+    tests/test_gda/test_model/test_source/conftest.py with zero shadowing.
 """
 
 from __future__ import annotations
 
 import pytest
 
-from gda.model.atom.date import IsoTimestamp
-from gda.model.atom.id import (
-    DraftRecordID,
-    RepositoryID,
-    ServiceRecordID,
-    SourceID,
-)
+from gda.model.atom.id import DraftRecordID, ServiceRecordID
 from gda.model.atom.urn import MilitaryDraftUrn, SourceURN
-from gda.model.base.audit import AuditStamp
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
 
-
-@pytest.fixture
-def valid_audit() -> AuditStamp:
-    """Return synthetic in-memory AuditStamp."""
-    timestamp = IsoTimestamp("2026-01-01T00:00:00Z")
-    return AuditStamp(created_at=timestamp, updated_at=timestamp)
+__all__ = [
+    "valid_award_urn",
+    "valid_bounty_urn",
+    "valid_casualty_urn",
+    "valid_draft_record_id",
+    "valid_draft_urn",
+    "valid_pension_urn",
+    "valid_service_record_id",
+    "valid_service_urn",
+]
 
 
 @pytest.fixture
 def valid_award_urn() -> SourceURN:
-    """Return synthetic SourceURN."""
+    """Return synthetic military award SourceURN."""
     return SourceURN("URN:SRC:1945:WAR_DEPT:GO_112_AWD")
 
 
 @pytest.fixture
-def valid_repo_id() -> RepositoryID:
-    """Return synthetic RepositoryID."""
-    return RepositoryID("REP-000001")
-
-
-@pytest.fixture
-def valid_source_id() -> SourceID:
-    """Return synthetic SourceID."""
-    return SourceID("c9a646d3-9c61-4a70-8b14-c48c8b417c8d")
-
-
-@pytest.fixture
 def valid_casualty_urn() -> SourceURN:
-    """Return synthetic SourceURN."""
+    """Return synthetic military casualty SourceURN."""
     return SourceURN("URN:SRC:1945:VA:NAT_CEM_BURIAL_102")
 
 
@@ -62,26 +49,26 @@ def valid_draft_urn() -> MilitaryDraftUrn:
 
 
 @pytest.fixture
-def valid_draft_record_id() -> DraftRecordID:
-    """Return synthetic DraftRecordID conforming to AtomID prefix DRF."""
-    return DraftRecordID("DRF-000001")
+def valid_draft_record_id(sample_draft_record_id: DraftRecordID) -> DraftRecordID:
+    """Delegate to sample_draft_record_id from test_model/conftest.py."""
+    return sample_draft_record_id
 
 
 @pytest.fixture
 def valid_bounty_urn() -> SourceURN:
-    """Return synthetic SourceURN."""
+    """Return synthetic bounty land warrant SourceURN."""
     return SourceURN("URN:SRC:1855:GLO:BLW_10492")
 
 
 @pytest.fixture
 def valid_pension_urn() -> SourceURN:
-    """Return synthetic SourceURN."""
+    """Return synthetic military pension SourceURN."""
     return SourceURN("URN:SRC:1890:US_PENSION:CW_VET_9012")
 
 
 @pytest.fixture
 def valid_service_urn() -> SourceURN:
-    """Return synthetic SourceURN."""
+    """Return synthetic military service SourceURN."""
     return SourceURN("URN:SRC:1862:NH_MUSTER:VOL1_P102")
 
 

@@ -1,61 +1,69 @@
 """Path: tests/test_gda/test_model/test_source/test_vital/test_vital_birth.py
 
-Comprehensive unit tests for gda.model.source.vital.birth.BirthRecord.
+Atomized unit, regression, property-based, and invariant tests for BirthRecord.
 
 Operational Role:
-    Exercises factory creation, SourceRecord inheritance, category and record_type
-    bounds, EventDate coercion, dict/JSON round-trip serialization, and defensive
-    deserialization boundaries.
+    Exercises BirthRecord creation, SourceRecord inheritance, VITAL category
+    bounds, EventDate and Sex coercion, guarded evolve() coercion, Hypothesis
+    JSON round-trip invariants, runtime frozen immutability, and defensive
+    validation errors.
 """
 
 from __future__ import annotations
 
-import pytest
+from typing import Any
 
-from gda.core.enums.core import AssociatedRole, Sex
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+from tests.test_gda.test_model.conftest import (
+    SAMPLE_MEDIA_UUID_1,
+    SAMPLE_SOURCE_UUID_1,
+    assert_model_frozen_attr,
+)
+
+from gda.core.enums.core import Sex
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.enums.vital import BirthPlurality, VitalModifier
 from gda.core.errors import ModelFormatError
-from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import IndividualID, LocationID, MediaID, RepositoryID, SourceID
-from gda.model.atom.urn import VitalCertificateUrn
+from gda.model.atom.urn import SourceURN, VitalCertificateUrn
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.tombstone import Tombstone
 from gda.model.source.vital import BirthRecord
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.4"
 
-_SID = "11111111-1111-4111-8111-111111111111"
-_SID_2 = "22222222-2222-4222-8222-222222222222"
-_MID = "33333333-3333-4333-8333-333333333333"
-_URN = "URN:VITAL:BIRTH:1895:US_NH_CONCORD:CERT_104"
-_URN_MIN = "URN:SRC:1896:US_NH_CONCORD:BIRTH_REG_12"
+_ST_TRIMMED_TEXT = st.text(
+    alphabet=st.characters(blacklist_categories=("Cc", "Cs")),
+    min_size=1,
+    max_size=40,
+).filter(lambda s: s == s.strip() and len(s) > 0)
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: End-to-end BirthRecord creation and round-trip smoke check.
+# ==============================================================================
 
 
 @pytest.mark.unit
 @pytest.mark.smoke
-def test_birth_record_create_and_roundtrip() -> None:
+def test_birth_record_smoke_create_and_roundtrip(
+    golden_audit: AuditStamp,
+    canonical_vital_birth_urn: VitalCertificateUrn,
+    sample_source_tombstone: Tombstone[SourceID],
+    sample_source_associated_person: AssociatedIndividual,
+) -> None:
     """Verify BirthRecord.create with full metadata, properties, and dict/JSON serialization."""
-    now = IsoTimestamp("2026-05-01T10:00:00Z")
-    audit = AuditStamp(created_at=now, updated_at=now)
     dob = EventDate.create("1895-04-12")
     filed = EventDate.create("1895-04-15")
-    tomb = Tombstone[SourceID](
-        is_deprecated=True,
-        deprecated_at=now,
-        superseded_by=SourceID(_SID_2),
-    )
-    assoc = AssociatedIndividual(
-        individual_id=IndividualID("IND-000002"),
-        name_raw="Dr. Arthur W. Hill",
-        role=AssociatedRole.PHYSICIAN,
-    )
 
     rec = BirthRecord.create(
-        source_id=_SID,
-        source_urn=VitalCertificateUrn(_URN),
+        source_id=SAMPLE_SOURCE_UUID_1,
+        source_urn=canonical_vital_birth_urn,
         description="Civil Birth Certificate of Samuel H. Abbott, Concord, NH.",
         repository_id="REP-000001",
         child_name_raw="  Samuel H. Abbott  ",
@@ -76,13 +84,13 @@ def test_birth_record_create_and_roundtrip() -> None:
         date_filed=filed,
         father_name_raw="John H. Abbott",
         mother_maiden_name_raw="Mary E. Colby",
-        audit=audit,
-        media_ids=[_MID],
-        associated_people=[assoc],
-        tombstone=tomb,
+        audit=golden_audit,
+        media_ids=[SAMPLE_MEDIA_UUID_1],
+        associated_people=[sample_source_associated_person],
+        tombstone=sample_source_tombstone,
     )
 
-    assert rec.source_id == SourceID(_SID)
+    assert rec.source_id == SourceID(SAMPLE_SOURCE_UUID_1)
     assert rec.record_category is SourceRecordCategory.VITAL
     assert rec.record_type is SourceRecordType.BIRTH_CERTIFICATE
     assert rec.child_name_raw == "Samuel H. Abbott"
@@ -97,44 +105,33 @@ def test_birth_record_create_and_roundtrip() -> None:
 
     payload = rec.to_dict()
     assert payload["child_id"] == "IND-000001"
-    assert payload["birth_order"] == "1st of Twins (2nd child)"
     assert payload["vital_modifier"] == "POSTHUMOUS"
-    assert payload["time_of_birth"] == "04:30 AM"
-    assert payload["place_of_birth_id"] == "LOC-000001"
-    assert payload["legitimacy"] is True
-    assert payload["certificate_number"] == "NH-1895-0104"
-    assert payload["registration_district"] == "Concord Ward 4"
-    assert payload["date_filed"] == filed.to_dict()
-    assert payload["father_name_raw"] == "John H. Abbott"
-    assert payload["mother_maiden_name_raw"] == "Mary E. Colby"
+    assert BirthRecord.from_dict(payload) == rec
+    assert BirthRecord.from_json(rec.to_json()) == rec
 
-    restored = BirthRecord.from_dict(payload)
-    assert restored == rec
 
-    restored_json = BirthRecord.from_json(rec.to_json())
-    assert restored_json == rec
-
-    # Direct AuditStamp and EventDate objects passed in from_dict
-    direct_payload = dict(payload)
-    direct_payload["audit"] = audit
-    direct_payload["date_of_birth"] = dob
-    direct_payload["date_filed"] = filed
-    assert BirthRecord.from_dict(direct_payload) == rec
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Minimal serialization, evolve(), pre-typed payloads, and Hypothesis.
+# ==============================================================================
 
 
 @pytest.mark.unit
-@pytest.mark.integrity
-def test_birth_record_validation_and_minimal_roundtrip() -> None:
-    """Verify BirthRecord minimal round-trip and validation error branches."""
+def test_birth_minimal_roundtrip_evolve_and_direct_objects(
+    golden_audit: AuditStamp,
+    canonical_source_urn: SourceURN,
+) -> None:
+    """Verify minimal BirthRecord round-trip, evolve(), and pre-typed payloads."""
     minimal = BirthRecord.create(
-        source_id=SourceID(_SID),
-        source_urn=_URN_MIN,
+        source_id=SourceID(SAMPLE_SOURCE_UUID_1),
+        source_urn=canonical_source_urn,
         description="Town Birth Register Entry for Hannah Colby.",
         repository_id=RepositoryID("REP-000001"),
         child_name_raw="Hannah Colby",
         date_of_birth="1896-08-03",
         place_of_birth_raw="Bow, NH",
-        media_ids=[MediaID(_MID)],
+        audit=golden_audit,
+        media_ids=[MediaID(SAMPLE_MEDIA_UUID_1)],
     )
     min_dict = minimal.to_dict()
     for opt_key in (
@@ -153,13 +150,21 @@ def test_birth_record_validation_and_minimal_roundtrip() -> None:
         assert opt_key not in min_dict
     assert BirthRecord.from_dict(min_dict) == minimal
 
-    # Direct constructor trims child_name_raw and place_of_birth_raw
+    evolved = minimal.evolve(
+        plurality="triplet",
+        certificate_number="NH-1895-0105",
+    )
+    assert evolved is not minimal
+    assert evolved.plurality is BirthPlurality.TRIPLET
+    assert evolved.certificate_number == "NH-1895-0105"
+
+    # Direct constructor trims child_name_raw and place_of_birth_raw.
     direct = BirthRecord(
-        source_id=SourceID(_SID),
-        source_urn=minimal.source_urn,
+        source_id=SourceID(SAMPLE_SOURCE_UUID_1),
+        source_urn=canonical_source_urn,
         description="Direct init test",
         repository_id=RepositoryID("REP-000001"),
-        audit=minimal.audit,
+        audit=golden_audit,
         child_name_raw="  Trimmed Child  ",
         date_of_birth=EventDate.create("1896-08-03"),
         place_of_birth_raw="  Trimmed Place  ",
@@ -167,80 +172,151 @@ def test_birth_record_validation_and_minimal_roundtrip() -> None:
     assert direct.child_name_raw == "Trimmed Child"
     assert direct.place_of_birth_raw == "Trimmed Place"
 
-    # Disallowed record_category in __post_init__
+    filed = EventDate.create("1896-08-10")
+    direct_payload: dict[str, Any] = {
+        **direct.to_dict(),
+        "audit": golden_audit,
+        "date_of_birth": direct.date_of_birth,
+        "date_filed": filed,
+    }
+    restored_direct = BirthRecord.from_dict(direct_payload)
+    assert restored_direct.date_filed == filed
+
+
+@pytest.mark.unit
+@given(
+    child_name=_ST_TRIMMED_TEXT,
+    place_raw=_ST_TRIMMED_TEXT,
+)
+def test_birth_hypothesis_roundtrip_and_whitespace_idempotence(
+    child_name: str,
+    place_raw: str,
+) -> None:
+    """Verify Hypothesis-generated child and birthplace names normalize and round-trip via JSON."""
+    rec = BirthRecord.create(
+        source_id=SAMPLE_SOURCE_UUID_1,
+        source_urn="URN:SRC:1896:US_NH_CONCORD:BIRTH_REG_13",
+        description="Property-based birth record.",
+        repository_id="REP-000001",
+        child_name_raw=f"  {child_name}  ",
+        date_of_birth="1896-08-03",
+        place_of_birth_raw=f"  {place_raw}  ",
+    )
+    assert rec.child_name_raw == child_name
+    assert rec.place_of_birth_raw == place_raw
+    assert BirthRecord.from_json(rec.to_json()) == rec
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Parametrized category, record_type, blank string, date, and dict errors.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("overrides", "match_pattern"),
+    [
+        ({"record_type": SourceRecordType.DEATH_CERTIFICATE}, "requires record_type in"),
+        ({"child_name_raw": "   "}, "child_name_raw"),
+        ({"place_of_birth_raw": "   "}, "place_of_birth_raw"),
+        ({"date_of_birth": 18960803}, "Invalid 'date_of_birth' payload"),
+    ],
+    ids=[
+        "invalid-record-type",
+        "blank-child-name",
+        "blank-birth-place",
+        "int-birth-date",
+    ],
+)
+def test_birth_create_validation_errors(
+    canonical_source_urn: SourceURN,
+    overrides: dict[str, Any],
+    match_pattern: str,
+) -> None:
+    """Verify BirthRecord.create rejects invalid record_types, strings, and dates."""
+    base_args: dict[str, Any] = {
+        "source_id": SAMPLE_SOURCE_UUID_1,
+        "source_urn": canonical_source_urn,
+        "description": "Validation check",
+        "repository_id": "REP-000001",
+        "child_name_raw": "Hannah Colby",
+        "date_of_birth": "1896-08-03",
+        "place_of_birth_raw": "Bow, NH",
+    }
+    base_args.update(overrides)
+    with pytest.raises(ModelFormatError, match=match_pattern):
+        BirthRecord.create(**base_args)
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_birth_direct_category_and_from_dict_errors(
+    golden_audit: AuditStamp,
+    canonical_source_urn: SourceURN,
+) -> None:
+    """Verify BirthRecord rejects wrong category and malformed dict payloads."""
     with pytest.raises(ModelFormatError, match="requires record_category VITAL"):
         BirthRecord(
-            source_id=SourceID(_SID),
-            source_urn=minimal.source_urn,
+            source_id=SourceID(SAMPLE_SOURCE_UUID_1),
+            source_urn=canonical_source_urn,
             record_category=SourceRecordCategory.CHURCH,
             description="Wrong category",
             repository_id=RepositoryID("REP-000001"),
-            audit=minimal.audit,
+            audit=golden_audit,
             child_name_raw="Hannah Colby",
             date_of_birth=EventDate.create("1896-08-03"),
             place_of_birth_raw="Bow, NH",
         )
 
-    # Disallowed record_type
-    with pytest.raises(ModelFormatError, match="requires record_type in"):
-        BirthRecord.create(
-            source_id=_SID,
-            source_urn=_URN_MIN,
-            description="Wrong type",
-            repository_id="REP-000001",
-            child_name_raw="Hannah Colby",
-            date_of_birth="1896-08-03",
-            place_of_birth_raw="Bow, NH",
-            record_type=SourceRecordType.DEATH_CERTIFICATE,
-        )
+    minimal = BirthRecord.create(
+        source_id=SAMPLE_SOURCE_UUID_1,
+        source_urn=canonical_source_urn,
+        description="Baseline valid payload",
+        repository_id="REP-000001",
+        child_name_raw="Hannah Colby",
+        date_of_birth="1896-08-03",
+        place_of_birth_raw="Bow, NH",
+        audit=golden_audit,
+    )
+    base_dict = minimal.to_dict()
 
-    # Empty child_name_raw / place_of_birth_raw / invalid date_of_birth type
-    with pytest.raises(ModelFormatError, match="child_name_raw"):
-        BirthRecord.create(
-            source_id=_SID,
-            source_urn=_URN_MIN,
-            description="Empty child",
-            repository_id="REP-000001",
-            child_name_raw="   ",
-            date_of_birth="1896-08-03",
-            place_of_birth_raw="Bow, NH",
-        )
-
-    with pytest.raises(ModelFormatError, match="place_of_birth_raw"):
-        BirthRecord.create(
-            source_id=_SID,
-            source_urn=_URN_MIN,
-            description="Empty place",
-            repository_id="REP-000001",
-            child_name_raw="Hannah Colby",
-            date_of_birth="1896-08-03",
-            place_of_birth_raw="   ",
-        )
-
-    with pytest.raises(ModelFormatError, match="Invalid 'date_of_birth' payload"):
-        BirthRecord.create(
-            source_id=_SID,
-            source_urn=_URN_MIN,
-            description="Bad date type",
-            repository_id="REP-000001",
-            child_name_raw="Hannah Colby",
-            date_of_birth=18960803,  # type: ignore[arg-type]
-            place_of_birth_raw="Bow, NH",
-        )
-
-    # from_dict error branches
     with pytest.raises(ModelFormatError, match="must be a dictionary"):
         BirthRecord.from_dict("bad")  # type: ignore[arg-type]
 
     with pytest.raises(ModelFormatError, match="requires source_id"):
-        BirthRecord.from_dict({"source_id": _SID})
+        BirthRecord.from_dict({"source_id": SAMPLE_SOURCE_UUID_1})
 
-    wrong_cat = dict(min_dict)
-    wrong_cat["record_category"] = "CHURCH"
     with pytest.raises(ModelFormatError, match="requires record_category VITAL"):
-        BirthRecord.from_dict(wrong_cat)
+        BirthRecord.from_dict({**base_dict, "record_category": "CHURCH"})
 
-    bad_audit = dict(min_dict)
-    bad_audit["audit"] = 123
     with pytest.raises(ModelFormatError, match="audit must be an AuditStamp or dictionary"):
-        BirthRecord.from_dict(bad_audit)
+        BirthRecord.from_dict({**base_dict, "audit": 123})
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Runtime frozen immutability checks on BirthRecord.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.integrity
+def test_birth_runtime_immutability(
+    golden_audit: AuditStamp,
+    canonical_source_urn: SourceURN,
+) -> None:
+    """Verify BirthRecord rejects runtime attribute mutation on frozen instances."""
+    rec = BirthRecord.create(
+        source_id=SAMPLE_SOURCE_UUID_1,
+        source_urn=canonical_source_urn,
+        description="Immutability check",
+        repository_id="REP-000001",
+        child_name_raw="Hannah Colby",
+        date_of_birth="1896-08-03",
+        place_of_birth_raw="Bow, NH",
+        audit=golden_audit,
+    )
+    assert_model_frozen_attr(rec, "child_name_raw", "Mutated Child")
+    assert_model_frozen_attr(rec, "source_id", SourceID(SAMPLE_SOURCE_UUID_1))

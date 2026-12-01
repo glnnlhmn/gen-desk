@@ -5,7 +5,7 @@ Public interface and structural contract tests for gda.model.source.cemetery.
 Operational Role:
     Locks down __all__ exports, SourceRecord inheritance, frozen dataclass
     immutability, authoritative field sets, record-type class constants, and
-    public factory/serialization signatures across CemeteryMarkerRecord,
+    public factory/evolve/serialization signatures across CemeteryMarkerRecord,
     MarkerInterment, CemeteryRegistryRecord, CemeteryPlotEntry, and
     RegistryInterment to prevent accidental breaking interface drift.
 """
@@ -14,11 +14,14 @@ from __future__ import annotations
 
 import dataclasses
 import inspect
+from typing import Any
 
 import pytest
+from pydantic import ValidationError
 
 import gda.model.source.cemetery as cem_pkg
 from gda.core.enums.sources import SourceRecordType
+from gda.core.introspectable import IntrospectableMixin
 from gda.model.base.source import SourceRecord
 from gda.model.source.cemetery import (
     CemeteryMarkerRecord,
@@ -28,7 +31,7 @@ from gda.model.source.cemetery import (
     RegistryInterment,
 )
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
 
 _EXPECTED_EXPORTS: tuple[str, ...] = (
     "CemeteryMarkerRecord",
@@ -43,7 +46,7 @@ _CEMETERY_SOURCE_CLASSES: tuple[type[SourceRecord], ...] = (
     CemeteryRegistryRecord,
 )
 
-_CEMETERY_VALUE_CLASSES: tuple[type[object], ...] = (
+_CEMETERY_VALUE_CLASSES: tuple[type[Any], ...] = (
     MarkerInterment,
     CemeteryPlotEntry,
     RegistryInterment,
@@ -65,7 +68,14 @@ _BASE_SOURCE_FIELDS: frozenset[str] = frozenset(
 )
 
 
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Top-level package export surface lock for gda.model.source.cemetery.
+# ==============================================================================
+
+
 @pytest.mark.unit
+@pytest.mark.smoke
 @pytest.mark.integrity
 def test_cemetery_package_public_exports() -> None:
     """Verify gda.model.source.cemetery.__all__ matches the exact locked export surface."""
@@ -74,20 +84,31 @@ def test_cemetery_package_public_exports() -> None:
         assert hasattr(cem_pkg, symbol)
 
 
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Inheritance, frozen/strict config, signatures, fields, and enum bounds.
+# ==============================================================================
+
+
 @pytest.mark.unit
 @pytest.mark.integrity
-@pytest.mark.parametrize("record_cls", _CEMETERY_SOURCE_CLASSES)
+@pytest.mark.parametrize("record_cls", _CEMETERY_SOURCE_CLASSES, ids=lambda c: c.__name__)
 def test_cemetery_record_inheritance_immutability_and_methods(
     record_cls: type[SourceRecord],
 ) -> None:
-    """Verify SourceRecord inheritance, frozen dataclass config, and core methods."""
+    """Verify SourceRecord inheritance, frozen/strict config, and core methods."""
+    cls_name = record_cls.__name__
     assert issubclass(record_cls, SourceRecord)
+    assert issubclass(record_cls, IntrospectableMixin)
     assert dataclasses.is_dataclass(record_cls)
-    assert record_cls.__dataclass_params__.frozen is True  # type: ignore[attr-defined]
 
-    for method_name in ("create", "to_dict", "from_dict", "to_json", "from_json"):
-        assert hasattr(record_cls, method_name)
-        assert callable(getattr(record_cls, method_name))
+    pydantic_cfg: dict[str, Any] = getattr(record_cls, "__pydantic_config__", {})
+    assert pydantic_cfg.get("frozen") is True, f"{cls_name} must enforce frozen=True"
+    assert pydantic_cfg.get("extra") == "forbid", f"{cls_name} must enforce extra='forbid'"
+    assert pydantic_cfg.get("strict") is True, f"{cls_name} must enforce strict=True"
+
+    for method_name in ("create", "evolve", "to_dict", "from_dict", "to_json", "from_json"):
+        assert callable(getattr(record_cls, method_name, None))
 
     create_sig = inspect.signature(record_cls.create)
     for required_param in ("source_id", "source_urn", "description", "repository_id"):
@@ -96,17 +117,23 @@ def test_cemetery_record_inheritance_immutability_and_methods(
 
 @pytest.mark.unit
 @pytest.mark.integrity
-@pytest.mark.parametrize("value_cls", _CEMETERY_VALUE_CLASSES)
+@pytest.mark.parametrize("value_cls", _CEMETERY_VALUE_CLASSES, ids=lambda c: c.__name__)
 def test_cemetery_value_object_immutability_and_serialization(
-    value_cls: type[object],
+    value_cls: type[Any],
 ) -> None:
-    """Verify frozen dataclass config and serialization quartet on cemetery value objects."""
+    """Verify frozen/strict config and serialization quartet on cemetery value objects."""
+    assert issubclass(value_cls, IntrospectableMixin)
     assert dataclasses.is_dataclass(value_cls)
-    assert value_cls.__dataclass_params__.frozen is True  # type: ignore[attr-defined]
+    pydantic_cfg: dict[str, Any] = getattr(value_cls, "__pydantic_config__", {})
+    assert pydantic_cfg.get("frozen") is True
+    assert pydantic_cfg.get("extra") == "forbid"
+    assert pydantic_cfg.get("strict") is True
+
+    with pytest.raises(ValidationError):
+        value_cls(__unexpected_extra_probe__="bad")
 
     for method_name in ("create", "to_dict", "from_dict", "to_json", "from_json"):
-        assert hasattr(value_cls, method_name)
-        assert callable(getattr(value_cls, method_name))
+        assert callable(getattr(value_cls, method_name, None))
 
 
 @pytest.mark.unit

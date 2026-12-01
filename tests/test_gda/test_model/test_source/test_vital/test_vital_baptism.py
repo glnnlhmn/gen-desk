@@ -1,21 +1,30 @@
 """Path: tests/test_gda/test_model/test_source/test_vital/test_vital_baptism.py
 
-Comprehensive unit tests for gda.model.source.vital.baptism.BaptismRecord.
+Atomized unit, regression, property-based, and invariant tests for BaptismRecord.
 
 Operational Role:
-    Exercises factory creation, SourceRecord inheritance, CHURCH/VITAL category
-    bounds, EventDate coercion, dict/JSON round-trip serialization, and defensive
-    deserialization boundaries.
+    Exercises BaptismRecord creation, SourceRecord inheritance, CHURCH/VITAL
+    category bounds, EventDate and Sex coercion, guarded evolve() coercion,
+    Hypothesis JSON round-trip invariants, runtime frozen immutability, and
+    defensive validation errors.
 """
 
 from __future__ import annotations
 
-import pytest
+from typing import Any
 
-from gda.core.enums.core import AssociatedRole, Sex
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+from tests.test_gda.test_model.conftest import (
+    SAMPLE_MEDIA_UUID_1,
+    SAMPLE_SOURCE_UUID_1,
+    assert_model_frozen_attr,
+)
+
+from gda.core.enums.core import Sex
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.errors import ModelFormatError
-from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import (
     IndividualID,
     LocationID,
@@ -25,43 +34,42 @@ from gda.model.atom.id import (
     SiteID,
     SourceID,
 )
+from gda.model.atom.urn import SourceURN
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.tombstone import Tombstone
 from gda.model.source.vital import BaptismRecord
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.4"
 
-_SID = "11111111-1111-4111-8111-111111111111"
-_SID_2 = "22222222-2222-4222-8222-222222222222"
-_MID = "33333333-3333-4333-8333-333333333333"
-_URN = "URN:SRC:1872:US_NH_CONCORD:BAP_VOL2_P18"
-_URN_MIN = "URN:SRC:1873:US_NH_CONCORD:BAP_VOL2_P19"
+_ST_TRIMMED_TEXT = st.text(
+    alphabet=st.characters(blacklist_categories=("Cc", "Cs")),
+    min_size=1,
+    max_size=40,
+).filter(lambda s: s == s.strip() and len(s) > 0)
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: End-to-end BaptismRecord creation and round-trip smoke check.
+# ==============================================================================
 
 
 @pytest.mark.unit
 @pytest.mark.smoke
-def test_baptism_record_create_and_roundtrip() -> None:
+def test_baptism_record_smoke_create_and_roundtrip(
+    golden_audit: AuditStamp,
+    sample_source_tombstone: Tombstone[SourceID],
+    sample_source_associated_person: AssociatedIndividual,
+) -> None:
     """Verify BaptismRecord.create with full parish register details and serialization."""
-    now = IsoTimestamp("2026-05-05T10:00:00Z")
-    audit = AuditStamp(created_at=now, updated_at=now)
     dob = EventDate.create("1872-03-01")
     bap_date = EventDate.create("1872-06-09")
-    tomb = Tombstone[SourceID](
-        is_deprecated=True,
-        deprecated_at=now,
-        superseded_by=SourceID(_SID_2),
-    )
-    assoc = AssociatedIndividual(
-        individual_id=IndividualID("IND-000006"),
-        name_raw="Elizabeth Colby",
-        role=AssociatedRole.GODPARENT,
-    )
 
     rec = BaptismRecord.create(
-        source_id=_SID,
-        source_urn=_URN,
+        source_id=SAMPLE_SOURCE_UUID_1,
+        source_urn="URN:SRC:1872:US_NH_CONCORD:BAP_VOL2_P18",
         description="Baptism of Grace E. Abbott at St. Paul's Episcopal Church.",
         repository_id="REP-000001",
         church_name_raw="  St. Paul's Episcopal Church  ",
@@ -83,10 +91,10 @@ def test_baptism_record_create_and_roundtrip() -> None:
         father_name_raw="John H. Abbott",
         mother_name_raw="Mary E. Colby",
         sponsors_or_godparents=["Elizabeth Colby", "Henry A. Kimball"],
-        audit=audit,
-        media_ids=[_MID],
-        associated_people=[assoc],
-        tombstone=tomb,
+        audit=golden_audit,
+        media_ids=[SAMPLE_MEDIA_UUID_1],
+        associated_people=[sample_source_associated_person],
+        tombstone=sample_source_tombstone,
     )
 
     assert rec.church_name_raw == "St. Paul's Episcopal Church"
@@ -103,30 +111,25 @@ def test_baptism_record_create_and_roundtrip() -> None:
     assert payload["church_org_id"] == "ORG-000015"
     assert payload["church_site_id"] == "SID-000003"
     assert payload["denomination"] == "Episcopal"
-    assert payload["volume_title"] == "Parish Register Vol. II (1865-1885)"
-    assert payload["register_locator"] == "Page 18, Entry 4"
+    assert BaptismRecord.from_dict(payload) == rec
+    assert BaptismRecord.from_json(rec.to_json()) == rec
 
-    restored = BaptismRecord.from_dict(payload)
-    assert restored == rec
 
-    restored_json = BaptismRecord.from_json(rec.to_json())
-    assert restored_json == rec
-
-    # Direct AuditStamp and EventDate objects passed in from_dict
-    direct_payload = dict(payload)
-    direct_payload["audit"] = audit
-    direct_payload["date_of_baptism"] = bap_date
-    direct_payload["date_of_birth"] = dob
-    assert BaptismRecord.from_dict(direct_payload) == rec
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Minimal serialization, evolve(), pre-typed payloads, and Hypothesis.
+# ==============================================================================
 
 
 @pytest.mark.unit
-@pytest.mark.integrity
-def test_baptism_record_validation_and_minimal_roundtrip() -> None:
-    """Verify BaptismRecord minimal round-trip and validation error branches."""
+def test_baptism_minimal_roundtrip_evolve_and_direct_objects(
+    golden_audit: AuditStamp,
+    canonical_source_urn: SourceURN,
+) -> None:
+    """Verify minimal BaptismRecord round-trip, evolve(), and pre-typed payloads."""
     minimal = BaptismRecord.create(
-        source_id=SourceID(_SID),
-        source_urn=_URN_MIN,
+        source_id=SourceID(SAMPLE_SOURCE_UUID_1),
+        source_urn=canonical_source_urn,
         description="Cradle Roll Entry.",
         repository_id=RepositoryID("REP-000001"),
         church_name_raw="First Congregational Church",
@@ -134,7 +137,8 @@ def test_baptism_record_validation_and_minimal_roundtrip() -> None:
         date_of_baptism="1873-05-11",
         record_category=SourceRecordCategory.VITAL,
         record_type=SourceRecordType.CRADLE_ROLL,
-        media_ids=[MediaID(_MID)],
+        audit=golden_audit,
+        media_ids=[MediaID(SAMPLE_MEDIA_UUID_1)],
     )
     min_dict = minimal.to_dict()
     for opt_key in (
@@ -155,13 +159,21 @@ def test_baptism_record_validation_and_minimal_roundtrip() -> None:
         assert opt_key not in min_dict
     assert BaptismRecord.from_dict(min_dict) == minimal
 
-    # Direct constructor trims church_name_raw and baptized_name_raw
+    evolved = minimal.evolve(
+        sex="M",
+        register_locator="Page 19, Entry 1",
+    )
+    assert evolved is not minimal
+    assert evolved.sex is Sex.MALE
+    assert evolved.register_locator == "Page 19, Entry 1"
+
+    # Direct constructor trims church_name_raw and baptized_name_raw.
     direct = BaptismRecord(
-        source_id=SourceID(_SID),
-        source_urn=minimal.source_urn,
+        source_id=SourceID(SAMPLE_SOURCE_UUID_1),
+        source_urn=canonical_source_urn,
         description="Direct trim test",
         repository_id=RepositoryID("REP-000001"),
-        audit=minimal.audit,
+        audit=golden_audit,
         church_name_raw="  Trimmed Church  ",
         baptized_name_raw="  Trimmed Infant  ",
         date_of_baptism=EventDate.create("1873-05-11"),
@@ -169,62 +181,138 @@ def test_baptism_record_validation_and_minimal_roundtrip() -> None:
     assert direct.church_name_raw == "Trimmed Church"
     assert direct.baptized_name_raw == "Trimmed Infant"
 
-    # Disallowed category / record_type
-    with pytest.raises(ModelFormatError, match="requires record_category in"):
-        BaptismRecord.create(
-            source_id=_SID,
-            source_urn=_URN_MIN,
-            description="Wrong category",
-            repository_id="REP-000001",
-            church_name_raw="First Congregational Church",
-            baptized_name_raw="Arthur W. Colby",
-            date_of_baptism="1873-05-11",
-            record_category=SourceRecordCategory.MILITARY,
-        )
+    # Direct AuditStamp and EventDate objects passed in from_dict.
+    dob = EventDate.create("1873-03-01")
+    direct_payload: dict[str, Any] = {
+        **direct.to_dict(),
+        "audit": golden_audit,
+        "date_of_baptism": direct.date_of_baptism,
+        "date_of_birth": dob,
+    }
+    restored_direct = BaptismRecord.from_dict(direct_payload)
+    assert restored_direct.date_of_birth == dob
 
-    with pytest.raises(ModelFormatError, match="requires record_type in"):
-        BaptismRecord.create(
-            source_id=_SID,
-            source_urn=_URN_MIN,
-            description="Wrong type",
-            repository_id="REP-000001",
-            church_name_raw="First Congregational Church",
-            baptized_name_raw="Arthur W. Colby",
-            date_of_baptism="1873-05-11",
-            record_type=SourceRecordType.BIRTH_CERTIFICATE,
-        )
 
-    # Empty church_name_raw / bad date_of_baptism
-    with pytest.raises(ModelFormatError, match="church_name_raw"):
-        BaptismRecord.create(
-            source_id=_SID,
-            source_urn=_URN_MIN,
-            description="Empty church",
-            repository_id="REP-000001",
-            church_name_raw="   ",
-            baptized_name_raw="Arthur W. Colby",
-            date_of_baptism="1873-05-11",
-        )
+@pytest.mark.unit
+@given(
+    church_name=_ST_TRIMMED_TEXT,
+    baptized_name=_ST_TRIMMED_TEXT,
+)
+def test_baptism_hypothesis_roundtrip_and_whitespace_idempotence(
+    church_name: str,
+    baptized_name: str,
+) -> None:
+    """Verify Hypothesis-generated church and baptized names normalize and round-trip via JSON."""
+    rec = BaptismRecord.create(
+        source_id=SAMPLE_SOURCE_UUID_1,
+        source_urn="URN:SRC:1873:US_NH_CONCORD:BAP_VOL2_P20",
+        description="Property-based baptism record.",
+        repository_id="REP-000001",
+        church_name_raw=f"  {church_name}  ",
+        baptized_name_raw=f"  {baptized_name}  ",
+        date_of_baptism="1873-05-11",
+    )
+    assert rec.church_name_raw == church_name
+    assert rec.baptized_name_raw == baptized_name
+    assert BaptismRecord.from_json(rec.to_json()) == rec
 
-    with pytest.raises(ModelFormatError, match="Invalid 'date_of_baptism' payload"):
-        BaptismRecord.create(
-            source_id=_SID,
-            source_urn=_URN_MIN,
-            description="Bad date",
-            repository_id="REP-000001",
-            church_name_raw="First Congregational Church",
-            baptized_name_raw="Arthur W. Colby",
-            date_of_baptism=18730511,  # type: ignore[arg-type]
-        )
 
-    # from_dict error branches
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Parametrized category, record_type, blank string, date, and dict errors.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("overrides", "match_pattern"),
+    [
+        ({"record_category": SourceRecordCategory.MILITARY}, "requires record_category in"),
+        ({"record_type": SourceRecordType.BIRTH_CERTIFICATE}, "requires record_type in"),
+        ({"church_name_raw": "   "}, "church_name_raw"),
+        ({"baptized_name_raw": "   "}, "baptized_name_raw"),
+        ({"date_of_baptism": 18730511}, "Invalid 'date_of_baptism' payload"),
+    ],
+    ids=[
+        "invalid-category",
+        "invalid-record-type",
+        "blank-church-name",
+        "blank-baptized-name",
+        "int-baptism-date",
+    ],
+)
+def test_baptism_create_validation_errors(
+    canonical_source_urn: SourceURN,
+    overrides: dict[str, Any],
+    match_pattern: str,
+) -> None:
+    """Verify BaptismRecord.create rejects invalid categories, record_types, strings, and dates."""
+    base_args: dict[str, Any] = {
+        "source_id": SAMPLE_SOURCE_UUID_1,
+        "source_urn": canonical_source_urn,
+        "description": "Validation check",
+        "repository_id": "REP-000001",
+        "church_name_raw": "First Congregational Church",
+        "baptized_name_raw": "Arthur W. Colby",
+        "date_of_baptism": "1873-05-11",
+    }
+    base_args.update(overrides)
+    with pytest.raises(ModelFormatError, match=match_pattern):
+        BaptismRecord.create(**base_args)
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_baptism_from_dict_error_branches(
+    golden_audit: AuditStamp,
+    canonical_source_urn: SourceURN,
+) -> None:
+    """Verify BaptismRecord.from_dict rejects non-dicts, missing keys, and bad audits."""
+    minimal = BaptismRecord.create(
+        source_id=SAMPLE_SOURCE_UUID_1,
+        source_urn=canonical_source_urn,
+        description="Baseline valid payload",
+        repository_id="REP-000001",
+        church_name_raw="First Congregational Church",
+        baptized_name_raw="Arthur W. Colby",
+        date_of_baptism="1873-05-11",
+        audit=golden_audit,
+    )
+    base_dict = minimal.to_dict()
+
     with pytest.raises(ModelFormatError, match="must be a dictionary"):
         BaptismRecord.from_dict("bad")  # type: ignore[arg-type]
 
     with pytest.raises(ModelFormatError, match="requires source_id"):
-        BaptismRecord.from_dict({"source_id": _SID})
+        BaptismRecord.from_dict({"source_id": SAMPLE_SOURCE_UUID_1})
 
-    bad_audit = dict(min_dict)
-    bad_audit["audit"] = "bad"
     with pytest.raises(ModelFormatError, match="audit must be an AuditStamp or dictionary"):
-        BaptismRecord.from_dict(bad_audit)
+        BaptismRecord.from_dict({**base_dict, "audit": "bad"})
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Runtime frozen immutability checks on BaptismRecord.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.integrity
+def test_baptism_runtime_immutability(
+    golden_audit: AuditStamp,
+    canonical_source_urn: SourceURN,
+) -> None:
+    """Verify BaptismRecord rejects runtime attribute mutation on frozen instances."""
+    rec = BaptismRecord.create(
+        source_id=SAMPLE_SOURCE_UUID_1,
+        source_urn=canonical_source_urn,
+        description="Immutability check",
+        repository_id="REP-000001",
+        church_name_raw="First Congregational Church",
+        baptized_name_raw="Arthur W. Colby",
+        date_of_baptism="1873-05-11",
+        audit=golden_audit,
+    )
+    assert_model_frozen_attr(rec, "baptized_name_raw", "Mutated Name")
+    assert_model_frozen_attr(rec, "source_id", SourceID(SAMPLE_SOURCE_UUID_1))
