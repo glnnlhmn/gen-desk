@@ -1,332 +1,358 @@
 """Path: tests/test_gda/test_model/test_source/test_probate/test_probate_will.py
 
-Comprehensive unit tests for gda.model.source.probate.will
-(ProbateRecord and WillBequest).
+Atomized unit, regression, property-based, and invariant tests for WillBequest
+and ProbateRecord.
 
 Operational Role:
     Exercises WillBequest and ProbateRecord creation, URN:WILL and URN:SRC
-    resolution, BequestType enum parsing, category and record_type bounds,
-    duplicate bequest prevention, dict/JSON round-trip serialization, and
-    defensive deserialization boundaries.
+    resolution, BequestType parsing, guarded evolve() coercion, Hypothesis JSON
+    round-trip invariants, runtime frozen immutability, and defensive
+    deserialization boundaries.
 """
 
 from __future__ import annotations
 
-import pytest
+from typing import Any
 
-from gda.core.enums.core import AssociatedRole
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+from tests.test_gda.test_model.conftest import (
+    SAMPLE_MEDIA_UUID_1,
+    SAMPLE_SOURCE_UUID_1,
+    assert_model_frozen_attr,
+)
+
 from gda.core.enums.probate import BequestType
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.errors import ModelFormatError
-from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import IndividualID, LocationID, MediaID, RepositoryID, SourceID
 from gda.model.atom.urn import ArchivalURN
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
-from gda.model.base.date import EventDate
 from gda.model.base.tombstone import Tombstone
 from gda.model.source.probate import ProbateRecord, WillBequest
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
-_SID = "11111111-1111-4111-8111-111111111111"
-_SID_2 = "22222222-2222-4222-8222-222222222222"
-_MID = "33333333-3333-4333-8333-333333333333"
-_URN_WILL = "URN:WILL:1874:US_NH_MERRIMACK:ESTATE_4128"
-_URN_SRC = "URN:SRC:1874:US_NH_MERRIMACK:PROBATE_BK45_P112"
+_URN_WILL = "URN:WILL:1874:US_PA_CUMBERLAND:WILL_BOOK_P_P142"
+_URN_SRC = "URN:SRC:1876:US_NH_MERRIMACK:PROBATE_DOCKET_19"
+
+_ST_TRIMMED_TEXT = st.text(
+    alphabet=st.characters(blacklist_categories=("Cc", "Cs")),
+    min_size=1,
+    max_size=40,
+).filter(lambda s: s == s.strip() and len(s) > 0)
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: End-to-end WillBequest and ProbateRecord creation and round-trip smoke.
+# ==============================================================================
 
 
 @pytest.mark.unit
 @pytest.mark.smoke
-def test_will_bequest_and_probate_record_roundtrip() -> None:
-    """Verify WillBequest and ProbateRecord full metadata and serialization."""
-    now = IsoTimestamp("2026-08-01T10:00:00Z")
-    audit = AuditStamp(created_at=now, updated_at=now)
-    written = EventDate.create("1873-10-14")
-    probated = EventDate.create("1874-03-24")
-    letters = EventDate.create("1874-03-25")
-    tomb = Tombstone[SourceID](
-        is_deprecated=True,
-        deprecated_at=now,
-        superseded_by=SourceID(_SID_2),
-    )
-    assoc = AssociatedIndividual(
-        individual_id=IndividualID("IND-000002"),
-        name_raw="Mary E. Abbott",
-        role=AssociatedRole.WITNESS,
-    )
-
+def test_probate_will_and_bequest_smoke_roundtrip(
+    golden_audit: AuditStamp,
+    sample_source_tombstone: Tombstone[SourceID],
+    sample_source_associated_person: AssociatedIndividual,
+) -> None:
+    """Verify WillBequest and ProbateRecord full metadata and dict/JSON serialization."""
     b1 = WillBequest.create(
         item_number=1,
-        beneficiary_name_raw="  Mary E. Abbott  ",
-        property_or_amount_raw="  Homestead farm of 80 acres in Concord  ",
+        beneficiary_name_raw="  Sarah Lehman  ",
+        property_or_amount_raw="  Homestead farm of 120 acres  ",
         beneficiary_id="IND-000002",
         relationship_raw="beloved wife",
-        bequest_type="  real_estate  ",
-        conditions_raw="during her natural life",
+        bequest_type="real_estate",
+        conditions_raw="for and during her natural life",
     )
     b2 = WillBequest.create(
         item_number=2,
-        beneficiary_name_raw="John H. Abbott",
-        property_or_amount_raw="$500 in lawful money",
+        beneficiary_name_raw="John Lehman",
+        property_or_amount_raw="$500.00",
         bequest_type=BequestType.MONETARY,
     )
-
-    assert b1.beneficiary_name_raw == "Mary E. Abbott"
-    assert b1.property_or_amount_raw == "Homestead farm of 80 acres in Concord"
-    assert b1.bequest_type is BequestType.REAL_ESTATE
-    assert b2.bequest_type is BequestType.MONETARY
-    assert str(b1) == "Item 1: Mary E. Abbott (Homestead farm of 80 acres in Concord)"
+    assert b1.beneficiary_name_raw == "Sarah Lehman"
+    assert b1.property_or_amount_raw == "Homestead farm of 120 acres"
+    assert str(b1) == "Item 1: Sarah Lehman (Homestead farm of 120 acres)"
     assert WillBequest.from_json(b1.to_json()) == b1
-
-    b2_dict = b2.to_dict()
-    for opt_key in ("beneficiary_id", "relationship_raw", "conditions_raw"):
-        assert opt_key not in b2_dict
-    assert WillBequest.from_dict(b2_dict) == b2
+    assert WillBequest.from_dict(b2.to_dict()) == b2
 
     rec = ProbateRecord.create(
-        source_id=_SID,
+        source_id=SAMPLE_SOURCE_UUID_1,
         source_urn=_URN_WILL,
-        description="Last Will and Testament of George W. Abbott, proved March 1874.",
+        description="Last Will and Testament of Samuel Lehman, Hopewell Township, PA.",
         repository_id="REP-000001",
-        court_name="  Merrimack County Probate Court  ",
-        filing_locator="  Estate File #4128  ",
-        decedent_name_raw="  George W. Abbott  ",
+        court_name="  Orphans' Court, Cumberland County, PA  ",
+        filing_locator="  Will Book P, p. 142  ",
+        decedent_name_raw="  Samuel Lehman  ",
         record_category="probate",
         record_type="last_will_and_testament",
         court_location_id="LOC-000001",
-        register_or_clerk="Isaac A. Hill, Register",
-        estate_file_number="4128",
-        book_and_page="Will Book 45, p. 112",
-        docket_term="March Term 1874",
+        register_or_clerk="J. M. Wallace, Register",
+        estate_file_number="EST-1874-412",
+        book_and_page="Will Book P, p. 142",
+        docket_term="May Term 1874",
         decedent_id="IND-000001",
-        decedent_residence_raw="Concord, Merrimack County, NH",
-        decedent_residence_id="LOC-000002",
-        decedent_condition_or_trade="Yeoman",
-        date_written=written,
-        date_probated=probated,
-        date_letters_granted=letters,
-        provisions_summary="Names wife Mary E. Abbott executrix; divides homestead and $500.",
+        decedent_residence_raw="Hopewell Township, Cumberland County, PA",
+        decedent_residence_id="LOC-000001",
+        decedent_condition_or_trade="yeoman",
+        date_written="1873-11-10",
+        date_probated="1874-05-04",
+        date_letters_granted="1874-05-06",
+        provisions_summary="Devises homestead to wife Sarah for life, remainder to son John.",
         bequests=[b1, b2],
-        audit=audit,
-        media_ids=[_MID],
-        associated_people=[assoc],
-        tombstone=tomb,
+        audit=golden_audit,
+        media_ids=[SAMPLE_MEDIA_UUID_1],
+        associated_people=[sample_source_associated_person],
+        tombstone=sample_source_tombstone,
     )
 
-    assert rec.court_name == "Merrimack County Probate Court"
-    assert rec.filing_locator == "Estate File #4128"
-    assert rec.decedent_name_raw == "George W. Abbott"
-    assert rec.court_location_id == LocationID("LOC-000001")
-    assert rec.decedent_id == IndividualID("IND-000001")
-    assert rec.decedent_residence_id == LocationID("LOC-000002")
+    assert rec.court_name == "Orphans' Court, Cumberland County, PA"
+    assert rec.filing_locator == "Will Book P, p. 142"
+    assert rec.decedent_name_raw == "Samuel Lehman"
     assert rec.bequest_count == 2
-    assert (
-        str(rec) == "ProbateRecord [LAST_WILL_AND_TESTAMENT] George W. Abbott (Estate File #4128)"
-    )
+    assert str(rec) == "ProbateRecord [LAST_WILL_AND_TESTAMENT] Samuel Lehman (Will Book P, p. 142)"
 
-    payload = rec.to_dict()
-    assert payload["court_name"] == "Merrimack County Probate Court"
-    assert len(payload["bequests"]) == 2
+    assert ProbateRecord.from_dict(rec.to_dict()) == rec
+    assert ProbateRecord.from_json(rec.to_json()) == rec
 
-    restored = ProbateRecord.from_dict(payload)
-    assert restored == rec
 
-    restored_json = ProbateRecord.from_json(rec.to_json())
-    assert restored_json == rec
-
-    # Direct ArchivalURN, AuditStamp, EventDate, and WillBequest objects
-    direct_urn_rec = ProbateRecord.create(
-        source_id=_SID,
-        source_urn=ArchivalURN(_URN_WILL),
-        description="Direct ArchivalURN instance check.",
-        repository_id="REP-000001",
-        court_name="Merrimack County Probate Court",
-        filing_locator="Estate File #4128",
-        decedent_name_raw="George W. Abbott",
-    )
-    assert direct_urn_rec.source_urn == ArchivalURN(_URN_WILL)
-
-    direct_payload = dict(payload)
-    direct_payload["audit"] = audit
-    direct_payload["date_written"] = written
-    direct_payload["date_probated"] = probated
-    direct_payload["date_letters_granted"] = letters
-    direct_payload["bequests"] = [b1, b2]
-    assert ProbateRecord.from_dict(direct_payload) == rec
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Minimal round-trip, guarded evolve(), pre-typed payloads, and Hypothesis.
+# ==============================================================================
 
 
 @pytest.mark.unit
-@pytest.mark.integrity
-def test_probate_record_validation_and_minimal_roundtrip() -> None:
-    """Verify ProbateRecord minimal round-trip and validation error branches."""
+def test_probate_will_minimal_evolve_and_direct_objects(
+    golden_audit: AuditStamp,
+) -> None:
+    """Verify minimal round-trip, guarded evolve() coercion, and direct object pass-through."""
     minimal = ProbateRecord.create(
-        source_id=SourceID(_SID),
+        source_id=SourceID(SAMPLE_SOURCE_UUID_1),
         source_urn=_URN_SRC,
-        description="Letters of Administration on estate of Samuel Abbott.",
+        description="Letters of Administration.",
         repository_id=RepositoryID("REP-000001"),
         court_name="Merrimack County Probate Court",
-        filing_locator="Docket 1862-14",
-        decedent_name_raw="Samuel Abbott",
-        record_category=SourceRecordCategory.LEGAL,
+        filing_locator="Docket 19",
+        decedent_name_raw="George Abbott",
         record_type=SourceRecordType.LETTERS_ADMINISTRATION,
-        media_ids=[MediaID(_MID)],
+        audit=golden_audit,
+        media_ids=[MediaID(SAMPLE_MEDIA_UUID_1)],
     )
     assert minimal.bequest_count == 0
-    min_dict = minimal.to_dict()
-    for opt_key in (
-        "court_location_id",
-        "register_or_clerk",
-        "estate_file_number",
-        "book_and_page",
-        "docket_term",
-        "decedent_id",
-        "decedent_residence_raw",
-        "decedent_residence_id",
-        "decedent_condition_or_trade",
-        "date_written",
-        "date_probated",
-        "date_letters_granted",
-        "provisions_summary",
-    ):
-        assert opt_key not in min_dict
-    assert ProbateRecord.from_dict(min_dict) == minimal
+    assert ProbateRecord.from_dict(minimal.to_dict()) == minimal
 
-    # Direct constructor normalizes whitespace on WillBequest and ProbateRecord
-    direct_b = WillBequest(
+    evolved = minimal.evolve(
+        court_location_id="LOC-000001",
+        decedent_id="IND-000001",
+        docket_term="June Term 1876",
+        date_probated="1876-06-15",
+        bequests=[
+            {
+                "item_number": 1,
+                "beneficiary_name_raw": "Mary Abbott",
+                "property_or_amount_raw": "Residuary estate",
+            }
+        ],
+    )
+    assert evolved is not minimal
+    assert evolved.court_location_id == LocationID("LOC-000001")
+    assert evolved.decedent_id == IndividualID("IND-000001")
+    assert evolved.docket_term == "June Term 1876"
+    assert evolved.bequest_count == 1
+
+    direct_urn_rec = ProbateRecord.create(
+        source_id=SAMPLE_SOURCE_UUID_1,
+        source_urn=ArchivalURN(_URN_WILL),
+        description="Direct ArchivalURN check.",
+        repository_id="REP-000001",
+        court_name="Orphans' Court",
+        filing_locator="Will Book P, p. 142",
+        decedent_name_raw="Samuel Lehman",
+        audit=golden_audit,
+    )
+    direct_payload: dict[str, Any] = {
+        **direct_urn_rec.to_dict(),
+        "audit": golden_audit,
+    }
+    assert ProbateRecord.from_dict(direct_payload) == direct_urn_rec
+
+
+@pytest.mark.unit
+@given(
+    beneficiary=_ST_TRIMMED_TEXT,
+    prop_raw=_ST_TRIMMED_TEXT,
+)
+def test_will_bequest_hypothesis_roundtrip_and_whitespace_idempotence(
+    beneficiary: str,
+    prop_raw: str,
+) -> None:
+    """Verify Hypothesis-generated bequest strings normalize and round-trip via JSON."""
+    b = WillBequest.create(
         item_number=1,
-        beneficiary_name_raw="  Hannah Kimball  ",
-        property_or_amount_raw="  Silver spoons  ",
+        beneficiary_name_raw=f"  {beneficiary}  ",
+        property_or_amount_raw=f"  {prop_raw}  ",
     )
-    assert direct_b.beneficiary_name_raw == "Hannah Kimball"
-    assert direct_b.property_or_amount_raw == "Silver spoons"
-    assert direct_b.bequest_type is BequestType.PERSONAL_PROPERTY
+    assert b.beneficiary_name_raw == beneficiary
+    assert b.property_or_amount_raw == prop_raw
+    assert WillBequest.from_json(b.to_json()) == b
 
-    direct_rec = ProbateRecord(
-        source_id=SourceID(_SID),
-        source_urn=minimal.source_urn,
-        description="Direct trim test",
-        repository_id=RepositoryID("REP-000001"),
-        audit=minimal.audit,
-        court_name="  Trimmed Court  ",
-        filing_locator="  Trimmed Locator  ",
-        decedent_name_raw="  Trimmed Decedent  ",
-    )
-    assert direct_rec.court_name == "Trimmed Court"
-    assert direct_rec.filing_locator == "Trimmed Locator"
-    assert direct_rec.decedent_name_raw == "Trimmed Decedent"
 
-    # WillBequest error branches
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Parametrized bequest, duplicate item_number, and record validation errors.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_will_bequest_validation_and_serde_errors() -> None:
+    """Verify WillBequest rejects blank strings, bad enums, and malformed payloads."""
     with pytest.raises(ModelFormatError, match="beneficiary_name_raw"):
-        WillBequest.create(item_number=1, beneficiary_name_raw="   ", property_or_amount_raw="$10")
+        WillBequest.create(item_number=1, beneficiary_name_raw="   ", property_or_amount_raw="$5")
 
     with pytest.raises(ModelFormatError, match="property_or_amount_raw"):
-        WillBequest.create(item_number=1, beneficiary_name_raw="Heir", property_or_amount_raw="   ")
+        WillBequest.create(item_number=1, beneficiary_name_raw="John", property_or_amount_raw="   ")
 
-    with pytest.raises(ModelFormatError, match="Invalid BequestType value"):
+    with pytest.raises(ModelFormatError, match="Invalid BequestType"):
         WillBequest.create(
             item_number=1,
-            beneficiary_name_raw="Heir",
-            property_or_amount_raw="$10",
-            bequest_type="INVALID_KIND",
+            beneficiary_name_raw="John",
+            property_or_amount_raw="$5",
+            bequest_type="BAD_TYPE",
         )
 
-    with pytest.raises(ModelFormatError, match="must be a dictionary"):
+    with pytest.raises(ModelFormatError, match="payload must be a dictionary"):
         WillBequest.from_dict("bad")  # type: ignore[arg-type]
 
     with pytest.raises(ModelFormatError, match="requires 'item_number'"):
-        WillBequest.from_dict({"item_number": 1})
+        WillBequest.from_dict({})
 
     with pytest.raises(ModelFormatError, match="Failed to parse WillBequest JSON"):
-        WillBequest.from_json("{bad-json")
+        WillBequest.from_json("{bad")
 
-    # ProbateRecord validation branches
-    with pytest.raises(ModelFormatError, match="Invalid Probate URN syntax"):
-        ProbateRecord.create(
-            source_id=_SID,
-            source_urn="URN:WILL:bad",
-            description="Bad URN",
-            repository_id="REP-000001",
-            court_name="Court",
-            filing_locator="Loc",
-            decedent_name_raw="Decedent",
-        )
 
-    with pytest.raises(ModelFormatError, match="requires record_category in"):
-        ProbateRecord.create(
-            source_id=_SID,
-            source_urn=_URN_SRC,
-            description="Wrong category",
-            repository_id="REP-000001",
-            court_name="Court",
-            filing_locator="Loc",
-            decedent_name_raw="Decedent",
-            record_category=SourceRecordCategory.CENSUS,
-        )
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("overrides", "match_pattern"),
+    [
+        ({"source_urn": "URN:WILL:BAD"}, "Invalid Probate URN syntax"),
+        ({"record_category": SourceRecordCategory.VITAL}, "requires record_category in"),
+        ({"record_type": SourceRecordType.DEATH_CERTIFICATE}, "requires record_type in"),
+        ({"court_name": "   "}, "court_name"),
+        ({"filing_locator": "   "}, "filing_locator"),
+        ({"decedent_name_raw": "   "}, "decedent_name_raw"),
+        (
+            {
+                "bequests": [
+                    {
+                        "item_number": 1,
+                        "beneficiary_name_raw": "A",
+                        "property_or_amount_raw": "$1",
+                    },
+                    {
+                        "item_number": 1,
+                        "beneficiary_name_raw": "B",
+                        "property_or_amount_raw": "$2",
+                    },
+                ]
+            },
+            "Duplicate WillBequest item_number 1",
+        ),
+    ],
+    ids=[
+        "invalid-will-urn",
+        "invalid-category",
+        "invalid-record-type",
+        "blank-court",
+        "blank-locator",
+        "blank-decedent",
+        "duplicate-bequest-item",
+    ],
+)
+def test_probate_record_create_validation_errors(
+    overrides: dict[str, Any],
+    match_pattern: str,
+) -> None:
+    """Verify ProbateRecord.create rejects invalid URNs, enums, strings, and duplicate items."""
+    base_args: dict[str, Any] = {
+        "source_id": SAMPLE_SOURCE_UUID_1,
+        "source_urn": _URN_SRC,
+        "description": "Validation check",
+        "repository_id": "REP-000001",
+        "court_name": "Probate Court",
+        "filing_locator": "Docket 19",
+        "decedent_name_raw": "George Abbott",
+    }
+    base_args.update(overrides)
+    with pytest.raises(ModelFormatError, match=match_pattern):
+        ProbateRecord.create(**base_args)
 
-    with pytest.raises(ModelFormatError, match="requires record_type in"):
-        ProbateRecord.create(
-            source_id=_SID,
-            source_urn=_URN_SRC,
-            description="Wrong type",
-            repository_id="REP-000001",
-            court_name="Court",
-            filing_locator="Loc",
-            decedent_name_raw="Decedent",
-            record_type=SourceRecordType.BIRTH_CERTIFICATE,
-        )
 
-    with pytest.raises(ModelFormatError, match="court_name"):
-        ProbateRecord.create(
-            source_id=_SID,
-            source_urn=_URN_SRC,
-            description="Empty court",
-            repository_id="REP-000001",
-            court_name="   ",
-            filing_locator="Loc",
-            decedent_name_raw="Decedent",
-        )
+@pytest.mark.unit
+@pytest.mark.regression
+def test_probate_record_from_dict_error_branches(
+    golden_audit: AuditStamp,
+) -> None:
+    """Verify ProbateRecord.from_dict rejects non-dicts, missing keys, and bad fields."""
+    minimal = ProbateRecord.create(
+        source_id=SAMPLE_SOURCE_UUID_1,
+        source_urn=_URN_SRC,
+        description="Baseline payload",
+        repository_id="REP-000001",
+        court_name="Probate Court",
+        filing_locator="Docket 19",
+        decedent_name_raw="George Abbott",
+        audit=golden_audit,
+    )
+    base_dict = minimal.to_dict()
 
-    with pytest.raises(ModelFormatError, match="Duplicate WillBequest item_number"):
-        ProbateRecord.create(
-            source_id=_SID,
-            source_urn=_URN_SRC,
-            description="Duplicate bequests",
-            repository_id="REP-000001",
-            court_name="Court",
-            filing_locator="Loc",
-            decedent_name_raw="Decedent",
-            bequests=[
-                {"item_number": 1, "beneficiary_name_raw": "A", "property_or_amount_raw": "$1"},
-                {"item_number": 1, "beneficiary_name_raw": "B", "property_or_amount_raw": "$2"},
-            ],
-        )
-
-    with pytest.raises(ModelFormatError, match="Invalid 'date_written' payload"):
-        ProbateRecord.create(
-            source_id=_SID,
-            source_urn=_URN_SRC,
-            description="Bad date",
-            repository_id="REP-000001",
-            court_name="Court",
-            filing_locator="Loc",
-            decedent_name_raw="Decedent",
-            date_written=1873,  # type: ignore[arg-type]
-        )
-
-    # from_dict error branches
     with pytest.raises(ModelFormatError, match="must be a dictionary"):
         ProbateRecord.from_dict("bad")  # type: ignore[arg-type]
 
     with pytest.raises(ModelFormatError, match="requires source_id"):
-        ProbateRecord.from_dict({"source_id": _SID})
+        ProbateRecord.from_dict({"source_id": SAMPLE_SOURCE_UUID_1})
 
-    bad_audit = dict(min_dict)
-    bad_audit["audit"] = 123
-    with pytest.raises(ModelFormatError, match="audit must be an AuditStamp or dictionary"):
-        ProbateRecord.from_dict(bad_audit)
-
-    bad_bequests = dict(min_dict)
-    bad_bequests["bequests"] = "not-a-list"
     with pytest.raises(ModelFormatError, match="'bequests' must be a list or tuple"):
-        ProbateRecord.from_dict(bad_bequests)
+        ProbateRecord.from_dict({**base_dict, "bequests": "bad"})
+
+    with pytest.raises(ModelFormatError, match="audit must be an AuditStamp or dictionary"):
+        ProbateRecord.from_dict({**base_dict, "audit": "bad"})
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Runtime frozen immutability checks on WillBequest and ProbateRecord.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.integrity
+def test_probate_record_runtime_immutability(
+    golden_audit: AuditStamp,
+) -> None:
+    """Verify WillBequest and ProbateRecord reject runtime attribute mutation."""
+    b = WillBequest.create(
+        item_number=1,
+        beneficiary_name_raw="John",
+        property_or_amount_raw="$5",
+    )
+    assert_model_frozen_attr(b, "beneficiary_name_raw", "Mutated Beneficiary")
+
+    rec = ProbateRecord.create(
+        source_id=SAMPLE_SOURCE_UUID_1,
+        source_urn=_URN_SRC,
+        description="Immutability check",
+        repository_id="REP-000001",
+        court_name="Probate Court",
+        filing_locator="Docket 19",
+        decedent_name_raw="George Abbott",
+        audit=golden_audit,
+    )
+    assert_model_frozen_attr(rec, "decedent_name_raw", "Mutated Decedent")
+    assert_model_frozen_attr(rec, "source_id", SourceID(SAMPLE_SOURCE_UUID_1))

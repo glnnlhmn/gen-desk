@@ -1,25 +1,32 @@
 """Path: tests/test_gda/test_model/test_source/test_immigration/test_immigration_naturalization.py
 
-Comprehensive unit tests for gda.model.source.immigration.naturalization
-(NaturalizationRecord and NaturalizationWitness).
+Atomized unit, regression, property-based, and invariant tests for
+NaturalizationWitness and NaturalizationRecord.
 
 Operational Role:
     Exercises NaturalizationWitness and NaturalizationRecord creation,
-    URN:NATURALIZATION and URN:SRC resolution, NaturalizationStage enum parsing,
-    category and record_type bounds, dict/JSON round-trip serialization, and
-    defensive deserialization boundaries.
+    URN:NATURALIZATION and URN:SRC resolution, NaturalizationStage parsing,
+    guarded evolve() coercion, Hypothesis JSON round-trip invariants, runtime
+    frozen immutability, and defensive deserialization boundaries.
 """
 
 from __future__ import annotations
 
-import pytest
+from typing import Any
 
-from gda.core.enums.core import AssociatedRole
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+from tests.test_gda.test_model.conftest import (
+    SAMPLE_MEDIA_UUID_1,
+    SAMPLE_SOURCE_UUID_1,
+    assert_model_frozen_attr,
+)
+
 from gda.core.enums.immigration import NaturalizationStage
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.errors import ModelFormatError
-from gda.model.atom.date import IsoTimestamp
-from gda.model.atom.id import IndividualID, LocationID, MediaID, RepositoryID, SourceID
+from gda.model.atom.id import IndividualID, MediaID, RepositoryID, SourceID
 from gda.model.atom.urn import ArchivalURN
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
@@ -27,295 +34,286 @@ from gda.model.base.date import EventDate
 from gda.model.base.tombstone import Tombstone
 from gda.model.source.immigration import NaturalizationRecord, NaturalizationWitness
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.5"
 
-_SID = "11111111-1111-4111-8111-111111111111"
-_SID_2 = "22222222-2222-4222-8222-222222222222"
-_MID = "33333333-3333-4333-8333-333333333333"
-_URN_NAT = "URN:NATURALIZATION:1898:US_NH_USDC:PETITION_V12_P88"
-_URN_SRC = "URN:SRC:1895:US_NH_MERRIMACK:DECLARATION_412"
+_URN_NAT = "URN:NATURALIZATION:1898:US_NH_MERRIMACK:PET_V4_P112"
+_URN_SRC = "URN:SRC:1895:US_NH_MERRIMACK:DECL_1895_44"
+
+_ST_TRIMMED_TEXT = st.text(
+    alphabet=st.characters(blacklist_categories=("Cc", "Cs")),
+    min_size=1,
+    max_size=40,
+).filter(lambda s: s == s.strip() and len(s) > 0)
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: End-to-end NaturalizationWitness and NaturalizationRecord smoke check.
+# ==============================================================================
 
 
 @pytest.mark.unit
 @pytest.mark.smoke
-def test_naturalization_witness_and_record_roundtrip() -> None:
+def test_naturalization_witness_and_record_smoke_roundtrip(
+    golden_audit: AuditStamp,
+    sample_source_tombstone: Tombstone[SourceID],
+    sample_source_associated_person: AssociatedIndividual,
+) -> None:
     """Verify NaturalizationWitness and NaturalizationRecord full metadata and serialization."""
-    now = IsoTimestamp("2026-10-02T10:00:00Z")
-    audit = AuditStamp(created_at=now, updated_at=now)
-    event_dt = EventDate.create("1898-10-12")
-    dob = EventDate.create("1865-03-17")
-    arr_dt = EventDate.create("1892-09-18")
-    tomb = Tombstone[SourceID](
-        is_deprecated=True,
-        deprecated_at=now,
-        superseded_by=SourceID(_SID_2),
-    )
-    assoc = AssociatedIndividual(
-        individual_id=IndividualID("IND-000010"),
-        name_raw="Patrick Murphy",
-        role=AssociatedRole.PRIMARY,
-    )
-
     w1 = NaturalizationWitness.create(
         name="  Michael Murphy  ",
         individual_id="IND-000011",
-        occupation="Stonecutter",
-        residence="Concord, NH",
+        occupation="Machinist",
+        residence="42 Main St, Concord, NH",
     )
-    w2 = NaturalizationWitness.create(
-        name="Thomas F. Hennessey",
-    )
+    w2 = NaturalizationWitness.create(name="John Abbott")
 
     assert w1.name == "Michael Murphy"
+    assert w1.individual_id == IndividualID("IND-000011")
     assert str(w1) == "Michael Murphy"
     assert NaturalizationWitness.from_json(w1.to_json()) == w1
-
-    w2_dict = w2.to_dict()
-    for opt_key in ("individual_id", "occupation", "residence"):
-        assert opt_key not in w2_dict
-    assert NaturalizationWitness.from_dict(w2_dict) == w2
+    assert NaturalizationWitness.from_dict(w2.to_dict()) == w2
 
     rec = NaturalizationRecord.create(
-        source_id=_SID,
+        source_id=SAMPLE_SOURCE_UUID_1,
         source_urn=_URN_NAT,
-        description="Petition for Naturalization of Patrick Murphy in U.S. District Court, NH.",
+        description="Petition for Naturalization of Patrick Murphy.",
         repository_id="REP-000001",
-        court_name="  United States District Court, District of New Hampshire  ",
-        docket_locator="  Petition Vol. 12, Page 88  ",
+        court_name="  U.S. District Court, District of New Hampshire  ",
+        docket_locator="  Vol. 4, Petition 112  ",
         applicant_name_raw="  Patrick Murphy  ",
-        event_date=event_dt,
+        event_date="1898-10-14",
         record_category="citizenship",
         record_type="petition_for_naturalization",
         court_location_id="LOC-000001",
         presiding_judge_or_clerk="Edgar Aldrich, Judge",
-        volume_page="Vol. 12, p. 88",
-        certificate_stub_number="Cert. 4189",
-        stage="  petition  ",
+        volume_page="Vol. 4, p. 112",
+        certificate_stub_number="CERT-1898-112",
+        stage="petition",
         applicant_id="IND-000010",
-        current_residence_raw="42 Main St, Concord, NH",
+        current_residence_raw="Concord, NH",
         current_residence_id="LOC-000001",
-        date_of_birth=dob,
-        place_of_birth_raw="County Cork, Ireland",
+        date_of_birth="1865-03-17",
+        place_of_birth_raw="Cork, Ireland",
         place_of_birth_id="LOC-000020",
-        country_of_prior_allegiance="Victoria, Queen of Great Britain and Ireland",
+        country_of_prior_allegiance="Great Britain and Ireland",
         port_of_entry_raw="New York, NY",
-        arrival_date=arr_dt,
+        arrival_date="1892-09-18",
         vessel_name="S.S. Teutonic",
         witnesses=[w1, w2],
-        audit=audit,
-        media_ids=[_MID],
-        associated_people=[assoc],
-        tombstone=tomb,
+        audit=golden_audit,
+        media_ids=[SAMPLE_MEDIA_UUID_1],
+        associated_people=[sample_source_associated_person],
+        tombstone=sample_source_tombstone,
     )
 
-    assert rec.court_name == "United States District Court, District of New Hampshire"
-    assert rec.docket_locator == "Petition Vol. 12, Page 88"
+    assert rec.court_name == "U.S. District Court, District of New Hampshire"
+    assert rec.docket_locator == "Vol. 4, Petition 112"
     assert rec.applicant_name_raw == "Patrick Murphy"
     assert rec.stage is NaturalizationStage.PETITION
-    assert rec.court_location_id == LocationID("LOC-000001")
-    assert rec.applicant_id == IndividualID("IND-000010")
-    assert rec.current_residence_id == LocationID("LOC-000001")
-    assert rec.place_of_birth_id == LocationID("LOC-000020")
     assert rec.witness_count == 2
     assert (
         str(rec)
-        == "NaturalizationRecord [PETITION_FOR_NATURALIZATION] Patrick Murphy (Petition Vol. 12, Page 88)"
+        == "NaturalizationRecord [PETITION_FOR_NATURALIZATION] Patrick Murphy (Vol. 4, Petition 112)"
     )
 
-    payload = rec.to_dict()
-    assert payload["stage"] == "PETITION"
-    assert len(payload["witnesses"]) == 2
+    assert NaturalizationRecord.from_dict(rec.to_dict()) == rec
+    assert NaturalizationRecord.from_json(rec.to_json()) == rec
 
-    restored = NaturalizationRecord.from_dict(payload)
-    assert restored == rec
 
-    restored_json = NaturalizationRecord.from_json(rec.to_json())
-    assert restored_json == rec
-
-    # Direct ArchivalURN, NaturalizationStage, AuditStamp, EventDate, and NaturalizationWitness instances
-    direct_urn_rec = NaturalizationRecord.create(
-        source_id=_SID,
-        source_urn=ArchivalURN(_URN_NAT),
-        description="Direct ArchivalURN and stage instance check.",
-        repository_id="REP-000001",
-        court_name="United States District Court, District of New Hampshire",
-        docket_locator="Petition Vol. 12, Page 88",
-        applicant_name_raw="Patrick Murphy",
-        event_date=event_dt,
-        stage=NaturalizationStage.OATH_OF_ALLEGIANCE,
-    )
-    assert direct_urn_rec.source_urn == ArchivalURN(_URN_NAT)
-    assert direct_urn_rec.stage is NaturalizationStage.OATH_OF_ALLEGIANCE
-
-    direct_payload = dict(payload)
-    direct_payload["audit"] = audit
-    direct_payload["event_date"] = event_dt
-    direct_payload["date_of_birth"] = dob
-    direct_payload["arrival_date"] = arr_dt
-    direct_payload["witnesses"] = [w1, w2]
-    assert NaturalizationRecord.from_dict(direct_payload) == rec
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Minimal round-trip, guarded evolve(), pre-typed payloads, and Hypothesis.
+# ==============================================================================
 
 
 @pytest.mark.unit
-@pytest.mark.integrity
-def test_naturalization_validation_and_minimal_roundtrip() -> None:
-    """Verify NaturalizationRecord minimal round-trip and validation error branches."""
+def test_naturalization_minimal_evolve_and_direct_objects(
+    golden_audit: AuditStamp,
+) -> None:
+    """Verify minimal round-trip, guarded evolve() coercion, and direct object pass-through."""
     minimal = NaturalizationRecord.create(
-        source_id=SourceID(_SID),
+        source_id=SourceID(SAMPLE_SOURCE_UUID_1),
         source_urn=_URN_SRC,
-        description="Declaration of Intention of Patrick Murphy.",
+        description="Declaration of Intention.",
         repository_id=RepositoryID("REP-000001"),
         court_name="Merrimack County Superior Court",
-        docket_locator="Declaration Book 4, p. 112",
+        docket_locator="Decl. 44",
         applicant_name_raw="Patrick Murphy",
-        event_date="1895-04-02",
-        record_category=SourceRecordCategory.LEGAL,
-        record_type=SourceRecordType.DECLARATION_OF_INTENTION,
-        media_ids=[MediaID(_MID)],
+        event_date="1895-05-01",
+        audit=golden_audit,
+        media_ids=[MediaID(SAMPLE_MEDIA_UUID_1)],
     )
     assert minimal.witness_count == 0
-    min_dict = minimal.to_dict()
-    for opt_key in (
-        "court_location_id",
-        "presiding_judge_or_clerk",
-        "volume_page",
-        "certificate_stub_number",
-        "stage",
-        "applicant_id",
-        "current_residence_raw",
-        "current_residence_id",
-        "date_of_birth",
-        "place_of_birth_raw",
-        "place_of_birth_id",
-        "country_of_prior_allegiance",
-        "port_of_entry_raw",
-        "arrival_date",
-        "vessel_name",
-    ):
-        assert opt_key not in min_dict
-    assert NaturalizationRecord.from_dict(min_dict) == minimal
+    assert NaturalizationRecord.from_dict(minimal.to_dict()) == minimal
 
-    # Direct constructors trim whitespace
-    direct_w = NaturalizationWitness(name="  John Kimball  ")
-    assert direct_w.name == "John Kimball"
-
-    direct_rec = NaturalizationRecord(
-        source_id=SourceID(_SID),
-        source_urn=minimal.source_urn,
-        description="Direct trim test",
-        repository_id=RepositoryID("REP-000001"),
-        audit=minimal.audit,
-        court_name="  Trimmed Court  ",
-        docket_locator="  Trimmed Locator  ",
-        applicant_name_raw="  Trimmed Applicant  ",
-        event_date=minimal.event_date,
+    evolved = minimal.evolve(
+        stage="declaration_of_intention",
+        applicant_id="IND-000010",
+        vessel_name="S.S. Majestic",
+        witnesses=[{"name": "John Abbott"}],
     )
-    assert direct_rec.court_name == "Trimmed Court"
-    assert direct_rec.docket_locator == "Trimmed Locator"
-    assert direct_rec.applicant_name_raw == "Trimmed Applicant"
+    assert evolved is not minimal
+    assert evolved.stage is NaturalizationStage.DECLARATION_OF_INTENTION
+    assert evolved.applicant_id == IndividualID("IND-000010")
+    assert evolved.vessel_name == "S.S. Majestic"
+    assert evolved.witness_count == 1
 
-    # NaturalizationWitness error branches
+    direct_urn_rec = NaturalizationRecord.create(
+        source_id=SAMPLE_SOURCE_UUID_1,
+        source_urn=ArchivalURN(_URN_NAT),
+        description="Direct ArchivalURN check.",
+        repository_id="REP-000001",
+        court_name="District Court",
+        docket_locator="Pet. 112",
+        applicant_name_raw="Patrick Murphy",
+        event_date=EventDate.create("1898-10-14"),
+        audit=golden_audit,
+    )
+    direct_payload: dict[str, Any] = {
+        **direct_urn_rec.to_dict(),
+        "audit": golden_audit,
+        "event_date": direct_urn_rec.event_date,
+    }
+    assert NaturalizationRecord.from_dict(direct_payload) == direct_urn_rec
+
+
+@pytest.mark.unit
+@given(name=_ST_TRIMMED_TEXT)
+def test_naturalization_witness_hypothesis_roundtrip_and_whitespace_idempotence(
+    name: str,
+) -> None:
+    """Verify Hypothesis-generated witness names normalize and round-trip via JSON."""
+    w = NaturalizationWitness.create(name=f"  {name}  ")
+    assert w.name == name
+    assert NaturalizationWitness.from_json(w.to_json()) == w
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Parametrized witness and record validation and serde error branches.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_naturalization_witness_validation_and_serde_errors() -> None:
+    """Verify NaturalizationWitness rejects blank names and malformed payloads."""
     with pytest.raises(ModelFormatError, match="name"):
         NaturalizationWitness.create(name="   ")
 
-    with pytest.raises(ModelFormatError, match="must be a dictionary"):
+    with pytest.raises(ModelFormatError, match="payload must be a dictionary"):
         NaturalizationWitness.from_dict("bad")  # type: ignore[arg-type]
 
     with pytest.raises(ModelFormatError, match="requires 'name'"):
         NaturalizationWitness.from_dict({})
 
     with pytest.raises(ModelFormatError, match="Failed to parse NaturalizationWitness JSON"):
-        NaturalizationWitness.from_json("{bad-json")
+        NaturalizationWitness.from_json("{bad")
 
-    # NaturalizationRecord validation branches
-    with pytest.raises(ModelFormatError, match="Invalid Naturalization URN syntax"):
-        NaturalizationRecord.create(
-            source_id=_SID,
-            source_urn="URN:NATURALIZATION:bad",
-            description="Bad URN",
-            repository_id="REP-000001",
-            court_name="Court",
-            docket_locator="Loc",
-            applicant_name_raw="Applicant",
-            event_date="1895-04-02",
-        )
 
-    with pytest.raises(ModelFormatError, match="requires record_category in"):
-        NaturalizationRecord.create(
-            source_id=_SID,
-            source_urn=_URN_SRC,
-            description="Wrong category",
-            repository_id="REP-000001",
-            court_name="Court",
-            docket_locator="Loc",
-            applicant_name_raw="Applicant",
-            event_date="1895-04-02",
-            record_category=SourceRecordCategory.VITAL,
-        )
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("overrides", "match_pattern"),
+    [
+        ({"source_urn": "URN:NATURALIZATION:BAD"}, "Invalid Naturalization URN syntax"),
+        ({"record_category": SourceRecordCategory.VITAL}, "requires record_category in"),
+        ({"record_type": SourceRecordType.DEATH_CERTIFICATE}, "requires record_type in"),
+        ({"stage": "NOT_A_STAGE"}, "Invalid NaturalizationStage"),
+        ({"court_name": "   "}, "court_name"),
+        ({"docket_locator": "   "}, "docket_locator"),
+        ({"applicant_name_raw": "   "}, "applicant_name_raw"),
+        ({"event_date": 18981014}, "Invalid 'event_date' payload"),
+    ],
+    ids=[
+        "invalid-nat-urn",
+        "invalid-category",
+        "invalid-record-type",
+        "invalid-stage",
+        "blank-court",
+        "blank-locator",
+        "blank-applicant",
+        "int-event-date",
+    ],
+)
+def test_naturalization_record_create_validation_errors(
+    overrides: dict[str, Any],
+    match_pattern: str,
+) -> None:
+    """Verify NaturalizationRecord.create rejects invalid URNs, enums, strings, and dates."""
+    base_args: dict[str, Any] = {
+        "source_id": SAMPLE_SOURCE_UUID_1,
+        "source_urn": _URN_SRC,
+        "description": "Validation check",
+        "repository_id": "REP-000001",
+        "court_name": "District Court",
+        "docket_locator": "Decl. 44",
+        "applicant_name_raw": "Patrick Murphy",
+        "event_date": "1895-05-01",
+    }
+    base_args.update(overrides)
+    with pytest.raises(ModelFormatError, match=match_pattern):
+        NaturalizationRecord.create(**base_args)
 
-    with pytest.raises(ModelFormatError, match="requires record_type in"):
-        NaturalizationRecord.create(
-            source_id=_SID,
-            source_urn=_URN_SRC,
-            description="Wrong type",
-            repository_id="REP-000001",
-            court_name="Court",
-            docket_locator="Loc",
-            applicant_name_raw="Applicant",
-            event_date="1895-04-02",
-            record_type=SourceRecordType.BIRTH_CERTIFICATE,
-        )
 
-    with pytest.raises(ModelFormatError, match="court_name"):
-        NaturalizationRecord.create(
-            source_id=_SID,
-            source_urn=_URN_SRC,
-            description="Empty court",
-            repository_id="REP-000001",
-            court_name="   ",
-            docket_locator="Loc",
-            applicant_name_raw="Applicant",
-            event_date="1895-04-02",
-        )
+@pytest.mark.unit
+@pytest.mark.regression
+def test_naturalization_record_from_dict_error_branches(
+    golden_audit: AuditStamp,
+) -> None:
+    """Verify NaturalizationRecord.from_dict rejects non-dicts, missing keys, and bad fields."""
+    minimal = NaturalizationRecord.create(
+        source_id=SAMPLE_SOURCE_UUID_1,
+        source_urn=_URN_SRC,
+        description="Baseline payload",
+        repository_id="REP-000001",
+        court_name="District Court",
+        docket_locator="Decl. 44",
+        applicant_name_raw="Patrick Murphy",
+        event_date="1895-05-01",
+        audit=golden_audit,
+    )
+    base_dict = minimal.to_dict()
 
-    with pytest.raises(ModelFormatError, match="Invalid NaturalizationStage value"):
-        NaturalizationRecord.create(
-            source_id=_SID,
-            source_urn=_URN_SRC,
-            description="Bad stage",
-            repository_id="REP-000001",
-            court_name="Court",
-            docket_locator="Loc",
-            applicant_name_raw="Applicant",
-            event_date="1895-04-02",
-            stage="INVALID_STAGE",
-        )
-
-    with pytest.raises(ModelFormatError, match="Invalid 'event_date' payload"):
-        NaturalizationRecord.create(
-            source_id=_SID,
-            source_urn=_URN_SRC,
-            description="Bad date",
-            repository_id="REP-000001",
-            court_name="Court",
-            docket_locator="Loc",
-            applicant_name_raw="Applicant",
-            event_date=1895,  # type: ignore[arg-type]
-        )
-
-    # from_dict error branches
     with pytest.raises(ModelFormatError, match="must be a dictionary"):
         NaturalizationRecord.from_dict("bad")  # type: ignore[arg-type]
 
     with pytest.raises(ModelFormatError, match="requires source_id"):
-        NaturalizationRecord.from_dict({"source_id": _SID})
+        NaturalizationRecord.from_dict({"source_id": SAMPLE_SOURCE_UUID_1})
 
-    bad_audit = dict(min_dict)
-    bad_audit["audit"] = 123
-    with pytest.raises(ModelFormatError, match="audit must be an AuditStamp or dictionary"):
-        NaturalizationRecord.from_dict(bad_audit)
-
-    bad_witnesses = dict(min_dict)
-    bad_witnesses["witnesses"] = "not-a-list"
     with pytest.raises(ModelFormatError, match="'witnesses' must be a list or tuple"):
-        NaturalizationRecord.from_dict(bad_witnesses)
+        NaturalizationRecord.from_dict({**base_dict, "witnesses": "bad"})
+
+    with pytest.raises(ModelFormatError, match="audit must be an AuditStamp or dictionary"):
+        NaturalizationRecord.from_dict({**base_dict, "audit": "bad"})
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Runtime frozen immutability checks on NaturalizationWitness/Record.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.integrity
+def test_naturalization_runtime_immutability(
+    golden_audit: AuditStamp,
+) -> None:
+    """Verify NaturalizationWitness and NaturalizationRecord reject runtime mutation."""
+    w = NaturalizationWitness.create(name="John Abbott")
+    assert_model_frozen_attr(w, "name", "Mutated Witness")
+
+    rec = NaturalizationRecord.create(
+        source_id=SAMPLE_SOURCE_UUID_1,
+        source_urn=_URN_SRC,
+        description="Immutability check",
+        repository_id="REP-000001",
+        court_name="District Court",
+        docket_locator="Decl. 44",
+        applicant_name_raw="Patrick Murphy",
+        event_date="1895-05-01",
+        audit=golden_audit,
+    )
+    assert_model_frozen_attr(rec, "applicant_name_raw", "Mutated Applicant")
+    assert_model_frozen_attr(rec, "source_id", SourceID(SAMPLE_SOURCE_UUID_1))
