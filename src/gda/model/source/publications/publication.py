@@ -8,30 +8,39 @@ Operational Role:
     history as a canonical top-level source container (keyed by SourceID and
     PUB_CODE_REGEX), supporting multi-phase historical masthead/title changes
     via NameThing and temporal publication bounds via TimePeriod.
+
+Classes:
+    Publication: Canonical top-level serial or monograph source container.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar, cast
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.enums import coerce_enum
 from gda.core.enums.archival import PublicationFrequency
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.errors import ModelFormatError
 from gda.core.types import PUB_CODE_REGEX
 from gda.model.atom.id import LocationID, MediaID, RepositoryID, SourceID
-from gda.model.atom.urn import ArchivalURN, SourceURN
+from gda.model.atom.urn import ArchivalURN
+from gda.model.base._coerce import (
+    coerce_model_enum,
+    coerce_optional_enum,
+    coerce_optional_id,
+)
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate, TimePeriod
 from gda.model.base.name import HistoricVariant, NameThing
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import build_source_kwargs
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 __all__ = [
     "Publication",
@@ -48,12 +57,66 @@ _PUBLICATION_CATEGORIES: frozenset[SourceRecordCategory] = frozenset(
 )
 
 
-def _parse_frequency(raw: PublicationFrequency | str) -> PublicationFrequency:
-    """Resolve PublicationFrequency from enum member, value string, or member name."""
-    try:
-        return coerce_enum(PublicationFrequency, raw, field_name="frequency")
-    except ModelFormatError as err:
-        raise ModelFormatError(f"Invalid PublicationFrequency value: '{raw}'.") from err
+# ==============================================================================
+# 1. COERCION & VALIDATION HELPERS
+# ==============================================================================
+
+
+def _resolve_publication_title(title: NameThing | str) -> NameThing:
+    """Resolve a NameThing instance or non-blank string into a validated NameThing."""
+    if isinstance(title, NameThing):
+        return title
+    if isinstance(title, str):
+        clean_title = title.strip()
+        if not clean_title:
+            raise ModelFormatError("Publication 'title' cannot be empty or whitespace.")
+        return NameThing.create(raw=clean_title, canonical=clean_title)
+    raise TypeError(f"Publication 'title' must be NameThing or str, got {type(title).__name__}.")
+
+
+def _coerce_optional_period(raw: Any) -> TimePeriod | None:
+    """Coerce a TimePeriod instance or populated dict into TimePeriod | None."""
+    if isinstance(raw, TimePeriod):
+        return raw
+    if isinstance(raw, dict) and (
+        raw.get("start_date") is not None or raw.get("end_date") is not None
+    ):
+        return TimePeriod.from_dict(raw)
+    return None
+
+
+def _validate_publication_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys and audit structure on raw Publication dictionaries."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "title",
+        "pub_code",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "Publication requires source_id, source_urn, description, repository_id, "
+            "audit, title, and pub_code."
+        )
+    if not isinstance(data.get("audit"), (AuditStamp, dict)):
+        raise ModelFormatError("Publication audit must be an AuditStamp or dictionary.")
+
+
+_PUBLICATION_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "title": _resolve_publication_title,
+    "frequency": lambda v: coerce_optional_enum(PublicationFrequency, v, field_name="frequency"),
+    "location_id": lambda v: coerce_optional_id(v, LocationID),
+    "publication_period": _coerce_optional_period,
+}
+
+
+# ==============================================================================
+# 2. PUBLICATION SOURCE CONTAINER
+# ==============================================================================
 
 
 @dataclass(
@@ -155,6 +218,15 @@ class Publication(SourceRecord):
         """Convenience accessor for final issue/edition date."""
         return self.publication_period.end_date if self.publication_period is not None else None
 
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce Publication-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _PUBLICATION_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
+
     @classmethod
     def create(  # type: ignore[override]
         cls,
@@ -174,62 +246,31 @@ class Publication(SourceRecord):
         issn_or_lccn: str | None = None,
         is_active: bool = True,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> Publication:
         """Factory constructor instantiating a validated Publication source container."""
-        resolved_sid = source_id if isinstance(source_id, SourceID) else SourceID(source_id)
-        resolved_urn = (
-            source_urn if isinstance(source_urn, ArchivalURN) else SourceURN(str(source_urn))
-        )
-        resolved_rep = (
-            repository_id
-            if isinstance(repository_id, RepositoryID)
-            else RepositoryID(repository_id)
-        )
-
-        if isinstance(title, NameThing):
-            resolved_title = title
-        elif isinstance(title, str):
-            clean_title = title.strip()
-            if not clean_title:
-                raise ModelFormatError("Publication 'title' cannot be empty or whitespace.")
-            resolved_title = NameThing.create(raw=clean_title, canonical=clean_title)
-        else:
-            raise TypeError(
-                f"Publication 'title' must be NameThing or str, got {type(title).__name__}."
-            )
-
-        res_cat = coerce_enum(SourceRecordCategory, record_category, field_name="record_category")
-        res_type = coerce_enum(SourceRecordType, record_type, field_name="record_type")
-        res_freq = _parse_frequency(frequency) if frequency is not None else None
-        res_loc = (
-            location_id
-            if (location_id is None or isinstance(location_id, LocationID))
-            else LocationID(location_id)
-        )
-
-        resolved_audit = audit if audit is not None else AuditStamp.now()
-        resolved_media = [m if isinstance(m, MediaID) else MediaID(m) for m in (media_ids or [])]
-
-        return cls(
-            source_id=resolved_sid,
-            source_urn=resolved_urn,
-            record_category=res_cat,
-            record_type=res_type,
-            description=description.strip() if isinstance(description, str) else description,
-            repository_id=resolved_rep,
-            audit=resolved_audit,
-            media_ids=resolved_media,
-            associated_people=associated_people or [],
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
+            source_urn=source_urn,
+            record_category=record_category,
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
-            title=resolved_title,
-            pub_code=pub_code.strip().upper() if isinstance(pub_code, str) else pub_code,
-            frequency=res_freq,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
+            title=_resolve_publication_title(title),
+            pub_code=pub_code,
+            frequency=coerce_optional_enum(PublicationFrequency, frequency, field_name="frequency"),
             publisher_raw=publisher_raw,
             place_of_publication_raw=place_of_publication_raw,
-            location_id=res_loc,
+            location_id=coerce_optional_id(location_id, LocationID),
             publication_period=publication_period,
             issn_or_lccn=issn_or_lccn,
             is_active=is_active,
@@ -244,69 +285,35 @@ class Publication(SourceRecord):
         """Deserialize a dictionary payload into a Publication."""
         if not isinstance(data, dict):
             raise ModelFormatError("Publication payload must be a dictionary.")
+        _validate_publication_dict_payload(data)
 
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        raw_title = data.get("title")
-        pub_code = data.get("pub_code")
-
-        if not all((sid, raw_urn, desc, rep, audit_payload, raw_title, pub_code)):
-            raise ModelFormatError(
-                "Publication requires source_id, source_urn, description, repository_id, "
-                "audit, title, and pub_code."
-            )
-
+        raw_title = data["title"]
         resolved_title: NameThing | str = (
             NameThing.from_dict(raw_title)
             if isinstance(raw_title, dict)
             else cast(NameThing | str, raw_title)
         )
 
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError("Publication audit must be an AuditStamp or dictionary.")
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
-
-        raw_period = data.get("publication_period")
-        resolved_period: TimePeriod | None = None
-        if isinstance(raw_period, TimePeriod):
-            resolved_period = raw_period
-        elif isinstance(raw_period, dict) and (
-            raw_period.get("start_date") is not None or raw_period.get("end_date") is not None
-        ):
-            resolved_period = TimePeriod.from_dict(raw_period)
-
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
             title=resolved_title,
-            pub_code=str(pub_code),
+            pub_code=str(data["pub_code"]),
             record_category=data.get("record_category", SourceRecordCategory.NEWS),
             record_type=data.get("record_type", SourceRecordType.MISCELLANEOUS),
             frequency=data.get("frequency"),
             publisher_raw=data.get("publisher_raw"),
             place_of_publication_raw=data.get("place_of_publication_raw"),
             location_id=data.get("location_id"),
-            publication_period=resolved_period,
+            publication_period=_coerce_optional_period(data.get("publication_period")),
             issn_or_lccn=data.get("issn_or_lccn"),
             is_active=bool(data.get("is_active", True)),
-            audit=audit_obj,
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
-            associated_people=[
-                AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
-            ],
-            tombstone=tombstone_obj,
+            associated_people=data.get("associated_people", []),
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:

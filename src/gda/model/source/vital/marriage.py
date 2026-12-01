@@ -5,32 +5,39 @@ Civil and ecclesiastical marriage license, certificate, bond, and register model
 Operational Role:
     Defines MarriageRecord extending SourceRecord to capture primary documentary
     evidence from marriage applications, licenses, certificates, minister/justice
-    returns, marriage bonds, and civil or parish marriage registers (aligned with
-    schemas/sources/marriage_license.schema.json).
+    returns, marriage bonds, and civil or parish marriage registers.
+
+Classes:
+    MarriageRecord: Civil or ecclesiastical marriage documentary source record.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.enums import coerce_enum
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.enums.vital import MaritalStatus, UnionDissolutionType, UnionType
 from gda.core.errors import ModelFormatError
 from gda.model.atom.id import IndividualID, LocationID, MediaID, RepositoryID, SourceID
-from gda.model.atom.urn import ArchivalURN, SourceURN, VitalCertificateUrn
+from gda.model.atom.urn import ArchivalURN
+from gda.model.base._coerce import coerce_model_enum, coerce_optional_enum, coerce_optional_id
 from gda.model.base.age import Age
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import (
+    build_source_kwargs,
+    coerce_optional_age,
+    coerce_optional_event_date,
+)
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
     "MarriageRecord",
@@ -55,81 +62,77 @@ _MARRIAGE_RECORD_TYPES: frozenset[SourceRecordType] = frozenset(
 
 
 # ==============================================================================
-# 1. COERCION & NORMALIZATION HELPERS
+# 1. VALIDATION & EVOLUTION COERCION HELPERS
 # ==============================================================================
 
 
-def _resolve_vital_urn(raw: ArchivalURN | str) -> ArchivalURN:
-    """Coerce a raw URN string into VitalCertificateUrn or SourceURN."""
-    if isinstance(raw, ArchivalURN):
-        return raw
-    token = str(raw).strip()
-    if token.startswith("URN:VITAL:"):
-        return VitalCertificateUrn(token)
-    return SourceURN(token)
-
-
-def _deserialize_event_date(raw: Any, field_name: str) -> EventDate:
-    """Coerce an EventDate instance, dictionary, or compact date string."""
-    if isinstance(raw, EventDate):
-        return raw
-    if isinstance(raw, (dict, str)):
-        return EventDate.from_dict(raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected EventDate, dict, or str.")
-
-
-def _opt_event_date(raw: Any, field_name: str) -> EventDate | None:
-    """Coerce an optional EventDate input or return None when absent."""
-    return _deserialize_event_date(raw, field_name) if raw is not None else None
-
-
-def _deserialize_age(raw: Any, field_name: str) -> Age:
-    """Coerce an Age instance, dictionary, integer years, or raw text string."""
-    if isinstance(raw, Age):
-        return raw
-    if isinstance(raw, dict):
-        return Age(
-            raw_text=raw.get("raw_text"),
-            years=raw.get("years"),
-            months=raw.get("months"),
-            days=raw.get("days"),
+def _validate_marriage_fields(record: MarriageRecord) -> None:
+    """Enforce category, record_type, and spouse name boundaries."""
+    cls_name = record.__class__.__name__
+    if record.record_category not in record.ALLOWED_CATEGORIES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category in "
+            f"{sorted(c.value for c in record.ALLOWED_CATEGORIES)}, "
+            f"got '{record.record_category.value}'."
         )
-    if isinstance(raw, int) and not isinstance(raw, bool):
-        return Age(years=raw)
-    if isinstance(raw, str):
-        return Age(raw_text=raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected Age, dict, int, or str.")
+    if record.record_type not in record.ALLOWED_RECORD_TYPES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_type in "
+            f"{sorted(t.value for t in record.ALLOWED_RECORD_TYPES)}, "
+            f"got '{record.record_type.value}'."
+        )
+    for field_name in ("groom_name_raw", "bride_name_raw"):
+        raw_val = getattr(record, field_name)
+        clean = raw_val.strip()
+        if not clean:
+            raise ModelFormatError(f"{cls_name} '{field_name}' cannot be empty or whitespace.")
+        if clean != raw_val:
+            object.__setattr__(record, field_name, clean)
 
 
-def _opt_age(raw: Any, field_name: str) -> Age | None:
-    """Coerce an optional Age input or return None when absent."""
-    return _deserialize_age(raw, field_name) if raw is not None else None
+def _validate_marriage_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys and audit structure on raw MarriageRecord dicts."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "groom_name_raw",
+        "bride_name_raw",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "MarriageRecord requires source_id, source_urn, description, repository_id, "
+            "audit, groom_name_raw, and bride_name_raw."
+        )
+    if not isinstance(data.get("audit"), (AuditStamp, dict)):
+        raise ModelFormatError("MarriageRecord audit must be an AuditStamp or dictionary.")
 
 
-def _coerce_id[TID](val: TID | str, id_cls: type[TID]) -> TID:
-    """Coerce a required typed ID or string token into id_cls."""
-    return val if isinstance(val, id_cls) else id_cls(val)  # type: ignore[call-arg]
-
-
-def _opt_id[TID](val: TID | str | None, id_cls: type[TID]) -> TID | None:
-    """Coerce an optional typed ID or string token into id_cls, or return None."""
-    if val is None:
-        return None
-    return val if isinstance(val, id_cls) else id_cls(val)  # type: ignore[call-arg]
-
-
-def _opt_enum[E](enum_cls: type[E], raw: Any, field_name: str) -> E | None:
-    """Coerce an optional StrEnum value or return None when absent."""
-    if raw is None:
-        return None
-    return coerce_enum(enum_cls, raw, field_name=field_name)  # type: ignore[type-var]
-
-
-def _coerce_media_list(media_ids: Iterable[MediaID | str] | None) -> list[MediaID]:
-    """Hydrate an optional sequence of MediaID instances or strings into a list."""
-    if not media_ids:
-        return []
-    return [m if isinstance(m, MediaID) else MediaID(m) for m in media_ids]
+_MARRIAGE_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "union_type": lambda v: coerce_model_enum(UnionType, v, field_name="union_type"),
+    "date_issued": lambda v: coerce_optional_event_date(v, "date_issued"),
+    "groom_id": lambda v: coerce_optional_id(v, IndividualID),
+    "groom_age": lambda v: coerce_optional_age(v, "groom_age"),
+    "groom_marital_status": lambda v: coerce_optional_enum(
+        MaritalStatus, v, field_name="groom_marital_status"
+    ),
+    "groom_prior_dissolution": lambda v: coerce_optional_enum(
+        UnionDissolutionType, v, field_name="groom_prior_dissolution"
+    ),
+    "bride_id": lambda v: coerce_optional_id(v, IndividualID),
+    "bride_age": lambda v: coerce_optional_age(v, "bride_age"),
+    "bride_marital_status": lambda v: coerce_optional_enum(
+        MaritalStatus, v, field_name="bride_marital_status"
+    ),
+    "bride_prior_dissolution": lambda v: coerce_optional_enum(
+        UnionDissolutionType, v, field_name="bride_prior_dissolution"
+    ),
+    "date_of_marriage": lambda v: coerce_optional_event_date(v, "date_of_marriage"),
+    "place_of_marriage_id": lambda v: coerce_optional_id(v, LocationID),
+}
 
 
 # ==============================================================================
@@ -191,7 +194,7 @@ class MarriageRecord(SourceRecord):
     )
     groom_prior_dissolution: UnionDissolutionType | None = Field(
         default=None,
-        description="How groom's prior marriage ended (Death, Divorce, Annulment, Separation, Desertion, Unknown).",
+        description="How groom's prior marriage ended.",
     )
     groom_residence_raw: str | None = Field(
         default=None,
@@ -215,7 +218,7 @@ class MarriageRecord(SourceRecord):
     )
     bride_prior_dissolution: UnionDissolutionType | None = Field(
         default=None,
-        description="How bride's prior marriage ended (Death, Divorce, Annulment, Separation, Desertion, Unknown).",
+        description="How bride's prior marriage ended.",
     )
     bride_residence_raw: str | None = Field(
         default=None,
@@ -256,30 +259,16 @@ class MarriageRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce category, record_type, and spouse name boundaries."""
         super().__post_init__()
+        _validate_marriage_fields(self)
 
-        if self.record_category not in self.ALLOWED_CATEGORIES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category in "
-                f"{sorted(c.value for c in self.ALLOWED_CATEGORIES)}, "
-                f"got '{self.record_category.value}'."
-            )
-
-        if self.record_type not in self.ALLOWED_RECORD_TYPES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_type in "
-                f"{sorted(t.value for t in self.ALLOWED_RECORD_TYPES)}, "
-                f"got '{self.record_type.value}'."
-            )
-
-        for field_name in ("groom_name_raw", "bride_name_raw"):
-            raw_val = getattr(self, field_name)
-            cleaned = raw_val.strip()
-            if not cleaned:
-                raise ModelFormatError(
-                    f"{self.__class__.__name__} '{field_name}' cannot be empty or whitespace."
-                )
-            if cleaned != raw_val:
-                object.__setattr__(self, field_name, cleaned)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce MarriageRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _MARRIAGE_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     @classmethod
     def create(  # type: ignore[override]
@@ -315,56 +304,57 @@ class MarriageRecord(SourceRecord):
         religious_denomination: str | None = None,
         witnesses: list[str] | None = None,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> MarriageRecord:
         """Factory constructor instantiating a validated MarriageRecord."""
-        return cls(
-            source_id=_coerce_id(source_id, SourceID),
-            source_urn=_resolve_vital_urn(source_urn),
-            record_category=coerce_enum(
-                SourceRecordCategory, record_category, field_name="record_category"
-            ),
-            record_type=coerce_enum(SourceRecordType, record_type, field_name="record_type"),
-            description=description.strip() if isinstance(description, str) else description,
-            repository_id=_coerce_id(repository_id, RepositoryID),
-            audit=audit or AuditStamp.now(),
-            media_ids=_coerce_media_list(media_ids),
-            associated_people=associated_people or [],
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
+            source_urn=source_urn,
+            record_category=record_category,
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
             groom_name_raw=groom_name_raw,
             bride_name_raw=bride_name_raw,
-            union_type=coerce_enum(UnionType, union_type, field_name="union_type"),
+            union_type=coerce_model_enum(UnionType, union_type, field_name="union_type"),
             license_number=license_number,
-            date_issued=_opt_event_date(date_issued, "date_issued"),
+            date_issued=coerce_optional_event_date(date_issued, "date_issued"),
             issuing_jurisdiction_raw=issuing_jurisdiction_raw,
-            groom_id=_opt_id(groom_id, IndividualID),
-            groom_age=_opt_age(groom_age, "groom_age"),
-            groom_marital_status=_opt_enum(
-                MaritalStatus, groom_marital_status, "groom_marital_status"
+            groom_id=coerce_optional_id(groom_id, IndividualID),
+            groom_age=coerce_optional_age(groom_age, "groom_age"),
+            groom_marital_status=coerce_optional_enum(
+                MaritalStatus, groom_marital_status, field_name="groom_marital_status"
             ),
-            groom_prior_dissolution=_opt_enum(
+            groom_prior_dissolution=coerce_optional_enum(
                 UnionDissolutionType,
                 groom_prior_dissolution,
-                "groom_prior_dissolution",
+                field_name="groom_prior_dissolution",
             ),
             groom_residence_raw=groom_residence_raw,
-            bride_id=_opt_id(bride_id, IndividualID),
+            bride_id=coerce_optional_id(bride_id, IndividualID),
             bride_maiden_name_raw=bride_maiden_name_raw,
-            bride_age=_opt_age(bride_age, "bride_age"),
-            bride_marital_status=_opt_enum(
-                MaritalStatus, bride_marital_status, "bride_marital_status"
+            bride_age=coerce_optional_age(bride_age, "bride_age"),
+            bride_marital_status=coerce_optional_enum(
+                MaritalStatus, bride_marital_status, field_name="bride_marital_status"
             ),
-            bride_prior_dissolution=_opt_enum(
+            bride_prior_dissolution=coerce_optional_enum(
                 UnionDissolutionType,
                 bride_prior_dissolution,
-                "bride_prior_dissolution",
+                field_name="bride_prior_dissolution",
             ),
             bride_residence_raw=bride_residence_raw,
-            date_of_marriage=_opt_event_date(date_of_marriage, "date_of_marriage"),
+            date_of_marriage=coerce_optional_event_date(date_of_marriage, "date_of_marriage"),
             place_of_marriage_raw=place_of_marriage_raw,
-            place_of_marriage_id=_opt_id(place_of_marriage_id, LocationID),
+            place_of_marriage_id=coerce_optional_id(place_of_marriage_id, LocationID),
             officiant_name_raw=officiant_name_raw,
             officiant_title_raw=officiant_title_raw,
             religious_denomination=religious_denomination,
@@ -382,39 +372,15 @@ class MarriageRecord(SourceRecord):
         """Deserialize a dictionary payload into a MarriageRecord."""
         if not isinstance(data, dict):
             raise ModelFormatError("MarriageRecord payload must be a dictionary.")
-
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        groom_name = data.get("groom_name_raw")
-        bride_name = data.get("bride_name_raw")
-
-        if not all((sid, raw_urn, desc, rep, audit_payload, groom_name, bride_name)):
-            raise ModelFormatError(
-                "MarriageRecord requires source_id, source_urn, description, repository_id, "
-                "audit, groom_name_raw, and bride_name_raw."
-            )
-
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError("MarriageRecord audit must be an AuditStamp or dictionary.")
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
+        _validate_marriage_dict_payload(data)
 
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
-            groom_name_raw=str(groom_name),
-            bride_name_raw=str(bride_name),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
+            groom_name_raw=str(data["groom_name_raw"]),
+            bride_name_raw=str(data["bride_name_raw"]),
             record_category=data.get("record_category", SourceRecordCategory.VITAL),
             record_type=data.get("record_type", SourceRecordType.MARRIAGE_LICENSE),
             union_type=data.get("union_type", UnionType.MARRIED),
@@ -439,12 +405,10 @@ class MarriageRecord(SourceRecord):
             officiant_title_raw=data.get("officiant_title_raw"),
             religious_denomination=data.get("religious_denomination"),
             witnesses=data.get("witnesses"),
-            audit=audit_obj,
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
-            associated_people=[
-                AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
-            ],
-            tombstone=tombstone_obj,
+            associated_people=data.get("associated_people", []),
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:

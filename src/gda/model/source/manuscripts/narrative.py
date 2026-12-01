@@ -7,29 +7,34 @@ Operational Role:
     and secondary documentary evidence from personal letters, correspondence,
     diaries, memoirs, affidavits, depositions, oral histories, and interview
     transcripts.
+
+Classes:
+    NarrativeManuscriptRecord: Documentary source record for manuscripts and narratives.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.enums import coerce_enum
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.errors import ModelFormatError
 from gda.core.types import URN_REGEXES
 from gda.model.atom.id import IndividualID, LocationID, MediaID, RepositoryID, SourceID
-from gda.model.atom.urn import ArchivalURN, SourceURN
+from gda.model.atom.urn import ArchivalURN
+from gda.model.base._coerce import coerce_model_enum, coerce_optional_id
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import build_source_kwargs, coerce_optional_event_date
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 __all__ = [
     "NarrativeManuscriptRecord",
@@ -60,6 +65,21 @@ _MANUSCRIPT_RECORD_TYPES: frozenset[SourceRecordType] = frozenset(
 _MS_URN_PATTERN: re.Pattern[str] = URN_REGEXES["MS"]
 _NARRATIVE_URN_PATTERN: re.Pattern[str] = URN_REGEXES["NARRATIVE"]
 
+_OPTIONAL_NARRATIVE_SCALAR_KEYS: tuple[str, ...] = (
+    "author_or_sender_raw",
+    "recipient_raw",
+    "collection_name",
+    "box_folder_or_page",
+    "origin_place_raw",
+    "destination_place_raw",
+    "transcript_excerpt",
+)
+
+
+# ==============================================================================
+# 1. COERCION, VALIDATION & SERIALIZATION HELPERS
+# ==============================================================================
+
 
 def _resolve_narrative_urn(raw: ArchivalURN | str) -> ArchivalURN:
     """Coerce a raw URN string into ArchivalURN (URN:MS:... / URN:NARRATIVE:...) or SourceURN."""
@@ -73,16 +93,90 @@ def _resolve_narrative_urn(raw: ArchivalURN | str) -> ArchivalURN:
                 "Must match 'URN:<MS|NARRATIVE>:<YEAR>:<JURISDICTION>:<LOCATOR>'."
             )
         return ArchivalURN(token)
-    return SourceURN(token)
+    return ArchivalURN.parse(token)
 
 
-def _deserialize_event_date(raw: Any, field_name: str) -> EventDate:
-    """Coerce an EventDate instance, dictionary, or compact date string."""
-    if isinstance(raw, EventDate):
-        return raw
-    if isinstance(raw, (dict, str)):
-        return EventDate.from_dict(raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected EventDate, dict, or str.")
+def _validate_narrative_fields(record: NarrativeManuscriptRecord) -> None:
+    """Enforce category, record_type, and non-empty title_or_subject hygiene."""
+    cls_name = record.__class__.__name__
+    if record.record_category not in record.ALLOWED_CATEGORIES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category in "
+            f"{sorted(c.value for c in record.ALLOWED_CATEGORIES)}, "
+            f"got '{record.record_category.value}'."
+        )
+    if record.record_type not in record.ALLOWED_RECORD_TYPES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_type in "
+            f"{sorted(t.value for t in record.ALLOWED_RECORD_TYPES)}, "
+            f"got '{record.record_type.value}'."
+        )
+    clean_title = record.title_or_subject.strip()
+    if not clean_title:
+        raise ModelFormatError(f"{cls_name} 'title_or_subject' cannot be empty or whitespace.")
+    if clean_title != record.title_or_subject:
+        object.__setattr__(record, "title_or_subject", clean_title)
+
+
+def _validate_narrative_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys and audit structure on raw NarrativeManuscriptRecord dicts."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "title_or_subject",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "NarrativeManuscriptRecord requires source_id, source_urn, description, "
+            "repository_id, audit, and title_or_subject."
+        )
+    if not isinstance(data.get("audit"), (AuditStamp, dict)):
+        raise ModelFormatError(
+            "NarrativeManuscriptRecord audit must be an AuditStamp or dictionary."
+        )
+
+
+def _populate_narrative_optional_fields(
+    data: dict[str, Any],
+    record: NarrativeManuscriptRecord,
+) -> None:
+    """Populate optional NarrativeManuscriptRecord fields onto a serialized dict."""
+    for key in _OPTIONAL_NARRATIVE_SCALAR_KEYS:
+        val = getattr(record, key)
+        if val is not None:
+            data[key] = val
+    for id_key in (
+        "author_or_sender_id",
+        "recipient_id",
+        "origin_place_id",
+        "destination_place_id",
+    ):
+        id_val = getattr(record, id_key)
+        if id_val is not None:
+            data[id_key] = str(id_val)
+    if record.date_written_or_published is not None:
+        data["date_written_or_published"] = record.date_written_or_published.to_dict()
+
+
+_NARRATIVE_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "source_urn": _resolve_narrative_urn,
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "author_or_sender_id": lambda v: coerce_optional_id(v, IndividualID),
+    "recipient_id": lambda v: coerce_optional_id(v, IndividualID),
+    "origin_place_id": lambda v: coerce_optional_id(v, LocationID),
+    "destination_place_id": lambda v: coerce_optional_id(v, LocationID),
+    "date_written_or_published": lambda v: coerce_optional_event_date(
+        v, "date_written_or_published"
+    ),
+}
+
+
+# ==============================================================================
+# 2. NARRATIVE MANUSCRIPT SOURCE RECORD
+# ==============================================================================
 
 
 @dataclass(
@@ -160,28 +254,16 @@ class NarrativeManuscriptRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce category, record_type, and non-empty title_or_subject hygiene."""
         super().__post_init__()
+        _validate_narrative_fields(self)
 
-        if self.record_category not in self.ALLOWED_CATEGORIES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category in "
-                f"{sorted(c.value for c in self.ALLOWED_CATEGORIES)}, "
-                f"got '{self.record_category.value}'."
-            )
-
-        if self.record_type not in self.ALLOWED_RECORD_TYPES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_type in "
-                f"{sorted(t.value for t in self.ALLOWED_RECORD_TYPES)}, "
-                f"got '{self.record_type.value}'."
-            )
-
-        clean_title = self.title_or_subject.strip()
-        if not clean_title:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} 'title_or_subject' cannot be empty or whitespace."
-            )
-        if clean_title != self.title_or_subject:
-            object.__setattr__(self, "title_or_subject", clean_title)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce NarrativeManuscriptRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _NARRATIVE_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     @classmethod
     def create(  # type: ignore[override]
@@ -206,72 +288,40 @@ class NarrativeManuscriptRecord(SourceRecord):
         date_written_or_published: EventDate | dict[str, Any] | str | None = None,
         transcript_excerpt: str | None = None,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> NarrativeManuscriptRecord:
         """Factory constructor instantiating a validated NarrativeManuscriptRecord."""
-        resolved_sid = source_id if isinstance(source_id, SourceID) else SourceID(source_id)
         resolved_urn = _resolve_narrative_urn(source_urn)
-        resolved_rep = (
-            repository_id
-            if isinstance(repository_id, RepositoryID)
-            else RepositoryID(repository_id)
-        )
-        res_cat = coerce_enum(SourceRecordCategory, record_category, field_name="record_category")
-        res_type = coerce_enum(SourceRecordType, record_type, field_name="record_type")
-        res_author_id = (
-            author_or_sender_id
-            if (author_or_sender_id is None or isinstance(author_or_sender_id, IndividualID))
-            else IndividualID(author_or_sender_id)
-        )
-        res_recip_id = (
-            recipient_id
-            if (recipient_id is None or isinstance(recipient_id, IndividualID))
-            else IndividualID(recipient_id)
-        )
-        res_orig_loc = (
-            origin_place_id
-            if (origin_place_id is None or isinstance(origin_place_id, LocationID))
-            else LocationID(origin_place_id)
-        )
-        res_dest_loc = (
-            destination_place_id
-            if (destination_place_id is None or isinstance(destination_place_id, LocationID))
-            else LocationID(destination_place_id)
-        )
-        res_date = (
-            _deserialize_event_date(date_written_or_published, "date_written_or_published")
-            if date_written_or_published is not None
-            else None
-        )
-
-        resolved_audit = audit if audit is not None else AuditStamp.now()
-        resolved_media = [m if isinstance(m, MediaID) else MediaID(m) for m in (media_ids or [])]
-
-        return cls(
-            source_id=resolved_sid,
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
             source_urn=resolved_urn,
-            record_category=res_cat,
-            record_type=res_type,
-            description=description.strip() if isinstance(description, str) else description,
-            repository_id=resolved_rep,
-            audit=resolved_audit,
-            media_ids=resolved_media,
-            associated_people=associated_people or [],
+            record_category=record_category,
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
             title_or_subject=title_or_subject,
             author_or_sender_raw=author_or_sender_raw,
-            author_or_sender_id=res_author_id,
+            author_or_sender_id=coerce_optional_id(author_or_sender_id, IndividualID),
             recipient_raw=recipient_raw,
-            recipient_id=res_recip_id,
+            recipient_id=coerce_optional_id(recipient_id, IndividualID),
             collection_name=collection_name,
             box_folder_or_page=box_folder_or_page,
             origin_place_raw=origin_place_raw,
-            origin_place_id=res_orig_loc,
+            origin_place_id=coerce_optional_id(origin_place_id, LocationID),
             destination_place_raw=destination_place_raw,
-            destination_place_id=res_dest_loc,
-            date_written_or_published=res_date,
+            destination_place_id=coerce_optional_id(destination_place_id, LocationID),
+            date_written_or_published=coerce_optional_event_date(
+                date_written_or_published, "date_written_or_published"
+            ),
             transcript_excerpt=transcript_excerpt,
         )
 
@@ -284,30 +334,7 @@ class NarrativeManuscriptRecord(SourceRecord):
                 "title_or_subject": self.title_or_subject,
             }
         )
-        if self.author_or_sender_raw is not None:
-            data["author_or_sender_raw"] = self.author_or_sender_raw
-        if self.author_or_sender_id is not None:
-            data["author_or_sender_id"] = str(self.author_or_sender_id)
-        if self.recipient_raw is not None:
-            data["recipient_raw"] = self.recipient_raw
-        if self.recipient_id is not None:
-            data["recipient_id"] = str(self.recipient_id)
-        if self.collection_name is not None:
-            data["collection_name"] = self.collection_name
-        if self.box_folder_or_page is not None:
-            data["box_folder_or_page"] = self.box_folder_or_page
-        if self.origin_place_raw is not None:
-            data["origin_place_raw"] = self.origin_place_raw
-        if self.origin_place_id is not None:
-            data["origin_place_id"] = str(self.origin_place_id)
-        if self.destination_place_raw is not None:
-            data["destination_place_raw"] = self.destination_place_raw
-        if self.destination_place_id is not None:
-            data["destination_place_id"] = str(self.destination_place_id)
-        if self.date_written_or_published is not None:
-            data["date_written_or_published"] = self.date_written_or_published.to_dict()
-        if self.transcript_excerpt is not None:
-            data["transcript_excerpt"] = self.transcript_excerpt
+        _populate_narrative_optional_fields(data, self)
         return data
 
     @classmethod
@@ -315,39 +342,14 @@ class NarrativeManuscriptRecord(SourceRecord):
         """Deserialize a dictionary payload into a NarrativeManuscriptRecord."""
         if not isinstance(data, dict):
             raise ModelFormatError("NarrativeManuscriptRecord payload must be a dictionary.")
-
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        title = data.get("title_or_subject")
-
-        if not all((sid, raw_urn, desc, rep, audit_payload, title)):
-            raise ModelFormatError(
-                "NarrativeManuscriptRecord requires source_id, source_urn, description, "
-                "repository_id, audit, and title_or_subject."
-            )
-
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError(
-                "NarrativeManuscriptRecord audit must be an AuditStamp or dictionary."
-            )
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
+        _validate_narrative_dict_payload(data)
 
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
-            title_or_subject=str(title),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
+            title_or_subject=str(data["title_or_subject"]),
             record_category=data.get("record_category", SourceRecordCategory.MANUSCRIPT),
             record_type=data.get("record_type", SourceRecordType.PERSONAL_LETTER),
             author_or_sender_raw=data.get("author_or_sender_raw"),
@@ -362,12 +364,10 @@ class NarrativeManuscriptRecord(SourceRecord):
             destination_place_id=data.get("destination_place_id"),
             date_written_or_published=data.get("date_written_or_published"),
             transcript_excerpt=data.get("transcript_excerpt"),
-            audit=audit_obj,
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
-            associated_people=[
-                AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
-            ],
-            tombstone=tombstone_obj,
+            associated_people=data.get("associated_people", []),
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:

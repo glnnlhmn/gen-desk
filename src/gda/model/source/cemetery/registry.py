@@ -3,16 +3,22 @@
 Cemetery plot ledger, sexton book, and grave survey registry domain models.
 
 Operational Role:
-    Defines RegistryInterment (single burial row within a plot), CemeteryPlotEntry
-    (a lot/section/row entry grouping one or more interments with optional marker URN
-    and condition), and CemeteryRegistryRecord (extending SourceRecord) for
-    collection-wide plot ledgers and cemetery surveys with flatten_interments()
-    tabular projection (aligned with schemas/sources/cemetery_registry.schema.json).
+    Defines RegistryInterment (single burial row within a plot),
+    CemeteryPlotEntry (a lot/section/row entry grouping one or more interments
+    with optional marker URN and condition), and CemeteryRegistryRecord
+    (extending SourceRecord) for collection-wide plot ledgers and cemetery
+    surveys with flatten_interments() tabular projection.
+
+Classes:
+    RegistryInterment: Single burial entry recorded inside a cemetery plot ledger.
+    CemeteryPlotEntry: Plot, lot, or section entry grouping plot interments.
+    CemeteryRegistryRecord: Collection-wide cemetery plot ledger or survey record.
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
@@ -23,15 +29,23 @@ from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.model.atom.id import IndividualID, LocationID, MediaID, RepositoryID, SiteID, SourceID
-from gda.model.atom.urn import ArchivalURN, CemeteryPlotUrn, SourceURN
+from gda.model.atom.urn import ArchivalURN
 from gda.model.atom.year import HistoricalYear
+from gda.model.base._coerce import (
+    coerce_id,
+    coerce_model_enum,
+    coerce_optional_enum,
+    coerce_optional_id,
+    parse_json_payload,
+)
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import build_source_kwargs, coerce_optional_event_date
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "CemeteryPlotEntry",
@@ -48,34 +62,110 @@ _REGISTRY_RECORD_TYPES: frozenset[SourceRecordType] = frozenset(
 )
 
 
-def _resolve_cemetery_urn(raw: ArchivalURN | str) -> ArchivalURN:
-    """Coerce a raw URN string into CemeteryPlotUrn or SourceURN."""
-    if isinstance(raw, ArchivalURN):
+# ==============================================================================
+# 1. COERCION & VALIDATION HELPERS
+# ==============================================================================
+
+
+def _coerce_optional_year(raw: HistoricalYear | int | None) -> HistoricalYear | None:
+    """Coerce an optional HistoricalYear instance or non-boolean integer year."""
+    if raw is None or isinstance(raw, HistoricalYear):
         return raw
-    token = str(raw).strip()
-    if token.startswith("URN:CEM:"):
-        return CemeteryPlotUrn(token)
-    return SourceURN(token)
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        raise ModelFormatError(f"Invalid HistoricalYear payload: '{raw!r}'.")
+    return HistoricalYear(raw)
 
 
-def _deserialize_event_date(raw: Any, field_name: str) -> EventDate:
-    """Coerce an EventDate instance, dictionary, or compact date string."""
-    if isinstance(raw, EventDate):
-        return raw
-    if isinstance(raw, (dict, str)):
-        return EventDate.from_dict(raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected EventDate, dict, or str.")
+def _coerce_registry_interments(
+    interments: Iterable[RegistryInterment | dict[str, Any]],
+) -> tuple[RegistryInterment, ...]:
+    """Coerce an iterable of RegistryInterment instances or dicts into a tuple."""
+    return tuple(
+        item if isinstance(item, RegistryInterment) else RegistryInterment.from_dict(item)
+        for item in interments
+    )
 
 
-def _parse_condition(raw: MarkerCondition | str) -> MarkerCondition:
-    """Resolve MarkerCondition by enum instance, value, or uppercase member name."""
-    if isinstance(raw, MarkerCondition):
-        return raw
-    token = str(raw).strip()
-    for member in MarkerCondition:
-        if token.upper() in (member.name, member.value.upper()):
-            return member
-    raise ModelFormatError(f"Invalid MarkerCondition value: '{raw}'.")
+def _coerce_plot_entries(
+    plots: Iterable[CemeteryPlotEntry | dict[str, Any]],
+) -> tuple[CemeteryPlotEntry, ...]:
+    """Coerce an iterable of CemeteryPlotEntry instances or dicts into a tuple."""
+    return tuple(
+        item if isinstance(item, CemeteryPlotEntry) else CemeteryPlotEntry.from_dict(item)
+        for item in plots
+    )
+
+
+def _validate_registry_record_fields(record: CemeteryRegistryRecord) -> None:
+    """Enforce category, record_type, cemetery name, and unique plot_locator values."""
+    cls_name = record.__class__.__name__
+    if record.record_category is not SourceRecordCategory.CEMETERY:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category CEMETERY, got '{record.record_category.value}'."
+        )
+    if record.record_type not in record.ALLOWED_RECORD_TYPES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_type in "
+            f"{sorted(t.value for t in record.ALLOWED_RECORD_TYPES)}, "
+            f"got '{record.record_type.value}'."
+        )
+    clean_cem = record.cemetery_name_raw.strip()
+    if not clean_cem:
+        raise ModelFormatError(f"{cls_name} 'cemetery_name_raw' cannot be empty or whitespace.")
+    if clean_cem != record.cemetery_name_raw:
+        object.__setattr__(record, "cemetery_name_raw", clean_cem)
+    if not record.plots:
+        raise ModelFormatError(f"{cls_name} requires at least one CemeteryPlotEntry.")
+
+    seen_plots: set[str] = set()
+    for plot in record.plots:
+        if plot.plot_locator in seen_plots:
+            raise ModelFormatError(
+                f"Duplicate CemeteryPlotEntry plot_locator '{plot.plot_locator}' within registry."
+            )
+        seen_plots.add(plot.plot_locator)
+
+
+def _validate_registry_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys, category, audit, and plots container on raw dicts."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "cemetery_site_id",
+        "cemetery_name_raw",
+        "plots",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "CemeteryRegistryRecord requires source_id, source_urn, description, repository_id, "
+            "audit, cemetery_site_id, cemetery_name_raw, and plots."
+        )
+    raw_cat = data.get("record_category", SourceRecordCategory.CEMETERY.value)
+    if str(raw_cat).strip().upper() != SourceRecordCategory.CEMETERY.value:
+        raise ModelFormatError(
+            f"CemeteryRegistryRecord requires record_category CEMETERY, got '{raw_cat}'."
+        )
+    if not isinstance(data.get("plots"), (list, tuple)):
+        raise ModelFormatError("CemeteryRegistryRecord 'plots' must be a list or tuple.")
+    if not isinstance(data.get("audit"), (AuditStamp, dict)):
+        raise ModelFormatError("CemeteryRegistryRecord audit must be an AuditStamp or dictionary.")
+
+
+_REGISTRY_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "cemetery_site_id": lambda v: coerce_id(v, SiteID),
+    "plots": _coerce_plot_entries,
+    "location_id": lambda v: coerce_optional_id(v, LocationID),
+    "survey_date": lambda v: coerce_optional_event_date(v, "survey_date"),
+}
+
+
+# ==============================================================================
+# 2. REGISTRY INTERMENT & PLOT VALUE OBJECTS
+# ==============================================================================
 
 
 @dataclass(
@@ -132,35 +222,18 @@ class RegistryInterment(IntrospectableMixin):
         relationship_text: str | None = None,
     ) -> RegistryInterment:
         """Factory constructor instantiating a validated RegistryInterment."""
-        res_ind = (
-            individual_id
-            if (individual_id is None or isinstance(individual_id, IndividualID))
-            else IndividualID(individual_id)
-        )
-        res_birth = (
-            birth_year
-            if (birth_year is None or isinstance(birth_year, HistoricalYear))
-            else HistoricalYear(int(birth_year))
-        )
-        res_death = (
-            death_year
-            if (death_year is None or isinstance(death_year, HistoricalYear))
-            else HistoricalYear(int(death_year))
-        )
         return cls(
             inscribed_name=inscribed_name,
-            individual_id=res_ind,
-            birth_year=res_birth,
-            death_year=res_death,
+            individual_id=coerce_optional_id(individual_id, IndividualID),
+            birth_year=_coerce_optional_year(birth_year),
+            death_year=_coerce_optional_year(death_year),
             age_inscribed=age_inscribed,
             relationship_text=relationship_text,
         )
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize RegistryInterment to a dictionary."""
-        data: dict[str, Any] = {
-            "inscribed_name": self.inscribed_name,
-        }
+        data: dict[str, Any] = {"inscribed_name": self.inscribed_name}
         if self.individual_id is not None:
             data["individual_id"] = str(self.individual_id)
         if self.birth_year is not None:
@@ -197,11 +270,7 @@ class RegistryInterment(IntrospectableMixin):
     @classmethod
     def from_json(cls, payload: str) -> RegistryInterment:
         """Deserialize a JSON string directly into a RegistryInterment."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse RegistryInterment JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, "RegistryInterment"))
 
     def __str__(self) -> str:
         return self.inscribed_name
@@ -245,7 +314,6 @@ class CemeteryPlotEntry(IntrospectableMixin):
             )
         if clean_loc != self.plot_locator:
             object.__setattr__(self, "plot_locator", clean_loc)
-
         if not self.interments:
             raise ModelFormatError(
                 f"CemeteryPlotEntry '{self.plot_locator}' requires at least one RegistryInterment."
@@ -255,29 +323,18 @@ class CemeteryPlotEntry(IntrospectableMixin):
     def create(
         cls,
         plot_locator: str,
-        interments: list[RegistryInterment | dict[str, Any]] | tuple[RegistryInterment, ...],
+        interments: Sequence[RegistryInterment | dict[str, Any]],
         marker_urn: ArchivalURN | str | None = None,
         marker_source_id: SourceID | str | None = None,
         condition: MarkerCondition | str | None = None,
     ) -> CemeteryPlotEntry:
         """Factory constructor instantiating a validated CemeteryPlotEntry."""
-        res_urn = _resolve_cemetery_urn(marker_urn) if marker_urn is not None else None
-        res_sid = (
-            marker_source_id
-            if (marker_source_id is None or isinstance(marker_source_id, SourceID))
-            else SourceID(marker_source_id)
-        )
-        res_cond = _parse_condition(condition) if condition is not None else None
-        resolved_interments: tuple[RegistryInterment, ...] = tuple(
-            i if isinstance(i, RegistryInterment) else RegistryInterment.from_dict(i)
-            for i in interments
-        )
         return cls(
             plot_locator=plot_locator,
-            interments=resolved_interments,
-            marker_urn=res_urn,
-            marker_source_id=res_sid,
-            condition=res_cond,
+            interments=_coerce_registry_interments(interments),
+            marker_urn=ArchivalURN.parse(marker_urn) if marker_urn is not None else None,
+            marker_source_id=coerce_optional_id(marker_source_id, SourceID),
+            condition=coerce_optional_enum(MarkerCondition, condition, field_name="condition"),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -320,14 +377,15 @@ class CemeteryPlotEntry(IntrospectableMixin):
     @classmethod
     def from_json(cls, payload: str) -> CemeteryPlotEntry:
         """Deserialize a JSON string directly into a CemeteryPlotEntry."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse CemeteryPlotEntry JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, "CemeteryPlotEntry"))
 
     def __str__(self) -> str:
         return f"Plot {self.plot_locator} ({len(self.interments)} interments)"
+
+
+# ==============================================================================
+# 3. CEMETERY REGISTRY SOURCE RECORD
+# ==============================================================================
 
 
 @dataclass(
@@ -344,7 +402,7 @@ class CemeteryRegistryRecord(SourceRecord):
     )
     record_type: SourceRecordType = Field(
         default=SourceRecordType.REGISTER_ENTRY,
-        description="Specific cemetery registry classification (REGISTER_ENTRY, CEMETERY_MARKER, MISC).",
+        description="Specific cemetery registry classification.",
     )
     cemetery_site_id: SiteID = Field(
         ...,
@@ -376,40 +434,7 @@ class CemeteryRegistryRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce category, record_type, cemetery name, and unique plot_locator values."""
         super().__post_init__()
-
-        if self.record_category is not SourceRecordCategory.CEMETERY:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category CEMETERY, "
-                f"got '{self.record_category.value}'."
-            )
-
-        if self.record_type not in self.ALLOWED_RECORD_TYPES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_type in "
-                f"{sorted(t.value for t in self.ALLOWED_RECORD_TYPES)}, "
-                f"got '{self.record_type.value}'."
-            )
-
-        clean_cem = self.cemetery_name_raw.strip()
-        if not clean_cem:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} 'cemetery_name_raw' cannot be empty or whitespace."
-            )
-        if clean_cem != self.cemetery_name_raw:
-            object.__setattr__(self, "cemetery_name_raw", clean_cem)
-
-        if not self.plots:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires at least one CemeteryPlotEntry."
-            )
-
-        seen_plots: set[str] = set()
-        for plot in self.plots:
-            if plot.plot_locator in seen_plots:
-                raise ModelFormatError(
-                    f"Duplicate CemeteryPlotEntry plot_locator '{plot.plot_locator}' within registry."
-                )
-            seen_plots.add(plot.plot_locator)
+        _validate_registry_record_fields(self)
 
     @property
     def plot_count(self) -> int:
@@ -420,6 +445,15 @@ class CemeteryRegistryRecord(SourceRecord):
     def total_interment_count(self) -> int:
         """Return total number of interments across all plots in this registry."""
         return sum(len(plot.interments) for plot in self.plots)
+
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce CemeteryRegistryRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _REGISTRY_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     def get_plot(self, plot_locator: str) -> CemeteryPlotEntry | None:
         """Retrieve a plot entry by its plot_locator coordinate."""
@@ -462,65 +496,37 @@ class CemeteryRegistryRecord(SourceRecord):
         repository_id: RepositoryID | str,
         cemetery_site_id: SiteID | str,
         cemetery_name_raw: str,
-        plots: list[CemeteryPlotEntry | dict[str, Any]] | tuple[CemeteryPlotEntry, ...],
+        plots: Sequence[CemeteryPlotEntry | dict[str, Any]],
         record_type: SourceRecordType | str = SourceRecordType.REGISTER_ENTRY,
         location_id: LocationID | str | None = None,
         sexton_or_custodian: str | None = None,
         survey_date: EventDate | dict[str, Any] | str | None = None,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> CemeteryRegistryRecord:
         """Factory constructor instantiating a validated CemeteryRegistryRecord."""
-        resolved_sid = source_id if isinstance(source_id, SourceID) else SourceID(source_id)
-        resolved_urn = _resolve_cemetery_urn(source_urn)
-        resolved_rep = (
-            repository_id
-            if isinstance(repository_id, RepositoryID)
-            else RepositoryID(repository_id)
-        )
-        res_site = (
-            cemetery_site_id if isinstance(cemetery_site_id, SiteID) else SiteID(cemetery_site_id)
-        )
-        res_type = (
-            record_type
-            if isinstance(record_type, SourceRecordType)
-            else SourceRecordType(str(record_type).strip().upper())
-        )
-        res_loc = (
-            location_id
-            if (location_id is None or isinstance(location_id, LocationID))
-            else LocationID(location_id)
-        )
-        res_survey = (
-            _deserialize_event_date(survey_date, "survey_date") if survey_date is not None else None
-        )
-
-        resolved_plots: tuple[CemeteryPlotEntry, ...] = tuple(
-            p if isinstance(p, CemeteryPlotEntry) else CemeteryPlotEntry.from_dict(p) for p in plots
-        )
-
-        resolved_audit = audit if audit is not None else AuditStamp.now()
-        resolved_media = [m if isinstance(m, MediaID) else MediaID(m) for m in (media_ids or [])]
-
-        return cls(
-            source_id=resolved_sid,
-            source_urn=resolved_urn,
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
+            source_urn=source_urn,
             record_category=SourceRecordCategory.CEMETERY,
-            record_type=res_type,
-            description=description.strip() if isinstance(description, str) else description,
-            repository_id=resolved_rep,
-            audit=resolved_audit,
-            media_ids=resolved_media,
-            associated_people=associated_people or [],
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
-            cemetery_site_id=res_site,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
+            cemetery_site_id=coerce_id(cemetery_site_id, SiteID),
             cemetery_name_raw=cemetery_name_raw,
-            plots=resolved_plots,
-            location_id=res_loc,
+            plots=_coerce_plot_entries(plots),
+            location_id=coerce_optional_id(location_id, LocationID),
             sexton_or_custodian=sexton_or_custodian,
-            survey_date=res_survey,
+            survey_date=coerce_optional_event_date(survey_date, "survey_date"),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -547,62 +553,24 @@ class CemeteryRegistryRecord(SourceRecord):
         """Deserialize a dictionary payload into a CemeteryRegistryRecord."""
         if not isinstance(data, dict):
             raise ModelFormatError("CemeteryRegistryRecord payload must be a dictionary.")
-
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        site_id = data.get("cemetery_site_id")
-        cem_name = data.get("cemetery_name_raw")
-        raw_plots = data.get("plots")
-
-        if not all((sid, raw_urn, desc, rep, audit_payload, site_id, cem_name, raw_plots)):
-            raise ModelFormatError(
-                "CemeteryRegistryRecord requires source_id, source_urn, description, repository_id, "
-                "audit, cemetery_site_id, cemetery_name_raw, and plots."
-            )
-
-        raw_cat = data.get("record_category", SourceRecordCategory.CEMETERY.value)
-        if str(raw_cat).strip().upper() != SourceRecordCategory.CEMETERY.value:
-            raise ModelFormatError(
-                f"CemeteryRegistryRecord requires record_category CEMETERY, got '{raw_cat}'."
-            )
-
-        if not isinstance(raw_plots, (list, tuple)):
-            raise ModelFormatError("CemeteryRegistryRecord 'plots' must be a list or tuple.")
-
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError(
-                "CemeteryRegistryRecord audit must be an AuditStamp or dictionary."
-            )
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
+        _validate_registry_dict_payload(data)
 
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
-            cemetery_site_id=str(site_id),
-            cemetery_name_raw=str(cem_name),
-            plots=list(raw_plots),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
+            cemetery_site_id=str(data["cemetery_site_id"]),
+            cemetery_name_raw=str(data["cemetery_name_raw"]),
+            plots=list(data["plots"]),
             record_type=data.get("record_type", SourceRecordType.REGISTER_ENTRY),
             location_id=data.get("location_id"),
             sexton_or_custodian=data.get("sexton_or_custodian"),
             survey_date=data.get("survey_date"),
-            audit=audit_obj,
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
-            associated_people=[
-                AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
-            ],
-            tombstone=tombstone_obj,
+            associated_people=data.get("associated_people", []),
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:

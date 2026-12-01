@@ -12,12 +12,12 @@ Inscribed family Bible vital registers, personal diaries, correspondence, and un
 ## Module Inventory & Descriptions
 | Module | Version | Canonical Description |
 | :--- | :--- | :--- |
-| `bible.py` | `1.0.0+build.3` | Family Bible vital registers and genealogical inscriptions. |
-| `narrative.py` | `1.0.0+build.3` | Manuscript collections, personal correspondence, diaries, memoirs, depositions, and oral histories. |
+| `bible.py` | `1.0.0+build.4` | Family Bible vital registers and genealogical inscriptions. |
+| `narrative.py` | `1.0.0+build.4` | Manuscript collections, personal correspondence, diaries, memoirs, depositions, and oral histories. |
 
 ## Public Exports & Consumption Contract
 Exports: `BibleRegisterEntry`, `FamilyBibleRecord`, `NarrativeManuscriptRecord`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 3178fb503236b135 -->
+<!-- gdrm-hash: 23c3ec462ebfac3f -->

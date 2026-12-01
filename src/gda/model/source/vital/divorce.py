@@ -5,30 +5,38 @@ Civil divorce decree, divorce report, docket entry, and annulment models.
 Operational Role:
     Defines DivorceRecord extending SourceRecord to capture primary documentary
     evidence from civil divorce decrees, state vital divorce reports, court
-    docket entries, and annulment judgments (aligned with
-    schemas/sources/divorce_report.schema.json).
+    docket entries, and annulment judgments.
+
+Classes:
+    DivorceRecord: Civil divorce decree, report, docket, or annulment source record.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar, cast
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.enums import coerce_enum
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.enums.vital import DivorceDecreeType, LegalPlaintiff
 from gda.core.errors import ModelFormatError
 from gda.model.atom.id import IndividualID, LocationID, MediaID, RepositoryID, SourceID
-from gda.model.atom.urn import ArchivalURN, SourceURN
+from gda.model.atom.urn import ArchivalURN
+from gda.model.base._coerce import coerce_model_enum, coerce_optional_enum, coerce_optional_id
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import (
+    build_source_kwargs,
+    coerce_event_date,
+    coerce_optional_event_date,
+)
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 __all__ = [
     "DivorceRecord",
@@ -51,21 +59,73 @@ _DIVORCE_RECORD_TYPES: frozenset[SourceRecordType] = frozenset(
 )
 
 
-def _deserialize_event_date(raw: Any, field_name: str) -> EventDate:
-    """Coerce an EventDate instance, dictionary, or compact date string."""
-    if isinstance(raw, EventDate):
-        return raw
-    if isinstance(raw, (dict, str)):
-        return EventDate.from_dict(raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected EventDate, dict, or str.")
+# ==============================================================================
+# 1. VALIDATION & EVOLUTION COERCION HELPERS
+# ==============================================================================
 
 
-def _parse_decree_type(raw: DivorceDecreeType | str) -> DivorceDecreeType:
-    """Resolve DivorceDecreeType from enum member, value string, or member name."""
-    try:
-        return coerce_enum(DivorceDecreeType, raw, field_name="decree_type")
-    except ModelFormatError as err:
-        raise ModelFormatError(f"Invalid DivorceDecreeType value: '{raw}'.") from err
+def _validate_divorce_fields(record: DivorceRecord) -> None:
+    """Enforce category, record_type, court name, and spouse name boundaries."""
+    cls_name = record.__class__.__name__
+    if record.record_category not in record.ALLOWED_CATEGORIES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category in "
+            f"{sorted(c.value for c in record.ALLOWED_CATEGORIES)}, "
+            f"got '{record.record_category.value}'."
+        )
+    if record.record_type not in record.ALLOWED_RECORD_TYPES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_type in "
+            f"{sorted(t.value for t in record.ALLOWED_RECORD_TYPES)}, "
+            f"got '{record.record_type.value}'."
+        )
+    for field_name in ("court_name", "husband_name_raw", "wife_name_raw"):
+        raw_val = getattr(record, field_name)
+        clean_val = raw_val.strip()
+        if not clean_val:
+            raise ModelFormatError(f"{cls_name} '{field_name}' cannot be empty or whitespace.")
+        if clean_val != raw_val:
+            object.__setattr__(record, field_name, clean_val)
+
+
+def _validate_divorce_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys and audit structure on raw DivorceRecord dicts."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "court_name",
+        "husband_name_raw",
+        "wife_name_raw",
+        "date_decree_granted",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "DivorceRecord requires source_id, source_urn, description, repository_id, "
+            "audit, court_name, husband_name_raw, wife_name_raw, and date_decree_granted."
+        )
+    if not isinstance(data.get("audit"), (AuditStamp, dict)):
+        raise ModelFormatError("DivorceRecord audit must be an AuditStamp or dictionary.")
+
+
+_DIVORCE_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "date_decree_granted": lambda v: coerce_event_date(v, "date_decree_granted"),
+    "jurisdiction_id": lambda v: coerce_optional_id(v, LocationID),
+    "husband_id": lambda v: coerce_optional_id(v, IndividualID),
+    "wife_id": lambda v: coerce_optional_id(v, IndividualID),
+    "date_of_marriage": lambda v: coerce_optional_event_date(v, "date_of_marriage"),
+    "date_of_separation": lambda v: coerce_optional_event_date(v, "date_of_separation"),
+    "plaintiff": lambda v: coerce_optional_enum(LegalPlaintiff, v, field_name="plaintiff"),
+    "decree_type": lambda v: coerce_model_enum(DivorceDecreeType, v, field_name="decree_type"),
+}
+
+
+# ==============================================================================
+# 2. DIVORCE RECORD DOMAIN MODEL
+# ==============================================================================
 
 
 @dataclass(
@@ -168,30 +228,16 @@ class DivorceRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce category, record_type, court name, and spouse name boundaries."""
         super().__post_init__()
+        _validate_divorce_fields(self)
 
-        if self.record_category not in self.ALLOWED_CATEGORIES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category in "
-                f"{sorted(c.value for c in self.ALLOWED_CATEGORIES)}, "
-                f"got '{self.record_category.value}'."
-            )
-
-        if self.record_type not in self.ALLOWED_RECORD_TYPES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_type in "
-                f"{sorted(t.value for t in self.ALLOWED_RECORD_TYPES)}, "
-                f"got '{self.record_type.value}'."
-            )
-
-        for field_name in ("court_name", "husband_name_raw", "wife_name_raw"):
-            raw_val = getattr(self, field_name)
-            clean_val = raw_val.strip()
-            if not clean_val:
-                raise ModelFormatError(
-                    f"{self.__class__.__name__} '{field_name}' cannot be empty or whitespace."
-                )
-            if clean_val != raw_val:
-                object.__setattr__(self, field_name, clean_val)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce DivorceRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _DIVORCE_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     @classmethod
     def create(  # type: ignore[override]
@@ -222,86 +268,41 @@ class DivorceRecord(SourceRecord):
         minor_children_count: int | None = None,
         alimony_awarded: bool | None = None,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> DivorceRecord:
         """Factory constructor instantiating a validated DivorceRecord."""
-        resolved_sid = source_id if isinstance(source_id, SourceID) else SourceID(source_id)
-        resolved_urn = (
-            source_urn if isinstance(source_urn, ArchivalURN) else SourceURN(str(source_urn))
-        )
-        resolved_rep = (
-            repository_id
-            if isinstance(repository_id, RepositoryID)
-            else RepositoryID(repository_id)
-        )
-        res_cat = coerce_enum(SourceRecordCategory, record_category, field_name="record_category")
-        res_type = coerce_enum(SourceRecordType, record_type, field_name="record_type")
-        res_jur_id = (
-            jurisdiction_id
-            if (jurisdiction_id is None or isinstance(jurisdiction_id, LocationID))
-            else LocationID(jurisdiction_id)
-        )
-        res_husb_id = (
-            husband_id
-            if (husband_id is None or isinstance(husband_id, IndividualID))
-            else IndividualID(husband_id)
-        )
-        res_wife_id = (
-            wife_id
-            if (wife_id is None or isinstance(wife_id, IndividualID))
-            else IndividualID(wife_id)
-        )
-        res_plaintiff = (
-            coerce_enum(LegalPlaintiff, plaintiff, field_name="plaintiff")
-            if plaintiff is not None
-            else None
-        )
-        res_decree_type = _parse_decree_type(decree_type)
-
-        res_decree_date = _deserialize_event_date(date_decree_granted, "date_decree_granted")
-        res_dom = (
-            _deserialize_event_date(date_of_marriage, "date_of_marriage")
-            if date_of_marriage is not None
-            else None
-        )
-        res_sep = (
-            _deserialize_event_date(date_of_separation, "date_of_separation")
-            if date_of_separation is not None
-            else None
-        )
-
-        resolved_audit = audit if audit is not None else AuditStamp.now()
-        resolved_media = [m if isinstance(m, MediaID) else MediaID(m) for m in (media_ids or [])]
-
-        return cls(
-            source_id=resolved_sid,
-            source_urn=resolved_urn,
-            record_category=res_cat,
-            record_type=res_type,
-            description=description.strip() if isinstance(description, str) else description,
-            repository_id=resolved_rep,
-            audit=resolved_audit,
-            media_ids=resolved_media,
-            associated_people=associated_people or [],
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
+            source_urn=source_urn,
+            record_category=record_category,
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
             court_name=court_name,
             husband_name_raw=husband_name_raw,
             wife_name_raw=wife_name_raw,
-            date_decree_granted=res_decree_date,
+            date_decree_granted=coerce_event_date(date_decree_granted, "date_decree_granted"),
             docket_number=docket_number,
             state_file_number=state_file_number,
             jurisdiction_raw=jurisdiction_raw,
-            jurisdiction_id=res_jur_id,
-            husband_id=res_husb_id,
-            wife_id=res_wife_id,
+            jurisdiction_id=coerce_optional_id(jurisdiction_id, LocationID),
+            husband_id=coerce_optional_id(husband_id, IndividualID),
+            wife_id=coerce_optional_id(wife_id, IndividualID),
             wife_maiden_name_raw=wife_maiden_name_raw,
-            date_of_marriage=res_dom,
+            date_of_marriage=coerce_optional_event_date(date_of_marriage, "date_of_marriage"),
             place_of_marriage_raw=place_of_marriage_raw,
-            date_of_separation=res_sep,
-            plaintiff=res_plaintiff,
-            decree_type=res_decree_type,
+            date_of_separation=coerce_optional_event_date(date_of_separation, "date_of_separation"),
+            plaintiff=coerce_optional_enum(LegalPlaintiff, plaintiff, field_name="plaintiff"),
+            decree_type=coerce_model_enum(DivorceDecreeType, decree_type, field_name="decree_type"),
             legal_grounds=legal_grounds,
             minor_children_count=minor_children_count,
             alimony_awarded=alimony_awarded,
@@ -316,55 +317,17 @@ class DivorceRecord(SourceRecord):
         """Deserialize a dictionary payload into a DivorceRecord."""
         if not isinstance(data, dict):
             raise ModelFormatError("DivorceRecord payload must be a dictionary.")
-
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        court_name = data.get("court_name")
-        husband_name = data.get("husband_name_raw")
-        wife_name = data.get("wife_name_raw")
-        raw_decree_date = data.get("date_decree_granted")
-
-        if not all(
-            (
-                sid,
-                raw_urn,
-                desc,
-                rep,
-                audit_payload,
-                court_name,
-                husband_name,
-                wife_name,
-                raw_decree_date,
-            )
-        ):
-            raise ModelFormatError(
-                "DivorceRecord requires source_id, source_urn, description, repository_id, "
-                "audit, court_name, husband_name_raw, wife_name_raw, and date_decree_granted."
-            )
-
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError("DivorceRecord audit must be an AuditStamp or dictionary.")
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
+        _validate_divorce_dict_payload(data)
 
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
-            court_name=str(court_name),
-            husband_name_raw=str(husband_name),
-            wife_name_raw=str(wife_name),
-            date_decree_granted=cast(Any, raw_decree_date),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
+            court_name=str(data["court_name"]),
+            husband_name_raw=str(data["husband_name_raw"]),
+            wife_name_raw=str(data["wife_name_raw"]),
+            date_decree_granted=cast(Any, data["date_decree_granted"]),
             record_category=data.get("record_category", SourceRecordCategory.LEGAL),
             record_type=data.get("record_type", SourceRecordType.DIVORCE_REPORT),
             docket_number=data.get("docket_number"),
@@ -382,12 +345,10 @@ class DivorceRecord(SourceRecord):
             legal_grounds=data.get("legal_grounds"),
             minor_children_count=data.get("minor_children_count"),
             alimony_awarded=data.get("alimony_awarded"),
-            audit=audit_obj,
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
-            associated_people=[
-                AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
-            ],
-            tombstone=tombstone_obj,
+            associated_people=data.get("associated_people", []),
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:

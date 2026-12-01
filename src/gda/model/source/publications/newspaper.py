@@ -7,28 +7,33 @@ Operational Role:
     evidentiary newspaper items (obituaries, marriage/birth/death notices, local
     news columns, society items, and legal notices), optionally linked to a
     parent Publication source container via parent_source_id and pub_code.
+
+Classes:
+    NewspaperClipRecord: Single-row archival newspaper clipping record.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar, cast
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.enums import coerce_enum
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.errors import ModelFormatError
 from gda.core.types import NEWS_CATEGORY_REGEX, PUB_CODE_REGEX
 from gda.model.atom.id import LocationID, MediaID, RepositoryID, SourceID
-from gda.model.atom.urn import ArchivalURN, SourceURN
+from gda.model.atom.urn import ArchivalURN
+from gda.model.base._coerce import coerce_model_enum, coerce_optional_id
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import build_source_kwargs, coerce_event_date
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "NewspaperClipRecord",
@@ -55,13 +60,92 @@ _NEWSPAPER_RECORD_TYPES: frozenset[SourceRecordType] = frozenset(
 )
 
 
-def _deserialize_event_date(raw: Any, field_name: str) -> EventDate:
-    """Coerce an EventDate instance, dictionary, or compact date string."""
-    if isinstance(raw, EventDate):
-        return raw
-    if isinstance(raw, (dict, str)):
-        return EventDate.from_dict(raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected EventDate, dict, or str.")
+# ==============================================================================
+# 1. VALIDATION & EVOLUTION COERCION HELPERS
+# ==============================================================================
+
+
+def _validate_newspaper_classification(record: NewspaperClipRecord) -> None:
+    """Enforce allowed record_category and record_type bounds."""
+    cls_name = record.__class__.__name__
+    if record.record_category not in record.ALLOWED_CATEGORIES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category in "
+            f"{sorted(c.value for c in record.ALLOWED_CATEGORIES)}, "
+            f"got '{record.record_category.value}'."
+        )
+    if record.record_type not in record.ALLOWED_RECORD_TYPES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_type in "
+            f"{sorted(t.value for t in record.ALLOWED_RECORD_TYPES)}, "
+            f"got '{record.record_type.value}'."
+        )
+
+
+def _normalize_newspaper_tokens(record: NewspaperClipRecord) -> None:
+    """Validate and normalize masthead title, news_category, and optional pub_code."""
+    cls_name = record.__class__.__name__
+    clean_paper = record.newspaper_name_raw.strip()
+    if not clean_paper:
+        raise ModelFormatError(f"{cls_name} 'newspaper_name_raw' cannot be empty or whitespace.")
+    if clean_paper != record.newspaper_name_raw:
+        object.__setattr__(record, "newspaper_name_raw", clean_paper)
+
+    clean_news_cat = record.news_category.strip().upper()
+    if not NEWS_CATEGORY_REGEX.match(clean_news_cat):
+        raise ModelFormatError(
+            f"Invalid news_category format: '{record.news_category}'. Must match '^[A-Z]{{3,15}}$'."
+        )
+    if clean_news_cat != record.news_category:
+        object.__setattr__(record, "news_category", clean_news_cat)
+
+    if record.pub_code is not None:
+        clean_code = record.pub_code.strip().upper()
+        if not PUB_CODE_REGEX.match(clean_code):
+            raise ModelFormatError(
+                f"Invalid pub_code format: '{record.pub_code}'. Must match '^[A-Z0-9_-]{{2,20}}$'."
+            )
+        if clean_code != record.pub_code:
+            object.__setattr__(record, "pub_code", clean_code)
+
+
+def _validate_newspaper_fields(record: NewspaperClipRecord) -> None:
+    """Run classification and token normalization checks on NewspaperClipRecord."""
+    _validate_newspaper_classification(record)
+    _normalize_newspaper_tokens(record)
+
+
+def _validate_newspaper_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys and audit structure on raw NewspaperClipRecord dicts."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "newspaper_name_raw",
+        "issue_date",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "NewspaperClipRecord requires source_id, source_urn, description, repository_id, "
+            "audit, newspaper_name_raw, and issue_date."
+        )
+    if not isinstance(data.get("audit"), (AuditStamp, dict)):
+        raise ModelFormatError("NewspaperClipRecord audit must be an AuditStamp or dictionary.")
+
+
+_NEWSPAPER_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "issue_date": lambda v: coerce_event_date(v, "issue_date"),
+    "parent_source_id": lambda v: coerce_optional_id(v, SourceID),
+    "publication_location_id": lambda v: coerce_optional_id(v, LocationID),
+}
+
+
+# ==============================================================================
+# 2. NEWSPAPER CLIPPING SOURCE RECORD
+# ==============================================================================
 
 
 @dataclass(
@@ -90,7 +174,7 @@ class NewspaperClipRecord(SourceRecord):
     )
     news_category: str = Field(
         default="GENERAL",
-        description="Uppercase editorial classification matching NEWS_CATEGORY_PATTERN (e.g., OBITUARY, MARRIAGE).",
+        description="Uppercase editorial classification matching NEWS_CATEGORY_PATTERN.",
     )
     parent_source_id: SourceID | None = Field(
         default=None,
@@ -139,47 +223,16 @@ class NewspaperClipRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce category, record_type, masthead, news_category, and pub_code bounds."""
         super().__post_init__()
+        _validate_newspaper_fields(self)
 
-        if self.record_category not in self.ALLOWED_CATEGORIES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category in "
-                f"{sorted(c.value for c in self.ALLOWED_CATEGORIES)}, "
-                f"got '{self.record_category.value}'."
-            )
-
-        if self.record_type not in self.ALLOWED_RECORD_TYPES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_type in "
-                f"{sorted(t.value for t in self.ALLOWED_RECORD_TYPES)}, "
-                f"got '{self.record_type.value}'."
-            )
-
-        clean_paper = self.newspaper_name_raw.strip()
-        if not clean_paper:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} 'newspaper_name_raw' cannot be empty or whitespace."
-            )
-        if clean_paper != self.newspaper_name_raw:
-            object.__setattr__(self, "newspaper_name_raw", clean_paper)
-
-        clean_news_cat = self.news_category.strip().upper()
-        if not NEWS_CATEGORY_REGEX.match(clean_news_cat):
-            raise ModelFormatError(
-                f"Invalid news_category format: '{self.news_category}'. "
-                "Must match '^[A-Z]{3,15}$'."
-            )
-        if clean_news_cat != self.news_category:
-            object.__setattr__(self, "news_category", clean_news_cat)
-
-        if self.pub_code is not None:
-            clean_code = self.pub_code.strip().upper()
-            if not PUB_CODE_REGEX.match(clean_code):
-                raise ModelFormatError(
-                    f"Invalid pub_code format: '{self.pub_code}'. "
-                    "Must match '^[A-Z0-9_-]{2,20}$'."
-                )
-            if clean_code != self.pub_code:
-                object.__setattr__(self, "pub_code", clean_code)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce NewspaperClipRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _NEWSPAPER_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     @classmethod
     def create(  # type: ignore[override]
@@ -204,56 +257,32 @@ class NewspaperClipRecord(SourceRecord):
         edition: str | None = None,
         article_summary: str | None = None,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> NewspaperClipRecord:
         """Factory constructor instantiating a validated NewspaperClipRecord."""
-        resolved_sid = source_id if isinstance(source_id, SourceID) else SourceID(source_id)
-        resolved_urn = (
-            source_urn if isinstance(source_urn, ArchivalURN) else SourceURN(str(source_urn))
-        )
-        resolved_rep = (
-            repository_id
-            if isinstance(repository_id, RepositoryID)
-            else RepositoryID(repository_id)
-        )
-        res_cat = coerce_enum(SourceRecordCategory, record_category, field_name="record_category")
-        res_type = coerce_enum(SourceRecordType, record_type, field_name="record_type")
-        res_parent = (
-            parent_source_id
-            if (parent_source_id is None or isinstance(parent_source_id, SourceID))
-            else SourceID(parent_source_id)
-        )
-        res_loc = (
-            publication_location_id
-            if (publication_location_id is None or isinstance(publication_location_id, LocationID))
-            else LocationID(publication_location_id)
-        )
-        res_issue_date = _deserialize_event_date(issue_date, "issue_date")
-        resolved_audit = audit if audit is not None else AuditStamp.now()
-        resolved_media = [m if isinstance(m, MediaID) else MediaID(m) for m in (media_ids or [])]
-
-        return cls(
-            source_id=resolved_sid,
-            source_urn=resolved_urn,
-            record_category=res_cat,
-            record_type=res_type,
-            description=description.strip() if isinstance(description, str) else description,
-            repository_id=resolved_rep,
-            audit=resolved_audit,
-            media_ids=resolved_media,
-            associated_people=associated_people or [],
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
+            source_urn=source_urn,
+            record_category=record_category,
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
             newspaper_name_raw=newspaper_name_raw,
-            issue_date=res_issue_date,
-            news_category=(
-                news_category.strip().upper() if isinstance(news_category, str) else news_category
-            ),
-            parent_source_id=res_parent,
-            pub_code=pub_code.strip().upper() if isinstance(pub_code, str) else pub_code,
+            issue_date=coerce_event_date(issue_date, "issue_date"),
+            news_category=news_category,
+            parent_source_id=coerce_optional_id(parent_source_id, SourceID),
+            pub_code=pub_code,
             publication_location_raw=publication_location_raw,
-            publication_location_id=res_loc,
+            publication_location_id=coerce_optional_id(publication_location_id, LocationID),
             headline_raw=headline_raw,
             byline_raw=byline_raw,
             volume_issue=volume_issue,
@@ -271,39 +300,15 @@ class NewspaperClipRecord(SourceRecord):
         """Deserialize a dictionary payload into a NewspaperClipRecord."""
         if not isinstance(data, dict):
             raise ModelFormatError("NewspaperClipRecord payload must be a dictionary.")
-
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        paper_name = data.get("newspaper_name_raw")
-        raw_issue_date = data.get("issue_date")
-
-        if not all((sid, raw_urn, desc, rep, audit_payload, paper_name, raw_issue_date)):
-            raise ModelFormatError(
-                "NewspaperClipRecord requires source_id, source_urn, description, repository_id, "
-                "audit, newspaper_name_raw, and issue_date."
-            )
-
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError("NewspaperClipRecord audit must be an AuditStamp or dictionary.")
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
+        _validate_newspaper_dict_payload(data)
 
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
-            newspaper_name_raw=str(paper_name),
-            issue_date=cast(Any, raw_issue_date),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
+            newspaper_name_raw=str(data["newspaper_name_raw"]),
+            issue_date=cast(Any, data["issue_date"]),
             news_category=str(data.get("news_category", "GENERAL")),
             record_category=data.get("record_category", SourceRecordCategory.NEWS),
             record_type=data.get("record_type", SourceRecordType.MISCELLANEOUS),
@@ -317,13 +322,16 @@ class NewspaperClipRecord(SourceRecord):
             page_column=data.get("page_column"),
             edition=data.get("edition"),
             article_summary=data.get("article_summary"),
-            audit=audit_obj,
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
             associated_people=[
                 AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
             ],
-            tombstone=tombstone_obj,
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:
-        return f"NewspaperClipRecord [{self.newspaper_name_raw} - {self.news_category}] ({self.issue_date})"
+        return (
+            f"NewspaperClipRecord [{self.newspaper_name_raw} - {self.news_category}] "
+            f"({self.issue_date})"
+        )

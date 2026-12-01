@@ -3,16 +3,20 @@
 Cemetery marker, headstone, monument, mausoleum crypt, and memorial inscription models.
 
 Operational Role:
-    Defines MarkerInterment (an inscribed person entry on a physical stone or plaque)
-    and CemeteryMarkerRecord (extending SourceRecord) to capture primary documentary
-    and epigraphic evidence from headstones, footstones, family monuments, obelisks,
-    memorial plaques, and mausoleum crypts (aligned with
-    schemas/sources/cemetery_marker.schema.json).
+    Defines MarkerInterment (an inscribed person entry on a physical stone or
+    plaque) and CemeteryMarkerRecord (extending SourceRecord) to capture primary
+    documentary and epigraphic evidence from headstones, footstones, family
+    monuments, obelisks, memorial plaques, and mausoleum crypts.
+
+Classes:
+    MarkerInterment: Single person inscription carved on a cemetery marker.
+    CemeteryMarkerRecord: Primary epigraphic documentary source record.
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
@@ -23,15 +27,27 @@ from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.model.atom.id import IndividualID, LocationID, MediaID, RepositoryID, SiteID, SourceID
-from gda.model.atom.urn import ArchivalURN, CemeteryPlotUrn, SourceURN
+from gda.model.atom.urn import ArchivalURN
+from gda.model.base._coerce import (
+    coerce_model_enum,
+    coerce_optional_enum,
+    coerce_optional_id,
+    parse_json_payload,
+)
 from gda.model.base.age import Age
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import (
+    build_source_kwargs,
+    coerce_optional_age,
+    coerce_optional_event_date,
+    serialize_age,
+)
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 __all__ = [
     "CemeteryMarkerRecord",
@@ -49,67 +65,118 @@ _MARKER_RECORD_TYPES: frozenset[SourceRecordType] = frozenset(
     }
 )
 
-
-def _resolve_cemetery_urn(raw: ArchivalURN | str) -> ArchivalURN:
-    """Coerce a raw URN string into CemeteryPlotUrn or SourceURN."""
-    if isinstance(raw, ArchivalURN):
-        return raw
-    token = str(raw).strip()
-    if token.startswith("URN:CEM:"):
-        return CemeteryPlotUrn(token)
-    return SourceURN(token)
-
-
-def _deserialize_event_date(raw: Any, field_name: str) -> EventDate:
-    """Coerce an EventDate instance, dictionary, or compact date string."""
-    if isinstance(raw, EventDate):
-        return raw
-    if isinstance(raw, (dict, str)):
-        return EventDate.from_dict(raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected EventDate, dict, or str.")
+_OPTIONAL_MARKER_SCALAR_KEYS: tuple[str, ...] = (
+    "plot_location",
+    "findagrave_id",
+    "billiongraves_id",
+    "cemetery_grave_id",
+    "carver",
+    "inscription_verbatim",
+)
 
 
-def _deserialize_age(raw: Any, field_name: str) -> Age:
-    """Coerce an Age instance, dictionary, integer years, or raw text string."""
-    if isinstance(raw, Age):
-        return raw
-    if isinstance(raw, dict):
-        return Age(
-            raw_text=raw.get("raw_text"),
-            years=raw.get("years"),
-            months=raw.get("months"),
-            days=raw.get("days"),
+# ==============================================================================
+# 1. COERCION, VALIDATION & SERIALIZATION HELPERS
+# ==============================================================================
+
+
+def _coerce_interments_tuple(
+    interments: Iterable[MarkerInterment | dict[str, Any]],
+) -> tuple[MarkerInterment, ...]:
+    """Coerce an iterable of MarkerInterment instances or dicts into an immutable tuple."""
+    return tuple(
+        item if isinstance(item, MarkerInterment) else MarkerInterment.from_dict(item)
+        for item in interments
+    )
+
+
+def _validate_marker_record_fields(record: CemeteryMarkerRecord) -> None:
+    """Enforce category, record_type, cemetery name, and non-empty interments."""
+    cls_name = record.__class__.__name__
+    if record.record_category is not SourceRecordCategory.CEMETERY:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category CEMETERY, got '{record.record_category.value}'."
         )
-    if isinstance(raw, int) and not isinstance(raw, bool):
-        return Age(years=raw)
-    if isinstance(raw, str):
-        return Age(raw_text=raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected Age, dict, int, or str.")
+    if record.record_type not in record.ALLOWED_RECORD_TYPES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_type in "
+            f"{sorted(t.value for t in record.ALLOWED_RECORD_TYPES)}, "
+            f"got '{record.record_type.value}'."
+        )
+    clean_cem = record.cemetery_name_raw.strip()
+    if not clean_cem:
+        raise ModelFormatError(f"{cls_name} 'cemetery_name_raw' cannot be empty or whitespace.")
+    if clean_cem != record.cemetery_name_raw:
+        object.__setattr__(record, "cemetery_name_raw", clean_cem)
+    if not record.interments:
+        raise ModelFormatError(f"{cls_name} requires at least one MarkerInterment.")
 
 
-def _serialize_age(age: Age) -> dict[str, Any]:
-    """Serialize an Age value object to a dictionary."""
-    data: dict[str, Any] = {}
-    if age.raw_text is not None:
-        data["raw_text"] = age.raw_text
-    if age.years is not None:
-        data["years"] = age.years
-    if age.months is not None:
-        data["months"] = age.months
-    if age.days is not None:
-        data["days"] = age.days
-    return data
+def _validate_marker_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys, category, audit, and interments container on raw dicts."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "cemetery_name_raw",
+        "interments",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "CemeteryMarkerRecord requires source_id, source_urn, description, repository_id, "
+            "audit, cemetery_name_raw, and interments."
+        )
+    raw_cat = data.get("record_category", SourceRecordCategory.CEMETERY.value)
+    if str(raw_cat).strip().upper() != SourceRecordCategory.CEMETERY.value:
+        raise ModelFormatError(
+            f"CemeteryMarkerRecord requires record_category CEMETERY, got '{raw_cat}'."
+        )
+    if not isinstance(data.get("interments"), (list, tuple)):
+        raise ModelFormatError("CemeteryMarkerRecord 'interments' must be a list or tuple.")
+    if not isinstance(data.get("audit"), (AuditStamp, dict)):
+        raise ModelFormatError("CemeteryMarkerRecord audit must be an AuditStamp or dictionary.")
 
 
-def _parse_marker_enum[E](enum_cls: type[E], raw: Any, field_name: str) -> E:
-    """Resolve a site marker enum by enum instance, exact value, or uppercase member name."""
-    if isinstance(raw, enum_cls):
-        return raw
-    token = str(raw).strip()
-    for member in enum_cls:  # type: ignore[attr-defined]
-        if token.upper() in (member.name, member.value.upper()):
-            return member  # type: ignore[no-any-return]
-    raise ModelFormatError(f"Invalid {field_name} value: '{raw}'.")
+def _populate_marker_optional_fields(
+    data: dict[str, Any],
+    record: CemeteryMarkerRecord,
+) -> None:
+    """Populate optional CemeteryMarkerRecord fields onto a serialized dictionary."""
+    if record.cemetery_site_id is not None:
+        data["cemetery_site_id"] = str(record.cemetery_site_id)
+    if record.location_id is not None:
+        data["location_id"] = str(record.location_id)
+    for key in _OPTIONAL_MARKER_SCALAR_KEYS:
+        val = getattr(record, key)
+        if val is not None:
+            data[key] = val
+    for enum_key in ("marker_type", "material", "physical_condition"):
+        enum_val = getattr(record, enum_key)
+        if enum_val is not None:
+            data[enum_key] = enum_val.value
+    if record.survey_date is not None:
+        data["survey_date"] = record.survey_date.to_dict()
+
+
+_MARKER_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "interments": _coerce_interments_tuple,
+    "cemetery_site_id": lambda v: coerce_optional_id(v, SiteID),
+    "location_id": lambda v: coerce_optional_id(v, LocationID),
+    "marker_type": lambda v: coerce_optional_enum(MarkerType, v, field_name="marker_type"),
+    "material": lambda v: coerce_optional_enum(MarkerMaterial, v, field_name="material"),
+    "physical_condition": lambda v: coerce_optional_enum(
+        MarkerCondition, v, field_name="physical_condition"
+    ),
+    "survey_date": lambda v: coerce_optional_event_date(v, "survey_date"),
+}
+
+
+# ==============================================================================
+# 2. MARKER INTERMENT VALUE OBJECT
+# ==============================================================================
 
 
 @dataclass(
@@ -166,34 +233,18 @@ class MarkerInterment(IntrospectableMixin):
         relationship_inscribed: str | None = None,
     ) -> MarkerInterment:
         """Factory constructor instantiating a validated MarkerInterment."""
-        res_ind = (
-            individual_id
-            if (individual_id is None or isinstance(individual_id, IndividualID))
-            else IndividualID(individual_id)
-        )
-        res_birth = (
-            _deserialize_event_date(birth_date, "birth_date") if birth_date is not None else None
-        )
-        res_death = (
-            _deserialize_event_date(death_date, "death_date") if death_date is not None else None
-        )
-        res_age = (
-            _deserialize_age(age_at_death, "age_at_death") if age_at_death is not None else None
-        )
         return cls(
             inscribed_name=inscribed_name,
-            individual_id=res_ind,
-            birth_date=res_birth,
-            death_date=res_death,
-            age_at_death=res_age,
+            individual_id=coerce_optional_id(individual_id, IndividualID),
+            birth_date=coerce_optional_event_date(birth_date, "birth_date"),
+            death_date=coerce_optional_event_date(death_date, "death_date"),
+            age_at_death=coerce_optional_age(age_at_death, "age_at_death"),
             relationship_inscribed=relationship_inscribed,
         )
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize MarkerInterment to a dictionary."""
-        data: dict[str, Any] = {
-            "inscribed_name": self.inscribed_name,
-        }
+        data: dict[str, Any] = {"inscribed_name": self.inscribed_name}
         if self.individual_id is not None:
             data["individual_id"] = str(self.individual_id)
         if self.birth_date is not None:
@@ -201,7 +252,7 @@ class MarkerInterment(IntrospectableMixin):
         if self.death_date is not None:
             data["death_date"] = self.death_date.to_dict()
         if self.age_at_death is not None:
-            data["age_at_death"] = _serialize_age(self.age_at_death)
+            data["age_at_death"] = serialize_age(self.age_at_death)
         if self.relationship_inscribed is not None:
             data["relationship_inscribed"] = self.relationship_inscribed
         return data
@@ -230,14 +281,15 @@ class MarkerInterment(IntrospectableMixin):
     @classmethod
     def from_json(cls, payload: str) -> MarkerInterment:
         """Deserialize a JSON string directly into a MarkerInterment."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse MarkerInterment JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, "MarkerInterment"))
 
     def __str__(self) -> str:
         return self.inscribed_name
+
+
+# ==============================================================================
+# 3. CEMETERY MARKER SOURCE RECORD
+# ==============================================================================
 
 
 @dataclass(
@@ -318,37 +370,21 @@ class CemeteryMarkerRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce category, record_type, cemetery name, and non-empty interments."""
         super().__post_init__()
-
-        if self.record_category is not SourceRecordCategory.CEMETERY:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category CEMETERY, "
-                f"got '{self.record_category.value}'."
-            )
-
-        if self.record_type not in self.ALLOWED_RECORD_TYPES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_type in "
-                f"{sorted(t.value for t in self.ALLOWED_RECORD_TYPES)}, "
-                f"got '{self.record_type.value}'."
-            )
-
-        clean_cem = self.cemetery_name_raw.strip()
-        if not clean_cem:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} 'cemetery_name_raw' cannot be empty or whitespace."
-            )
-        if clean_cem != self.cemetery_name_raw:
-            object.__setattr__(self, "cemetery_name_raw", clean_cem)
-
-        if not self.interments:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires at least one MarkerInterment."
-            )
+        _validate_marker_record_fields(self)
 
     @property
     def interment_count(self) -> int:
         """Return the number of persons inscribed on this marker."""
         return len(self.interments)
+
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce CemeteryMarkerRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _MARKER_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     def flatten_interments(self) -> tuple[dict[str, Any], ...]:
         """Flatten marker context with each inscribed interment for collection-wide indexing."""
@@ -373,7 +409,7 @@ class CemeteryMarkerRecord(SourceRecord):
         description: str,
         repository_id: RepositoryID | str,
         cemetery_name_raw: str,
-        interments: list[MarkerInterment | dict[str, Any]] | tuple[MarkerInterment, ...],
+        interments: Sequence[MarkerInterment | dict[str, Any]],
         record_type: SourceRecordType | str = SourceRecordType.CEMETERY_MARKER,
         cemetery_site_id: SiteID | str | None = None,
         location_id: LocationID | str | None = None,
@@ -388,85 +424,41 @@ class CemeteryMarkerRecord(SourceRecord):
         inscription_verbatim: str | None = None,
         survey_date: EventDate | dict[str, Any] | str | None = None,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> CemeteryMarkerRecord:
         """Factory constructor instantiating a validated CemeteryMarkerRecord."""
-        resolved_sid = source_id if isinstance(source_id, SourceID) else SourceID(source_id)
-        resolved_urn = _resolve_cemetery_urn(source_urn)
-        resolved_rep = (
-            repository_id
-            if isinstance(repository_id, RepositoryID)
-            else RepositoryID(repository_id)
-        )
-        res_type = (
-            record_type
-            if isinstance(record_type, SourceRecordType)
-            else SourceRecordType(str(record_type).strip().upper())
-        )
-        res_site = (
-            cemetery_site_id
-            if (cemetery_site_id is None or isinstance(cemetery_site_id, SiteID))
-            else SiteID(cemetery_site_id)
-        )
-        res_loc = (
-            location_id
-            if (location_id is None or isinstance(location_id, LocationID))
-            else LocationID(location_id)
-        )
-        res_mtype = (
-            _parse_marker_enum(MarkerType, marker_type, "marker_type")
-            if marker_type is not None
-            else None
-        )
-        res_mat = (
-            _parse_marker_enum(MarkerMaterial, material, "material")
-            if material is not None
-            else None
-        )
-        res_cond = (
-            _parse_marker_enum(MarkerCondition, physical_condition, "physical_condition")
-            if physical_condition is not None
-            else None
-        )
-        res_survey = (
-            _deserialize_event_date(survey_date, "survey_date") if survey_date is not None else None
-        )
-
-        resolved_interments: tuple[MarkerInterment, ...] = tuple(
-            i if isinstance(i, MarkerInterment) else MarkerInterment.from_dict(i)
-            for i in interments
-        )
-
-        resolved_audit = audit if audit is not None else AuditStamp.now()
-        resolved_media = [m if isinstance(m, MediaID) else MediaID(m) for m in (media_ids or [])]
-
-        return cls(
-            source_id=resolved_sid,
-            source_urn=resolved_urn,
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
+            source_urn=source_urn,
             record_category=SourceRecordCategory.CEMETERY,
-            record_type=res_type,
-            description=description.strip() if isinstance(description, str) else description,
-            repository_id=resolved_rep,
-            audit=resolved_audit,
-            media_ids=resolved_media,
-            associated_people=associated_people or [],
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
             cemetery_name_raw=cemetery_name_raw,
-            interments=resolved_interments,
-            cemetery_site_id=res_site,
-            location_id=res_loc,
+            interments=_coerce_interments_tuple(interments),
+            cemetery_site_id=coerce_optional_id(cemetery_site_id, SiteID),
+            location_id=coerce_optional_id(location_id, LocationID),
             plot_location=plot_location,
             findagrave_id=findagrave_id,
             billiongraves_id=billiongraves_id,
             cemetery_grave_id=cemetery_grave_id,
-            marker_type=res_mtype,
-            material=res_mat,
+            marker_type=coerce_optional_enum(MarkerType, marker_type, field_name="marker_type"),
+            material=coerce_optional_enum(MarkerMaterial, material, field_name="material"),
             carver=carver,
-            physical_condition=res_cond,
+            physical_condition=coerce_optional_enum(
+                MarkerCondition, physical_condition, field_name="physical_condition"
+            ),
             inscription_verbatim=inscription_verbatim,
-            survey_date=res_survey,
+            survey_date=coerce_optional_event_date(survey_date, "survey_date"),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -479,30 +471,7 @@ class CemeteryMarkerRecord(SourceRecord):
                 "interments": [i.to_dict() for i in self.interments],
             }
         )
-        if self.cemetery_site_id is not None:
-            data["cemetery_site_id"] = str(self.cemetery_site_id)
-        if self.location_id is not None:
-            data["location_id"] = str(self.location_id)
-        if self.plot_location is not None:
-            data["plot_location"] = self.plot_location
-        if self.findagrave_id is not None:
-            data["findagrave_id"] = self.findagrave_id
-        if self.billiongraves_id is not None:
-            data["billiongraves_id"] = self.billiongraves_id
-        if self.cemetery_grave_id is not None:
-            data["cemetery_grave_id"] = self.cemetery_grave_id
-        if self.marker_type is not None:
-            data["marker_type"] = self.marker_type.value
-        if self.material is not None:
-            data["material"] = self.material.value
-        if self.carver is not None:
-            data["carver"] = self.carver
-        if self.physical_condition is not None:
-            data["physical_condition"] = self.physical_condition.value
-        if self.inscription_verbatim is not None:
-            data["inscription_verbatim"] = self.inscription_verbatim
-        if self.survey_date is not None:
-            data["survey_date"] = self.survey_date.to_dict()
+        _populate_marker_optional_fields(data, self)
         return data
 
     @classmethod
@@ -510,50 +479,15 @@ class CemeteryMarkerRecord(SourceRecord):
         """Deserialize a dictionary payload into a CemeteryMarkerRecord."""
         if not isinstance(data, dict):
             raise ModelFormatError("CemeteryMarkerRecord payload must be a dictionary.")
-
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        cem_name = data.get("cemetery_name_raw")
-        raw_interments = data.get("interments")
-
-        if not all((sid, raw_urn, desc, rep, audit_payload, cem_name, raw_interments)):
-            raise ModelFormatError(
-                "CemeteryMarkerRecord requires source_id, source_urn, description, repository_id, "
-                "audit, cemetery_name_raw, and interments."
-            )
-
-        raw_cat = data.get("record_category", SourceRecordCategory.CEMETERY.value)
-        if str(raw_cat).strip().upper() != SourceRecordCategory.CEMETERY.value:
-            raise ModelFormatError(
-                f"CemeteryMarkerRecord requires record_category CEMETERY, got '{raw_cat}'."
-            )
-
-        if not isinstance(raw_interments, (list, tuple)):
-            raise ModelFormatError("CemeteryMarkerRecord 'interments' must be a list or tuple.")
-
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError(
-                "CemeteryMarkerRecord audit must be an AuditStamp or dictionary."
-            )
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
+        _validate_marker_dict_payload(data)
 
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
-            cemetery_name_raw=str(cem_name),
-            interments=list(raw_interments),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
+            cemetery_name_raw=str(data["cemetery_name_raw"]),
+            interments=list(data["interments"]),
             record_type=data.get("record_type", SourceRecordType.CEMETERY_MARKER),
             cemetery_site_id=data.get("cemetery_site_id"),
             location_id=data.get("location_id"),
@@ -567,12 +501,10 @@ class CemeteryMarkerRecord(SourceRecord):
             physical_condition=data.get("physical_condition"),
             inscription_verbatim=data.get("inscription_verbatim"),
             survey_date=data.get("survey_date"),
-            audit=audit_obj,
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
-            associated_people=[
-                AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
-            ],
-            tombstone=tombstone_obj,
+            associated_people=data.get("associated_people", []),
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:

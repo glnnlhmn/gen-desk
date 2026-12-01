@@ -5,31 +5,39 @@ Civil and hospital birth certificate and birth register domain models.
 Operational Role:
     Defines BirthRecord extending SourceRecord to capture primary documentary
     evidence from civil birth certificates, delayed birth certificates, hospital
-    birth certificates, stillborn records, and town/civil birth register entries
-    (aligned with schemas/sources/birth_certificate.schema.json).
+    birth certificates, stillborn records, and town/civil birth register entries.
+
+Classes:
+    BirthRecord: Civil or hospital birth documentary source record.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar, cast
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.enums import coerce_enum
 from gda.core.enums.core import Sex
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.enums.vital import BirthPlurality, VitalModifier
 from gda.core.errors import ModelFormatError
 from gda.model.atom.id import IndividualID, LocationID, MediaID, RepositoryID, SourceID
-from gda.model.atom.urn import ArchivalURN, SourceURN, VitalCertificateUrn
+from gda.model.atom.urn import ArchivalURN
+from gda.model.base._coerce import coerce_model_enum, coerce_optional_enum, coerce_optional_id
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import (
+    build_source_kwargs,
+    coerce_event_date,
+    coerce_optional_event_date,
+)
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "BirthRecord",
@@ -46,23 +54,77 @@ _BIRTH_RECORD_TYPES: frozenset[SourceRecordType] = frozenset(
 )
 
 
-def _resolve_vital_urn(raw: ArchivalURN | str) -> ArchivalURN:
-    """Coerce a raw URN string into VitalCertificateUrn or SourceURN."""
-    if isinstance(raw, ArchivalURN):
-        return raw
-    token = str(raw).strip()
-    if token.startswith("URN:VITAL:"):
-        return VitalCertificateUrn(token)
-    return SourceURN(token)
+# ==============================================================================
+# 1. COERCION & VALIDATION HELPERS
+# ==============================================================================
 
 
-def _deserialize_event_date(raw: Any, field_name: str) -> EventDate:
-    """Coerce an EventDate instance, dictionary, or compact date string."""
-    if isinstance(raw, EventDate):
-        return raw
-    if isinstance(raw, (dict, str)):
-        return EventDate.from_dict(raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected EventDate, dict, or str.")
+def _resolve_sex(sex: Sex | str) -> Sex:
+    """Coerce a Sex member or string token into Sex."""
+    return sex if isinstance(sex, Sex) else Sex.from_input(str(sex))
+
+
+def _validate_birth_fields(record: BirthRecord) -> None:
+    """Enforce category, record_type, and non-empty string boundaries."""
+    cls_name = record.__class__.__name__
+    if record.record_category is not SourceRecordCategory.VITAL:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category VITAL, got '{record.record_category.value}'."
+        )
+    if record.record_type not in record.ALLOWED_RECORD_TYPES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_type in "
+            f"{sorted(t.value for t in record.ALLOWED_RECORD_TYPES)}, "
+            f"got '{record.record_type.value}'."
+        )
+    for field_name in ("child_name_raw", "place_of_birth_raw"):
+        raw_val = getattr(record, field_name)
+        clean_val = raw_val.strip()
+        if not clean_val:
+            raise ModelFormatError(f"{cls_name} '{field_name}' cannot be empty or whitespace.")
+        if clean_val != raw_val:
+            object.__setattr__(record, field_name, clean_val)
+
+
+def _validate_birth_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys, category, and audit structure on raw BirthRecord dicts."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "child_name_raw",
+        "date_of_birth",
+        "place_of_birth_raw",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "BirthRecord requires source_id, source_urn, description, repository_id, "
+            "audit, child_name_raw, date_of_birth, and place_of_birth_raw."
+        )
+    raw_cat = data.get("record_category", SourceRecordCategory.VITAL.value)
+    if str(raw_cat).strip().upper() != SourceRecordCategory.VITAL.value:
+        raise ModelFormatError(f"BirthRecord requires record_category VITAL, got '{raw_cat}'.")
+    if not isinstance(data.get("audit"), (AuditStamp, dict)):
+        raise ModelFormatError("BirthRecord audit must be an AuditStamp or dictionary.")
+
+
+_BIRTH_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "date_of_birth": lambda v: coerce_event_date(v, "date_of_birth"),
+    "child_id": lambda v: coerce_optional_id(v, IndividualID),
+    "sex": _resolve_sex,
+    "plurality": lambda v: coerce_model_enum(BirthPlurality, v, field_name="plurality"),
+    "vital_modifier": lambda v: coerce_optional_enum(VitalModifier, v, field_name="vital_modifier"),
+    "place_of_birth_id": lambda v: coerce_optional_id(v, LocationID),
+    "date_filed": lambda v: coerce_optional_event_date(v, "date_filed"),
+}
+
+
+# ==============================================================================
+# 2. BIRTH RECORD DOMAIN MODEL
+# ==============================================================================
 
 
 @dataclass(
@@ -155,35 +217,16 @@ class BirthRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce category, record_type, and non-empty string boundaries."""
         super().__post_init__()
+        _validate_birth_fields(self)
 
-        if self.record_category is not SourceRecordCategory.VITAL:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category VITAL, "
-                f"got '{self.record_category.value}'."
-            )
-
-        if self.record_type not in self.ALLOWED_RECORD_TYPES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_type in "
-                f"{sorted(t.value for t in self.ALLOWED_RECORD_TYPES)}, "
-                f"got '{self.record_type.value}'."
-            )
-
-        clean_child = self.child_name_raw.strip()
-        if not clean_child:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} 'child_name_raw' cannot be empty or whitespace."
-            )
-        if clean_child != self.child_name_raw:
-            object.__setattr__(self, "child_name_raw", clean_child)
-
-        clean_place = self.place_of_birth_raw.strip()
-        if not clean_place:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} 'place_of_birth_raw' cannot be empty or whitespace."
-            )
-        if clean_place != self.place_of_birth_raw:
-            object.__setattr__(self, "place_of_birth_raw", clean_place)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce BirthRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _BIRTH_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     @classmethod
     def create(  # type: ignore[override]
@@ -211,70 +254,42 @@ class BirthRecord(SourceRecord):
         father_name_raw: str | None = None,
         mother_maiden_name_raw: str | None = None,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> BirthRecord:
         """Factory constructor instantiating a validated BirthRecord."""
-        resolved_sid = source_id if isinstance(source_id, SourceID) else SourceID(source_id)
-        resolved_urn = _resolve_vital_urn(source_urn)
-        resolved_rep = (
-            repository_id
-            if isinstance(repository_id, RepositoryID)
-            else RepositoryID(repository_id)
-        )
-        res_type = coerce_enum(SourceRecordType, record_type, field_name="record_type")
-        resolved_child_id = (
-            child_id
-            if (child_id is None or isinstance(child_id, IndividualID))
-            else IndividualID(child_id)
-        )
-        resolved_place_id = (
-            place_of_birth_id
-            if (place_of_birth_id is None or isinstance(place_of_birth_id, LocationID))
-            else LocationID(place_of_birth_id)
-        )
-        resolved_sex = sex if isinstance(sex, Sex) else Sex.from_input(str(sex))
-        resolved_plurality = coerce_enum(BirthPlurality, plurality, field_name="plurality")
-        resolved_modifier = (
-            coerce_enum(VitalModifier, vital_modifier, field_name="vital_modifier")
-            if vital_modifier is not None
-            else None
-        )
-
-        resolved_dob = _deserialize_event_date(date_of_birth, "date_of_birth")
-        resolved_filed = (
-            _deserialize_event_date(date_filed, "date_filed") if date_filed is not None else None
-        )
-        resolved_audit = audit if audit is not None else AuditStamp.now()
-        resolved_media = [m if isinstance(m, MediaID) else MediaID(m) for m in (media_ids or [])]
-
-        return cls(
-            source_id=resolved_sid,
-            source_urn=resolved_urn,
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
+            source_urn=source_urn,
             record_category=SourceRecordCategory.VITAL,
-            record_type=res_type,
-            description=description.strip() if isinstance(description, str) else description,
-            repository_id=resolved_rep,
-            audit=resolved_audit,
-            media_ids=resolved_media,
-            associated_people=associated_people or [],
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
             child_name_raw=child_name_raw,
-            date_of_birth=resolved_dob,
+            date_of_birth=coerce_event_date(date_of_birth, "date_of_birth"),
             place_of_birth_raw=place_of_birth_raw,
-            child_id=resolved_child_id,
-            sex=resolved_sex,
-            plurality=resolved_plurality,
+            child_id=coerce_optional_id(child_id, IndividualID),
+            sex=_resolve_sex(sex),
+            plurality=coerce_model_enum(BirthPlurality, plurality, field_name="plurality"),
             birth_order=birth_order,
             is_stillborn=is_stillborn,
-            vital_modifier=resolved_modifier,
+            vital_modifier=coerce_optional_enum(
+                VitalModifier, vital_modifier, field_name="vital_modifier"
+            ),
             time_of_birth=time_of_birth,
-            place_of_birth_id=resolved_place_id,
+            place_of_birth_id=coerce_optional_id(place_of_birth_id, LocationID),
             legitimacy=legitimacy,
             certificate_number=certificate_number,
             registration_district=registration_district,
-            date_filed=resolved_filed,
+            date_filed=coerce_optional_event_date(date_filed, "date_filed"),
             father_name_raw=father_name_raw,
             mother_maiden_name_raw=mother_maiden_name_raw,
         )
@@ -288,45 +303,16 @@ class BirthRecord(SourceRecord):
         """Deserialize a dictionary payload into a BirthRecord."""
         if not isinstance(data, dict):
             raise ModelFormatError("BirthRecord payload must be a dictionary.")
-
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        child_name = data.get("child_name_raw")
-        raw_dob = data.get("date_of_birth")
-        place_raw = data.get("place_of_birth_raw")
-
-        if not all((sid, raw_urn, desc, rep, audit_payload, child_name, raw_dob, place_raw)):
-            raise ModelFormatError(
-                "BirthRecord requires source_id, source_urn, description, repository_id, "
-                "audit, child_name_raw, date_of_birth, and place_of_birth_raw."
-            )
-
-        raw_cat = data.get("record_category", SourceRecordCategory.VITAL.value)
-        if str(raw_cat).strip().upper() != SourceRecordCategory.VITAL.value:
-            raise ModelFormatError(f"BirthRecord requires record_category VITAL, got '{raw_cat}'.")
-
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError("BirthRecord audit must be an AuditStamp or dictionary.")
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
+        _validate_birth_dict_payload(data)
 
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
-            child_name_raw=str(child_name),
-            date_of_birth=cast(Any, raw_dob),
-            place_of_birth_raw=str(place_raw),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
+            child_name_raw=str(data["child_name_raw"]),
+            date_of_birth=cast(Any, data["date_of_birth"]),
+            place_of_birth_raw=str(data["place_of_birth_raw"]),
             record_type=data.get("record_type", SourceRecordType.BIRTH_CERTIFICATE),
             child_id=data.get("child_id"),
             sex=data.get("sex", Sex.UNKNOWN),
@@ -342,12 +328,10 @@ class BirthRecord(SourceRecord):
             date_filed=data.get("date_filed"),
             father_name_raw=data.get("father_name_raw"),
             mother_maiden_name_raw=data.get("mother_maiden_name_raw"),
-            audit=audit_obj,
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
-            associated_people=[
-                AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
-            ],
-            tombstone=tombstone_obj,
+            associated_people=data.get("associated_people", []),
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:

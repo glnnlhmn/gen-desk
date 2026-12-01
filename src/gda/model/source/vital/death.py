@@ -6,32 +6,41 @@ Operational Role:
     Defines DeathRecord extending SourceRecord to capture primary documentary
     evidence from civil death certificates, fetal death certificates, coroner
     inquests, burial/transit permits, delayed death records, and town/civil
-    death register entries (aligned with schemas/sources/death_certificate.schema.json).
+    death register entries.
+
+Classes:
+    DeathRecord: Civil or institutional death documentary source record.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar, cast
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.enums import coerce_enum
 from gda.core.enums.core import Sex
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.enums.vital import DispositionType, MannerOfDeath, MaritalStatus
 from gda.core.errors import ModelFormatError
 from gda.model.atom.id import IndividualID, LocationID, MediaID, RepositoryID, SiteID, SourceID
-from gda.model.atom.urn import ArchivalURN, SourceURN, VitalCertificateUrn
+from gda.model.atom.urn import ArchivalURN
+from gda.model.base._coerce import coerce_model_enum, coerce_optional_enum, coerce_optional_id
 from gda.model.base.age import Age
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import (
+    build_source_kwargs,
+    coerce_event_date,
+    coerce_optional_age,
+    coerce_optional_event_date,
+)
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "DeathRecord",
@@ -50,81 +59,80 @@ _DEATH_RECORD_TYPES: frozenset[SourceRecordType] = frozenset(
 
 
 # ==============================================================================
-# 1. COERCION & NORMALIZATION HELPERS
+# 1. COERCION & VALIDATION HELPERS
 # ==============================================================================
 
 
-def _resolve_vital_urn(raw: ArchivalURN | str) -> ArchivalURN:
-    """Coerce a raw URN string into VitalCertificateUrn or SourceURN."""
-    if isinstance(raw, ArchivalURN):
-        return raw
-    token = str(raw).strip()
-    if token.startswith("URN:VITAL:"):
-        return VitalCertificateUrn(token)
-    return SourceURN(token)
+def _resolve_sex(sex: Sex | str) -> Sex:
+    """Coerce a Sex member or string token into Sex."""
+    return sex if isinstance(sex, Sex) else Sex.from_input(str(sex))
 
 
-def _deserialize_event_date(raw: Any, field_name: str) -> EventDate:
-    """Coerce an EventDate instance, dictionary, or compact date string."""
-    if isinstance(raw, EventDate):
-        return raw
-    if isinstance(raw, (dict, str)):
-        return EventDate.from_dict(raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected EventDate, dict, or str.")
-
-
-def _opt_event_date(raw: Any, field_name: str) -> EventDate | None:
-    """Coerce an optional EventDate input or return None when absent."""
-    return _deserialize_event_date(raw, field_name) if raw is not None else None
-
-
-def _deserialize_age(raw: Any, field_name: str) -> Age:
-    """Coerce an Age instance, dictionary, integer years, or raw text string."""
-    if isinstance(raw, Age):
-        return raw
-    if isinstance(raw, dict):
-        return Age(
-            raw_text=raw.get("raw_text"),
-            years=raw.get("years"),
-            months=raw.get("months"),
-            days=raw.get("days"),
+def _validate_death_fields(record: DeathRecord) -> None:
+    """Enforce category, record_type, and non-empty string boundaries."""
+    cls_name = record.__class__.__name__
+    if record.record_category is not SourceRecordCategory.VITAL:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category VITAL, got '{record.record_category.value}'."
         )
-    if isinstance(raw, int) and not isinstance(raw, bool):
-        return Age(years=raw)
-    if isinstance(raw, str):
-        return Age(raw_text=raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected Age, dict, int, or str.")
+    if record.record_type not in record.ALLOWED_RECORD_TYPES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_type in "
+            f"{sorted(t.value for t in record.ALLOWED_RECORD_TYPES)}, "
+            f"got '{record.record_type.value}'."
+        )
+    for field_name in ("decedent_name_raw", "place_of_death_raw"):
+        raw_val = getattr(record, field_name)
+        clean_val = raw_val.strip()
+        if not clean_val:
+            raise ModelFormatError(f"{cls_name} '{field_name}' cannot be empty or whitespace.")
+        if clean_val != raw_val:
+            object.__setattr__(record, field_name, clean_val)
 
 
-def _opt_age(raw: Any, field_name: str) -> Age | None:
-    """Coerce an optional Age input or return None when absent."""
-    return _deserialize_age(raw, field_name) if raw is not None else None
+def _validate_death_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys, category, and audit structure on raw DeathRecord dicts."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "decedent_name_raw",
+        "date_of_death",
+        "place_of_death_raw",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "DeathRecord requires source_id, source_urn, description, repository_id, "
+            "audit, decedent_name_raw, date_of_death, and place_of_death_raw."
+        )
+    raw_cat = data.get("record_category", SourceRecordCategory.VITAL.value)
+    if str(raw_cat).strip().upper() != SourceRecordCategory.VITAL.value:
+        raise ModelFormatError(f"DeathRecord requires record_category VITAL, got '{raw_cat}'.")
+    if not isinstance(data.get("audit"), (AuditStamp, dict)):
+        raise ModelFormatError("DeathRecord audit must be an AuditStamp or dictionary.")
 
 
-def _coerce_id[TID](val: TID | str, id_cls: type[TID]) -> TID:
-    """Coerce a required typed ID or string token into id_cls."""
-    return val if isinstance(val, id_cls) else id_cls(val)  # type: ignore[call-arg]
-
-
-def _opt_id[TID](val: TID | str | None, id_cls: type[TID]) -> TID | None:
-    """Coerce an optional typed ID or string token into id_cls, or return None."""
-    if val is None:
-        return None
-    return val if isinstance(val, id_cls) else id_cls(val)  # type: ignore[call-arg]
-
-
-def _opt_enum[E](enum_cls: type[E], raw: Any, field_name: str) -> E | None:
-    """Coerce an optional StrEnum value or return None when absent."""
-    if raw is None:
-        return None
-    return coerce_enum(enum_cls, raw, field_name=field_name)  # type: ignore[type-var]
-
-
-def _coerce_media_list(media_ids: Iterable[MediaID | str] | None) -> list[MediaID]:
-    """Hydrate an optional sequence of MediaID instances or strings into a list."""
-    if not media_ids:
-        return []
-    return [m if isinstance(m, MediaID) else MediaID(m) for m in media_ids]
+_DEATH_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "date_of_death": lambda v: coerce_event_date(v, "date_of_death"),
+    "decedent_id": lambda v: coerce_optional_id(v, IndividualID),
+    "sex": _resolve_sex,
+    "marital_status": lambda v: coerce_optional_enum(MaritalStatus, v, field_name="marital_status"),
+    "date_of_birth": lambda v: coerce_optional_event_date(v, "date_of_birth"),
+    "age_at_death": lambda v: coerce_optional_age(v, "age_at_death"),
+    "place_of_death_id": lambda v: coerce_optional_id(v, LocationID),
+    "manner_of_death": lambda v: coerce_optional_enum(
+        MannerOfDeath, v, field_name="manner_of_death"
+    ),
+    "disposition_type": lambda v: coerce_optional_enum(
+        DispositionType, v, field_name="disposition_type"
+    ),
+    "disposition_date": lambda v: coerce_optional_event_date(v, "disposition_date"),
+    "disposition_site_id": lambda v: coerce_optional_id(v, SiteID),
+    "date_filed": lambda v: coerce_optional_event_date(v, "date_filed"),
+}
 
 
 # ==============================================================================
@@ -262,29 +270,16 @@ class DeathRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce category, record_type, and non-empty string boundaries."""
         super().__post_init__()
+        _validate_death_fields(self)
 
-        if self.record_category is not SourceRecordCategory.VITAL:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category VITAL, "
-                f"got '{self.record_category.value}'."
-            )
-
-        if self.record_type not in self.ALLOWED_RECORD_TYPES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_type in "
-                f"{sorted(t.value for t in self.ALLOWED_RECORD_TYPES)}, "
-                f"got '{self.record_type.value}'."
-            )
-
-        for field_name in ("decedent_name_raw", "place_of_death_raw"):
-            raw_val = getattr(self, field_name)
-            cleaned = raw_val.strip()
-            if not cleaned:
-                raise ModelFormatError(
-                    f"{self.__class__.__name__} '{field_name}' cannot be empty or whitespace."
-                )
-            if cleaned != raw_val:
-                object.__setattr__(self, field_name, cleaned)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce DeathRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _DEATH_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     @classmethod
     def create(  # type: ignore[override]
@@ -322,50 +317,58 @@ class DeathRecord(SourceRecord):
         certificate_number: str | None = None,
         date_filed: EventDate | dict[str, Any] | str | None = None,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> DeathRecord:
         """Factory constructor instantiating a validated DeathRecord."""
-        res_sex = sex if isinstance(sex, Sex) else Sex.from_input(str(sex))
-        return cls(
-            source_id=_coerce_id(source_id, SourceID),
-            source_urn=_resolve_vital_urn(source_urn),
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
+            source_urn=source_urn,
             record_category=SourceRecordCategory.VITAL,
-            record_type=coerce_enum(SourceRecordType, record_type, field_name="record_type"),
-            description=description.strip() if isinstance(description, str) else description,
-            repository_id=_coerce_id(repository_id, RepositoryID),
-            audit=audit or AuditStamp.now(),
-            media_ids=_coerce_media_list(media_ids),
-            associated_people=associated_people or [],
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
             decedent_name_raw=decedent_name_raw,
-            date_of_death=_deserialize_event_date(date_of_death, "date_of_death"),
+            date_of_death=coerce_event_date(date_of_death, "date_of_death"),
             place_of_death_raw=place_of_death_raw,
-            decedent_id=_opt_id(decedent_id, IndividualID),
-            sex=res_sex,
+            decedent_id=coerce_optional_id(decedent_id, IndividualID),
+            sex=_resolve_sex(sex),
             is_stillborn=is_stillborn,
-            marital_status=_opt_enum(MaritalStatus, marital_status, "marital_status"),
+            marital_status=coerce_optional_enum(
+                MaritalStatus, marital_status, field_name="marital_status"
+            ),
             spouse_name_raw=spouse_name_raw,
-            date_of_birth=_opt_event_date(date_of_birth, "date_of_birth"),
-            age_at_death=_opt_age(age_at_death, "age_at_death"),
+            date_of_birth=coerce_optional_event_date(date_of_birth, "date_of_birth"),
+            age_at_death=coerce_optional_age(age_at_death, "age_at_death"),
             time_of_death=time_of_death,
-            place_of_death_id=_opt_id(place_of_death_id, LocationID),
+            place_of_death_id=coerce_optional_id(place_of_death_id, LocationID),
             residence_raw=residence_raw,
             occupation_raw=occupation_raw,
             father_name_raw=father_name_raw,
             mother_maiden_name_raw=mother_maiden_name_raw,
-            manner_of_death=_opt_enum(MannerOfDeath, manner_of_death, "manner_of_death"),
+            manner_of_death=coerce_optional_enum(
+                MannerOfDeath, manner_of_death, field_name="manner_of_death"
+            ),
             cause_of_death_raw=cause_of_death_raw,
             attending_physician_raw=attending_physician_raw,
             informant_name_raw=informant_name_raw,
-            disposition_type=_opt_enum(DispositionType, disposition_type, "disposition_type"),
-            disposition_date=_opt_event_date(disposition_date, "disposition_date"),
+            disposition_type=coerce_optional_enum(
+                DispositionType, disposition_type, field_name="disposition_type"
+            ),
+            disposition_date=coerce_optional_event_date(disposition_date, "disposition_date"),
             disposition_place_raw=disposition_place_raw,
-            disposition_site_id=_opt_id(disposition_site_id, SiteID),
+            disposition_site_id=coerce_optional_id(disposition_site_id, SiteID),
             undertaker_raw=undertaker_raw,
             certificate_number=certificate_number,
-            date_filed=_opt_event_date(date_filed, "date_filed"),
+            date_filed=coerce_optional_event_date(date_filed, "date_filed"),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -377,45 +380,16 @@ class DeathRecord(SourceRecord):
         """Deserialize a dictionary payload into a DeathRecord."""
         if not isinstance(data, dict):
             raise ModelFormatError("DeathRecord payload must be a dictionary.")
-
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        decedent_name = data.get("decedent_name_raw")
-        raw_dod = data.get("date_of_death")
-        place_raw = data.get("place_of_death_raw")
-
-        if not all((sid, raw_urn, desc, rep, audit_payload, decedent_name, raw_dod, place_raw)):
-            raise ModelFormatError(
-                "DeathRecord requires source_id, source_urn, description, repository_id, "
-                "audit, decedent_name_raw, date_of_death, and place_of_death_raw."
-            )
-
-        raw_cat = data.get("record_category", SourceRecordCategory.VITAL.value)
-        if str(raw_cat).strip().upper() != SourceRecordCategory.VITAL.value:
-            raise ModelFormatError(f"DeathRecord requires record_category VITAL, got '{raw_cat}'.")
-
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError("DeathRecord audit must be an AuditStamp or dictionary.")
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
+        _validate_death_dict_payload(data)
 
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
-            decedent_name_raw=str(decedent_name),
-            date_of_death=cast(Any, raw_dod),
-            place_of_death_raw=str(place_raw),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
+            decedent_name_raw=str(data["decedent_name_raw"]),
+            date_of_death=cast(Any, data["date_of_death"]),
+            place_of_death_raw=str(data["place_of_death_raw"]),
             record_type=data.get("record_type", SourceRecordType.DEATH_CERTIFICATE),
             decedent_id=data.get("decedent_id"),
             sex=data.get("sex", Sex.UNKNOWN),
@@ -441,12 +415,10 @@ class DeathRecord(SourceRecord):
             undertaker_raw=data.get("undertaker_raw"),
             certificate_number=data.get("certificate_number"),
             date_filed=data.get("date_filed"),
-            audit=audit_obj,
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
-            associated_people=[
-                AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
-            ],
-            tombstone=tombstone_obj,
+            associated_people=data.get("associated_people", []),
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:

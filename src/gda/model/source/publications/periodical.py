@@ -8,31 +8,42 @@ Operational Role:
     (extending SourceRecord) supporting both standalone periodical articles /
     biographical sketches and collection-wide multi-subject pages with tabular
     flatten_entries() projection.
+
+Classes:
+    PublicationEntry: Single enumerated subject row on a yearbook or directory page.
+    PeriodicalArticleRecord: Documentary source record for periodicals and yearbooks.
 """
 
 from __future__ import annotations
 
 import json
+from collections.abc import Callable, Iterable, Sequence
 from typing import Any, ClassVar, cast
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.enums import coerce_enum
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.enums.vital import EducationLevel
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.core.types import PUB_CODE_REGEX
 from gda.model.atom.id import IndividualID, MediaID, OrganizationID, RepositoryID, SourceID
-from gda.model.atom.urn import ArchivalURN, SourceURN
+from gda.model.atom.urn import ArchivalURN
+from gda.model.base._coerce import (
+    coerce_model_enum,
+    coerce_optional_enum,
+    coerce_optional_id,
+    parse_json_payload,
+)
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import build_source_kwargs, coerce_event_date
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "PeriodicalArticleRecord",
@@ -62,13 +73,128 @@ _PERIODICAL_RECORD_TYPES: frozenset[SourceRecordType] = frozenset(
 )
 
 
-def _deserialize_event_date(raw: Any, field_name: str) -> EventDate:
-    """Coerce an EventDate instance, dictionary, or compact date string."""
-    if isinstance(raw, EventDate):
-        return raw
-    if isinstance(raw, (dict, str)):
-        return EventDate.from_dict(raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected EventDate, dict, or str.")
+# ==============================================================================
+# 1. COERCION & VALIDATION HELPERS
+# ==============================================================================
+
+
+def _coerce_publication_entries(
+    entries: Iterable[PublicationEntry | dict[str, Any]] | None,
+) -> tuple[PublicationEntry, ...]:
+    """Coerce an optional iterable of PublicationEntry items or dicts into a tuple."""
+    if entries is None:
+        return ()
+    return tuple(
+        item if isinstance(item, PublicationEntry) else PublicationEntry.from_dict(item)
+        for item in entries
+    )
+
+
+def _normalize_required_upper_token(raw: str, field_name: str, cls_name: str) -> str:
+    """Strip and uppercase a required non-blank token or raise ModelFormatError."""
+    clean = raw.strip().upper()
+    if not clean:
+        raise ModelFormatError(f"{cls_name} '{field_name}' cannot be empty or whitespace.")
+    return clean
+
+
+def _validate_periodical_classification(record: PeriodicalArticleRecord) -> None:
+    """Enforce allowed record_category and record_type bounds."""
+    cls_name = record.__class__.__name__
+    if record.record_category not in record.ALLOWED_CATEGORIES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category in "
+            f"{sorted(c.value for c in record.ALLOWED_CATEGORIES)}, "
+            f"got '{record.record_category.value}'."
+        )
+    if record.record_type not in record.ALLOWED_RECORD_TYPES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_type in "
+            f"{sorted(t.value for t in record.ALLOWED_RECORD_TYPES)}, "
+            f"got '{record.record_type.value}'."
+        )
+
+
+def _normalize_periodical_strings(record: PeriodicalArticleRecord) -> None:
+    """Validate and normalize title, publication_kind, and optional pub_code."""
+    cls_name = record.__class__.__name__
+    clean_title = record.publication_title_raw.strip()
+    if not clean_title:
+        raise ModelFormatError(f"{cls_name} 'publication_title_raw' cannot be empty or whitespace.")
+    if clean_title != record.publication_title_raw:
+        object.__setattr__(record, "publication_title_raw", clean_title)
+
+    clean_kind = _normalize_required_upper_token(
+        record.publication_kind, "publication_kind", cls_name
+    )
+    if clean_kind != record.publication_kind:
+        object.__setattr__(record, "publication_kind", clean_kind)
+
+    if record.pub_code is not None:
+        clean_code = record.pub_code.strip().upper()
+        if not PUB_CODE_REGEX.match(clean_code):
+            raise ModelFormatError(
+                f"Invalid pub_code format: '{record.pub_code}'. Must match '^[A-Z0-9_-]{{2,20}}$'."
+            )
+        if clean_code != record.pub_code:
+            object.__setattr__(record, "pub_code", clean_code)
+
+
+def _validate_unique_periodical_lines(entries: tuple[PublicationEntry, ...]) -> None:
+    """Reject duplicate line numbers across enumerated publication entries."""
+    seen_lines: set[int] = set()
+    for entry in entries:
+        if entry.line_number in seen_lines:
+            raise ModelFormatError(
+                f"Duplicate PublicationEntry line_number {entry.line_number} within record."
+            )
+        seen_lines.add(entry.line_number)
+
+
+def _validate_periodical_fields(record: PeriodicalArticleRecord) -> None:
+    """Run classification, string hygiene, and entry uniqueness checks."""
+    _validate_periodical_classification(record)
+    _normalize_periodical_strings(record)
+    _validate_unique_periodical_lines(record.entries)
+
+
+def _validate_periodical_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys, audit, and entries container on raw periodical dicts."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "publication_title_raw",
+        "date_published",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "PeriodicalArticleRecord requires source_id, source_urn, description, "
+            "repository_id, audit, publication_title_raw, and date_published."
+        )
+    if not isinstance(data.get("audit"), (AuditStamp, dict)):
+        raise ModelFormatError("PeriodicalArticleRecord audit must be an AuditStamp or dictionary.")
+    if not isinstance(data.get("entries", []), (list, tuple)):
+        raise ModelFormatError("PeriodicalArticleRecord 'entries' must be a list or tuple.")
+
+
+_PERIODICAL_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "date_published": lambda v: coerce_event_date(v, "date_published"),
+    "parent_source_id": lambda v: coerce_optional_id(v, SourceID),
+    "institution_org_id": lambda v: coerce_optional_id(v, OrganizationID),
+    "education_level": lambda v: coerce_optional_enum(
+        EducationLevel, v, field_name="education_level"
+    ),
+    "entries": _coerce_publication_entries,
+}
+
+
+# ==============================================================================
+# 2. PUBLICATION ENTRY VALUE OBJECT
+# ==============================================================================
 
 
 @dataclass(
@@ -127,15 +253,10 @@ class PublicationEntry(IntrospectableMixin):
         remarks_raw: str | None = None,
     ) -> PublicationEntry:
         """Factory constructor instantiating a validated PublicationEntry."""
-        res_ind = (
-            individual_id
-            if (individual_id is None or isinstance(individual_id, IndividualID))
-            else IndividualID(individual_id)
-        )
         return cls(
             line_number=line_number,
             subject_name_verbatim=subject_name_verbatim,
-            individual_id=res_ind,
+            individual_id=coerce_optional_id(individual_id, IndividualID),
             role_or_class_raw=role_or_class_raw,
             page_or_plate=page_or_plate,
             remarks_raw=remarks_raw,
@@ -184,14 +305,15 @@ class PublicationEntry(IntrospectableMixin):
     @classmethod
     def from_json(cls, payload: str) -> PublicationEntry:
         """Deserialize a JSON string directly into a PublicationEntry."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse PublicationEntry JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, "PublicationEntry"))
 
     def __str__(self) -> str:
         return f"Line {self.line_number}: {self.subject_name_verbatim}"
+
+
+# ==============================================================================
+# 3. PERIODICAL ARTICLE SOURCE RECORD
+# ==============================================================================
 
 
 @dataclass(
@@ -204,11 +326,11 @@ class PeriodicalArticleRecord(SourceRecord):
 
     record_category: SourceRecordCategory = Field(
         default=SourceRecordCategory.EDUCATION,
-        description="High-level archival domain category (EDUCATION, NARRATIVE, NEWS, FRATERNAL, CHURCH, OTHER).",
+        description="High-level archival domain category.",
     )
     record_type: SourceRecordType = Field(
         default=SourceRecordType.YEARBOOK_PAGE,
-        description="Specific documentary classification (YEARBOOK_PAGE, COMMENCEMENT_PROGRAM, CLASS_ROSTER, MEMOIR, MISC, PHOTO).",
+        description="Specific documentary classification.",
     )
     publication_title_raw: str = Field(
         ...,
@@ -220,7 +342,7 @@ class PeriodicalArticleRecord(SourceRecord):
     )
     publication_kind: str = Field(
         default="PERIODICAL",
-        description="Functional publication genre (e.g., PERIODICAL, YEARBOOK, COUNTY_HISTORY, BIOGRAPHICAL_SKETCH).",
+        description="Functional publication genre (e.g., PERIODICAL, YEARBOOK, COUNTY_HISTORY).",
     )
     parent_source_id: SourceID | None = Field(
         default=None,
@@ -269,59 +391,21 @@ class PeriodicalArticleRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce category, record_type, title, pub_code, and unique line numbers."""
         super().__post_init__()
-
-        if self.record_category not in self.ALLOWED_CATEGORIES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category in "
-                f"{sorted(c.value for c in self.ALLOWED_CATEGORIES)}, "
-                f"got '{self.record_category.value}'."
-            )
-
-        if self.record_type not in self.ALLOWED_RECORD_TYPES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_type in "
-                f"{sorted(t.value for t in self.ALLOWED_RECORD_TYPES)}, "
-                f"got '{self.record_type.value}'."
-            )
-
-        clean_title = self.publication_title_raw.strip()
-        if not clean_title:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} 'publication_title_raw' cannot be empty or whitespace."
-            )
-        if clean_title != self.publication_title_raw:
-            object.__setattr__(self, "publication_title_raw", clean_title)
-
-        clean_kind = self.publication_kind.strip().upper()
-        if not clean_kind:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} 'publication_kind' cannot be empty or whitespace."
-            )
-        if clean_kind != self.publication_kind:
-            object.__setattr__(self, "publication_kind", clean_kind)
-
-        if self.pub_code is not None:
-            clean_code = self.pub_code.strip().upper()
-            if not PUB_CODE_REGEX.match(clean_code):
-                raise ModelFormatError(
-                    f"Invalid pub_code format: '{self.pub_code}'. "
-                    "Must match '^[A-Z0-9_-]{2,20}$'."
-                )
-            if clean_code != self.pub_code:
-                object.__setattr__(self, "pub_code", clean_code)
-
-        seen_lines: set[int] = set()
-        for entry in self.entries:
-            if entry.line_number in seen_lines:
-                raise ModelFormatError(
-                    f"Duplicate PublicationEntry line_number {entry.line_number} within record."
-                )
-            seen_lines.add(entry.line_number)
+        _validate_periodical_fields(self)
 
     @property
     def entry_count(self) -> int:
         """Return the count of enumerated subject entries on this page."""
         return len(self.entries)
+
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce PeriodicalArticleRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _PERIODICAL_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     def flatten_entries(self) -> tuple[dict[str, Any], ...]:
         """Flatten publication header context with each enumerated entry for tabular indexing."""
@@ -365,79 +449,42 @@ class PeriodicalArticleRecord(SourceRecord):
         volume_issue: str | None = None,
         page_or_plate: str | None = None,
         education_level: EducationLevel | str | None = None,
-        entries: list[PublicationEntry | dict[str, Any]]
-        | tuple[PublicationEntry, ...]
-        | None = None,
+        entries: Sequence[PublicationEntry | dict[str, Any]] | None = None,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> PeriodicalArticleRecord:
         """Factory constructor instantiating a validated PeriodicalArticleRecord."""
-        resolved_sid = source_id if isinstance(source_id, SourceID) else SourceID(source_id)
-        resolved_urn = (
-            source_urn if isinstance(source_urn, ArchivalURN) else SourceURN(str(source_urn))
-        )
-        resolved_rep = (
-            repository_id
-            if isinstance(repository_id, RepositoryID)
-            else RepositoryID(repository_id)
-        )
-        res_cat = coerce_enum(SourceRecordCategory, record_category, field_name="record_category")
-        res_type = coerce_enum(SourceRecordType, record_type, field_name="record_type")
-        res_parent = (
-            parent_source_id
-            if (parent_source_id is None or isinstance(parent_source_id, SourceID))
-            else SourceID(parent_source_id)
-        )
-        res_org = (
-            institution_org_id
-            if (institution_org_id is None or isinstance(institution_org_id, OrganizationID))
-            else OrganizationID(institution_org_id)
-        )
-        res_edu = (
-            coerce_enum(EducationLevel, education_level, field_name="education_level")
-            if education_level is not None
-            else None
-        )
-        res_date = _deserialize_event_date(date_published, "date_published")
-
-        resolved_entries: tuple[PublicationEntry, ...] = tuple(
-            e if isinstance(e, PublicationEntry) else PublicationEntry.from_dict(e)
-            for e in (entries or ())
-        )
-
-        resolved_audit = audit if audit is not None else AuditStamp.now()
-        resolved_media = [m if isinstance(m, MediaID) else MediaID(m) for m in (media_ids or [])]
-
-        return cls(
-            source_id=resolved_sid,
-            source_urn=resolved_urn,
-            record_category=res_cat,
-            record_type=res_type,
-            description=description.strip() if isinstance(description, str) else description,
-            repository_id=resolved_rep,
-            audit=resolved_audit,
-            media_ids=resolved_media,
-            associated_people=associated_people or [],
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
+            source_urn=source_urn,
+            record_category=record_category,
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
             publication_title_raw=publication_title_raw,
-            date_published=res_date,
-            publication_kind=(
-                publication_kind.strip().upper()
-                if isinstance(publication_kind, str)
-                else publication_kind
-            ),
-            parent_source_id=res_parent,
-            pub_code=pub_code.strip().upper() if isinstance(pub_code, str) else pub_code,
+            date_published=coerce_event_date(date_published, "date_published"),
+            publication_kind=publication_kind,
+            parent_source_id=coerce_optional_id(parent_source_id, SourceID),
+            pub_code=pub_code,
             institution_or_publisher_raw=institution_or_publisher_raw,
-            institution_org_id=res_org,
+            institution_org_id=coerce_optional_id(institution_org_id, OrganizationID),
             author_or_editor_raw=author_or_editor_raw,
             article_or_chapter_title=article_or_chapter_title,
             volume_issue=volume_issue,
             page_or_plate=page_or_plate,
-            education_level=res_edu,
-            entries=resolved_entries,
+            education_level=coerce_optional_enum(
+                EducationLevel, education_level, field_name="education_level"
+            ),
+            entries=_coerce_publication_entries(entries),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -451,45 +498,15 @@ class PeriodicalArticleRecord(SourceRecord):
         """Deserialize a dictionary payload into a PeriodicalArticleRecord."""
         if not isinstance(data, dict):
             raise ModelFormatError("PeriodicalArticleRecord payload must be a dictionary.")
-
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        title_raw = data.get("publication_title_raw")
-        raw_date = data.get("date_published")
-
-        if not all((sid, raw_urn, desc, rep, audit_payload, title_raw, raw_date)):
-            raise ModelFormatError(
-                "PeriodicalArticleRecord requires source_id, source_urn, description, "
-                "repository_id, audit, publication_title_raw, and date_published."
-            )
-
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError(
-                "PeriodicalArticleRecord audit must be an AuditStamp or dictionary."
-            )
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
-
-        raw_entries = data.get("entries", [])
-        if not isinstance(raw_entries, (list, tuple)):
-            raise ModelFormatError("PeriodicalArticleRecord 'entries' must be a list or tuple.")
+        _validate_periodical_dict_payload(data)
 
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
-            publication_title_raw=str(title_raw),
-            date_published=cast(Any, raw_date),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
+            publication_title_raw=str(data["publication_title_raw"]),
+            date_published=cast(Any, data["date_published"]),
             publication_kind=str(data.get("publication_kind", "PERIODICAL")),
             record_category=data.get("record_category", SourceRecordCategory.EDUCATION),
             record_type=data.get("record_type", SourceRecordType.YEARBOOK_PAGE),
@@ -502,13 +519,11 @@ class PeriodicalArticleRecord(SourceRecord):
             volume_issue=data.get("volume_issue"),
             page_or_plate=data.get("page_or_plate"),
             education_level=data.get("education_level"),
-            entries=list(raw_entries),
-            audit=audit_obj,
+            entries=list(data.get("entries", [])),
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
-            associated_people=[
-                AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
-            ],
-            tombstone=tombstone_obj,
+            associated_people=data.get("associated_people", []),
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:
