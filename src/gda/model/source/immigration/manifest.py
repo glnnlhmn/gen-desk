@@ -7,21 +7,23 @@ Operational Role:
     schedule) and ImmigrationManifestRecord (extending SourceRecord) to capture
     primary documentary evidence from maritime passenger arrival manifests, customs
     lists, oath-of-allegiance lists, border inspection cards, and crew lists with
-    flatten_passengers() tabular projection (aligned with
-    schemas/sources/immigration_manifest.schema.json).
+    flatten_passengers() tabular projection and guarded evolve() coercion.
+
+Classes:
+    ManifestPassenger: Single passenger or crew member row on an arrival manifest.
+    ImmigrationManifestRecord: Primary archival record for arrival manifests.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from enum import Enum
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar, cast
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.enums import coerce_enum
 from gda.core.enums.core import Sex
 from gda.core.enums.immigration import ArrivalPassageClass
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
@@ -30,14 +32,21 @@ from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.core.types import URN_REGEXES
 from gda.model.atom.id import IndividualID, LocationID, MediaID, RepositoryID, SourceID
-from gda.model.atom.urn import ArchivalURN, SourceURN
+from gda.model.atom.urn import ArchivalURN
+from gda.model.base._coerce import (
+    coerce_model_enum,
+    coerce_optional_enum,
+    coerce_optional_id,
+    parse_json_payload,
+)
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import build_source_kwargs, coerce_event_date
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "ImmigrationManifestRecord",
@@ -64,9 +73,38 @@ _MANIFEST_RECORD_TYPES: frozenset[SourceRecordType] = frozenset(
 
 _IMMIGRATION_URN_PATTERN: re.Pattern[str] = URN_REGEXES["IMMIGRATION"]
 
+_PASSENGER_SCALAR_KEYS: tuple[str, ...] = (
+    "line_number",
+    "age_raw",
+    "occupation",
+    "nationality_or_race_raw",
+    "last_permanent_residence_raw",
+    "final_destination_raw",
+    "relative_joined_name",
+    "relative_joined_relationship",
+    "relative_joined_address",
+)
+
+_PASSENGER_ID_KEYS: tuple[str, ...] = (
+    "individual_id",
+    "last_permanent_residence_id",
+    "final_destination_id",
+)
+
+_PASSENGER_ENUM_KEYS: tuple[str, ...] = (
+    "sex",
+    "marital_status",
+    "passage_class",
+)
+
+
+# ==============================================================================
+# 1. COERCION & VALIDATION HELPERS
+# ==============================================================================
+
 
 def _resolve_immigration_urn(raw: ArchivalURN | str) -> ArchivalURN:
-    """Coerce a raw URN string into ArchivalURN (URN:IMMIGRATION:...) or SourceURN (URN:SRC:...)."""
+    """Coerce a raw URN string into ArchivalURN (URN:IMMIGRATION:...) or SourceURN."""
     if isinstance(raw, ArchivalURN):
         return raw
     token = str(raw).strip()
@@ -77,24 +115,85 @@ def _resolve_immigration_urn(raw: ArchivalURN | str) -> ArchivalURN:
                 "Must match 'URN:IMMIGRATION:<YEAR>:<JURISDICTION>:<LOCATOR>'."
             )
         return ArchivalURN(token)
-    return SourceURN(token)
+    return ArchivalURN.parse(token)
 
 
-def _deserialize_event_date(raw: Any, field_name: str) -> EventDate:
-    """Coerce an EventDate instance, dictionary, or compact date string."""
-    if isinstance(raw, EventDate):
-        return raw
-    if isinstance(raw, (dict, str)):
-        return EventDate.from_dict(raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected EventDate, dict, or str.")
+def _coerce_passengers_tuple(
+    passengers: Iterable[ManifestPassenger | dict[str, Any]],
+) -> tuple[ManifestPassenger, ...]:
+    """Coerce an iterable of ManifestPassenger objects or dicts into an immutable tuple."""
+    return tuple(
+        p if isinstance(p, ManifestPassenger) else ManifestPassenger.from_dict(p)
+        for p in passengers
+    )
 
 
-def _parse_enum_token[E: Enum](enum_cls: type[E], raw: Any, field_name: str) -> E:
-    """Resolve a StrEnum by instance, exact value, or case-insensitive member name/value."""
-    try:
-        return coerce_enum(enum_cls, raw, field_name=field_name)
-    except ModelFormatError as err:
-        raise ModelFormatError(f"Invalid {field_name} value: '{raw}'.") from err
+def _validate_manifest_fields(record: ImmigrationManifestRecord) -> None:
+    """Enforce category, record_type, required strings, and non-empty passengers."""
+    cls_name = record.__class__.__name__
+    if record.record_category not in record.ALLOWED_CATEGORIES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category in "
+            f"{sorted(c.value for c in record.ALLOWED_CATEGORIES)}, "
+            f"got '{record.record_category.value}'."
+        )
+    if record.record_type not in record.ALLOWED_RECORD_TYPES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_type in "
+            f"{sorted(t.value for t in record.ALLOWED_RECORD_TYPES)}, "
+            f"got '{record.record_type.value}'."
+        )
+    for field_name in ("port_of_arrival_raw", "manifest_locator"):
+        raw_val: str = getattr(record, field_name)
+        cleaned = raw_val.strip()
+        if not cleaned:
+            raise ModelFormatError(f"{cls_name} '{field_name}' cannot be empty or whitespace.")
+        if cleaned != raw_val:
+            object.__setattr__(record, field_name, cleaned)
+    if not record.passengers:
+        raise ModelFormatError(f"{cls_name} requires at least one ManifestPassenger.")
+
+
+def _validate_manifest_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys, passengers container, and audit structure."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "port_of_arrival_raw",
+        "arrival_date",
+        "manifest_locator",
+        "passengers",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "ImmigrationManifestRecord requires source_id, source_urn, description, "
+            "repository_id, audit, port_of_arrival_raw, arrival_date, manifest_locator, "
+            "and passengers."
+        )
+    if not isinstance(data["passengers"], (list, tuple)):
+        raise ModelFormatError("ImmigrationManifestRecord 'passengers' must be a list or tuple.")
+    if not isinstance(data["audit"], (AuditStamp, dict)):
+        raise ModelFormatError(
+            "ImmigrationManifestRecord audit must be an AuditStamp or dictionary."
+        )
+
+
+_MANIFEST_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "source_urn": _resolve_immigration_urn,
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "arrival_date": lambda v: coerce_event_date(v, "arrival_date"),
+    "passengers": _coerce_passengers_tuple,
+    "port_of_arrival_id": lambda v: coerce_optional_id(v, LocationID),
+    "port_of_departure_id": lambda v: coerce_optional_id(v, LocationID),
+}
+
+
+# ==============================================================================
+# 2. MANIFEST PASSENGER VALUE OBJECT
+# ==============================================================================
 
 
 @dataclass(
@@ -200,49 +299,24 @@ class ManifestPassenger(IntrospectableMixin):
         relative_joined_address: str | None = None,
     ) -> ManifestPassenger:
         """Factory constructor instantiating a validated ManifestPassenger."""
-        res_ind = (
-            individual_id
-            if (individual_id is None or isinstance(individual_id, IndividualID))
-            else IndividualID(individual_id)
-        )
-        res_sex = _parse_enum_token(Sex, sex, "Sex") if sex is not None else None
-        res_marital = (
-            _parse_enum_token(MaritalStatus, marital_status, "MaritalStatus")
-            if marital_status is not None
-            else None
-        )
-        res_class = (
-            _parse_enum_token(ArrivalPassageClass, passage_class, "ArrivalPassageClass")
-            if passage_class is not None
-            else None
-        )
-        res_last_loc = (
-            last_permanent_residence_id
-            if (
-                last_permanent_residence_id is None
-                or isinstance(last_permanent_residence_id, LocationID)
-            )
-            else LocationID(last_permanent_residence_id)
-        )
-        res_dest_loc = (
-            final_destination_id
-            if (final_destination_id is None or isinstance(final_destination_id, LocationID))
-            else LocationID(final_destination_id)
-        )
         return cls(
             full_name=full_name,
             line_number=line_number,
-            individual_id=res_ind,
+            individual_id=coerce_optional_id(individual_id, IndividualID),
             age_raw=age_raw,
-            sex=res_sex,
-            marital_status=res_marital,
+            sex=coerce_optional_enum(Sex, sex, field_name="Sex"),
+            marital_status=coerce_optional_enum(
+                MaritalStatus, marital_status, field_name="MaritalStatus"
+            ),
             occupation=occupation,
-            passage_class=res_class,
+            passage_class=coerce_optional_enum(
+                ArrivalPassageClass, passage_class, field_name="ArrivalPassageClass"
+            ),
             nationality_or_race_raw=nationality_or_race_raw,
             last_permanent_residence_raw=last_permanent_residence_raw,
-            last_permanent_residence_id=res_last_loc,
+            last_permanent_residence_id=coerce_optional_id(last_permanent_residence_id, LocationID),
             final_destination_raw=final_destination_raw,
-            final_destination_id=res_dest_loc,
+            final_destination_id=coerce_optional_id(final_destination_id, LocationID),
             relative_joined_name=relative_joined_name,
             relative_joined_relationship=relative_joined_relationship,
             relative_joined_address=relative_joined_address,
@@ -250,39 +324,19 @@ class ManifestPassenger(IntrospectableMixin):
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize ManifestPassenger to a dictionary."""
-        data: dict[str, Any] = {
-            "full_name": self.full_name,
-        }
-        if self.line_number is not None:
-            data["line_number"] = self.line_number
-        if self.individual_id is not None:
-            data["individual_id"] = str(self.individual_id)
-        if self.age_raw is not None:
-            data["age_raw"] = self.age_raw
-        if self.sex is not None:
-            data["sex"] = self.sex.value
-        if self.marital_status is not None:
-            data["marital_status"] = self.marital_status.value
-        if self.occupation is not None:
-            data["occupation"] = self.occupation
-        if self.passage_class is not None:
-            data["passage_class"] = self.passage_class.value
-        if self.nationality_or_race_raw is not None:
-            data["nationality_or_race_raw"] = self.nationality_or_race_raw
-        if self.last_permanent_residence_raw is not None:
-            data["last_permanent_residence_raw"] = self.last_permanent_residence_raw
-        if self.last_permanent_residence_id is not None:
-            data["last_permanent_residence_id"] = str(self.last_permanent_residence_id)
-        if self.final_destination_raw is not None:
-            data["final_destination_raw"] = self.final_destination_raw
-        if self.final_destination_id is not None:
-            data["final_destination_id"] = str(self.final_destination_id)
-        if self.relative_joined_name is not None:
-            data["relative_joined_name"] = self.relative_joined_name
-        if self.relative_joined_relationship is not None:
-            data["relative_joined_relationship"] = self.relative_joined_relationship
-        if self.relative_joined_address is not None:
-            data["relative_joined_address"] = self.relative_joined_address
+        data: dict[str, Any] = {"full_name": self.full_name}
+        for key in _PASSENGER_SCALAR_KEYS:
+            val = getattr(self, key)
+            if val is not None:
+                data[key] = val
+        for key in _PASSENGER_ID_KEYS:
+            val = getattr(self, key)
+            if val is not None:
+                data[key] = str(val)
+        for key in _PASSENGER_ENUM_KEYS:
+            val = getattr(self, key)
+            if val is not None:
+                data[key] = val.value
         return data
 
     @classmethod
@@ -320,16 +374,17 @@ class ManifestPassenger(IntrospectableMixin):
     @classmethod
     def from_json(cls, payload: str) -> ManifestPassenger:
         """Deserialize a JSON string directly into a ManifestPassenger."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse ManifestPassenger JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, cls.__name__))
 
     def __str__(self) -> str:
         if self.line_number is not None:
             return f"Line {self.line_number}: {self.full_name}"
         return self.full_name
+
+
+# ==============================================================================
+# 3. IMMIGRATION MANIFEST SOURCE RECORD
+# ==============================================================================
 
 
 @dataclass(
@@ -399,40 +454,21 @@ class ImmigrationManifestRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce category, record_type, required strings, and non-empty passengers."""
         super().__post_init__()
-
-        if self.record_category not in self.ALLOWED_CATEGORIES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category in "
-                f"{sorted(c.value for c in self.ALLOWED_CATEGORIES)}, "
-                f"got '{self.record_category.value}'."
-            )
-
-        if self.record_type not in self.ALLOWED_RECORD_TYPES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_type in "
-                f"{sorted(t.value for t in self.ALLOWED_RECORD_TYPES)}, "
-                f"got '{self.record_type.value}'."
-            )
-
-        for field_name in ("port_of_arrival_raw", "manifest_locator"):
-            raw_val = getattr(self, field_name)
-            cleaned = raw_val.strip()
-            if not cleaned:
-                raise ModelFormatError(
-                    f"{self.__class__.__name__} '{field_name}' cannot be empty or whitespace."
-                )
-            if cleaned != raw_val:
-                object.__setattr__(self, field_name, cleaned)
-
-        if not self.passengers:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires at least one ManifestPassenger."
-            )
+        _validate_manifest_fields(self)
 
     @property
     def passenger_count(self) -> int:
         """Return count of passengers recorded on this manifest extract."""
         return len(self.passengers)
+
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce ImmigrationManifestRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _MANIFEST_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     def flatten_passengers(self) -> tuple[dict[str, Any], ...]:
         """Flatten voyage and manifest header context with each passenger row."""
@@ -460,7 +496,7 @@ class ImmigrationManifestRecord(SourceRecord):
         port_of_arrival_raw: str,
         arrival_date: EventDate | dict[str, Any] | str,
         manifest_locator: str,
-        passengers: list[ManifestPassenger | dict[str, Any]] | tuple[ManifestPassenger, ...],
+        passengers: Iterable[ManifestPassenger | dict[str, Any]],
         record_category: SourceRecordCategory | str = SourceRecordCategory.IMMIGRATION,
         record_type: SourceRecordType | str = SourceRecordType.PASSENGER_MANIFEST,
         port_of_arrival_id: LocationID | str | None = None,
@@ -471,90 +507,42 @@ class ImmigrationManifestRecord(SourceRecord):
         port_of_departure_id: LocationID | str | None = None,
         list_number: str | None = None,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> ImmigrationManifestRecord:
         """Factory constructor instantiating a validated ImmigrationManifestRecord."""
-        resolved_sid = source_id if isinstance(source_id, SourceID) else SourceID(source_id)
-        resolved_urn = _resolve_immigration_urn(source_urn)
-        resolved_rep = (
-            repository_id
-            if isinstance(repository_id, RepositoryID)
-            else RepositoryID(repository_id)
-        )
-        res_cat = coerce_enum(SourceRecordCategory, record_category, field_name="record_category")
-        res_type = coerce_enum(SourceRecordType, record_type, field_name="record_type")
-        res_arr_loc = (
-            port_of_arrival_id
-            if (port_of_arrival_id is None or isinstance(port_of_arrival_id, LocationID))
-            else LocationID(port_of_arrival_id)
-        )
-        res_dep_loc = (
-            port_of_departure_id
-            if (port_of_departure_id is None or isinstance(port_of_departure_id, LocationID))
-            else LocationID(port_of_departure_id)
-        )
-        res_arrival = _deserialize_event_date(arrival_date, "arrival_date")
-
-        resolved_passengers: tuple[ManifestPassenger, ...] = tuple(
-            p if isinstance(p, ManifestPassenger) else ManifestPassenger.from_dict(p)
-            for p in passengers
-        )
-
-        resolved_audit = audit if audit is not None else AuditStamp.now()
-        resolved_media = [m if isinstance(m, MediaID) else MediaID(m) for m in (media_ids or [])]
-
-        return cls(
-            source_id=resolved_sid,
-            source_urn=resolved_urn,
-            record_category=res_cat,
-            record_type=res_type,
-            description=description.strip() if isinstance(description, str) else description,
-            repository_id=resolved_rep,
-            audit=resolved_audit,
-            media_ids=resolved_media,
-            associated_people=associated_people or [],
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
+            source_urn=_resolve_immigration_urn(source_urn),
+            record_category=record_category,
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
             port_of_arrival_raw=port_of_arrival_raw,
-            arrival_date=res_arrival,
+            arrival_date=coerce_event_date(arrival_date, "arrival_date"),
             manifest_locator=manifest_locator,
-            passengers=resolved_passengers,
-            port_of_arrival_id=res_arr_loc,
+            passengers=_coerce_passengers_tuple(passengers),
+            port_of_arrival_id=coerce_optional_id(port_of_arrival_id, LocationID),
             ship_name=ship_name,
             master_or_captain=master_or_captain,
             shipping_line=shipping_line,
             port_of_departure_raw=port_of_departure_raw,
-            port_of_departure_id=res_dep_loc,
+            port_of_departure_id=coerce_optional_id(port_of_departure_id, LocationID),
             list_number=list_number,
         )
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize ImmigrationManifestRecord to a dictionary."""
         data = super().to_dict()
-        data.update(
-            {
-                "record_type": self.record_type.value,
-                "port_of_arrival_raw": self.port_of_arrival_raw,
-                "arrival_date": self.arrival_date.to_dict(),
-                "manifest_locator": self.manifest_locator,
-                "passengers": [p.to_dict() for p in self.passengers],
-            }
-        )
-        if self.port_of_arrival_id is not None:
-            data["port_of_arrival_id"] = str(self.port_of_arrival_id)
-        if self.ship_name is not None:
-            data["ship_name"] = self.ship_name
-        if self.master_or_captain is not None:
-            data["master_or_captain"] = self.master_or_captain
-        if self.shipping_line is not None:
-            data["shipping_line"] = self.shipping_line
-        if self.port_of_departure_raw is not None:
-            data["port_of_departure_raw"] = self.port_of_departure_raw
-        if self.port_of_departure_id is not None:
-            data["port_of_departure_id"] = str(self.port_of_departure_id)
-        if self.list_number is not None:
-            data["list_number"] = self.list_number
+        data["passengers"] = [p.to_dict() for p in self.passengers]
         return data
 
     @classmethod
@@ -562,63 +550,17 @@ class ImmigrationManifestRecord(SourceRecord):
         """Deserialize a dictionary payload into an ImmigrationManifestRecord."""
         if not isinstance(data, dict):
             raise ModelFormatError("ImmigrationManifestRecord payload must be a dictionary.")
-
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        port_raw = data.get("port_of_arrival_raw")
-        raw_arrival = data.get("arrival_date")
-        locator = data.get("manifest_locator")
-        raw_passengers = data.get("passengers")
-
-        if not all(
-            (
-                sid,
-                raw_urn,
-                desc,
-                rep,
-                audit_payload,
-                port_raw,
-                raw_arrival,
-                locator,
-                raw_passengers,
-            )
-        ):
-            raise ModelFormatError(
-                "ImmigrationManifestRecord requires source_id, source_urn, description, "
-                "repository_id, audit, port_of_arrival_raw, arrival_date, manifest_locator, "
-                "and passengers."
-            )
-
-        if not isinstance(raw_passengers, (list, tuple)):
-            raise ModelFormatError(
-                "ImmigrationManifestRecord 'passengers' must be a list or tuple."
-            )
-
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError(
-                "ImmigrationManifestRecord audit must be an AuditStamp or dictionary."
-            )
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
+        _validate_manifest_dict_payload(data)
 
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
-            port_of_arrival_raw=str(port_raw),
-            arrival_date=cast(Any, raw_arrival),
-            manifest_locator=str(locator),
-            passengers=list(raw_passengers),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
+            port_of_arrival_raw=str(data["port_of_arrival_raw"]),
+            arrival_date=cast(Any, data["arrival_date"]),
+            manifest_locator=str(data["manifest_locator"]),
+            passengers=list(data["passengers"]),
             record_category=data.get("record_category", SourceRecordCategory.IMMIGRATION),
             record_type=data.get("record_type", SourceRecordType.PASSENGER_MANIFEST),
             port_of_arrival_id=data.get("port_of_arrival_id"),
@@ -628,12 +570,10 @@ class ImmigrationManifestRecord(SourceRecord):
             port_of_departure_raw=data.get("port_of_departure_raw"),
             port_of_departure_id=data.get("port_of_departure_id"),
             list_number=data.get("list_number"),
-            audit=audit_obj,
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
-            associated_people=[
-                AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
-            ],
-            tombstone=tombstone_obj,
+            associated_people=data.get("associated_people", []),
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:

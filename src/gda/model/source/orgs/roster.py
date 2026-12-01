@@ -6,13 +6,18 @@ Operational Role:
     Defines OrganizationRosterEntry (single member row on a printed or manuscript
     roster page) and OrganizationRosterRecord (extending EnumeratedRollRecord) for
     multi-member society directories, lodge rosters, choir rolls, and church
-    membership lists.
+    membership lists with guarded evolve() coercion.
+
+Classes:
+    OrganizationRosterEntry: Single enumerated member row on a roster page.
+    OrganizationRosterRecord: Evidentiary composite for an organization roster page.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import json
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar, Self
 
 from pydantic import ConfigDict, Field
@@ -26,13 +31,14 @@ from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.model.atom.id import IndividualID, OrganizationID, SourceID
 from gda.model.atom.urn import SourceURN
+from gda.model.base._coerce import coerce_model_enum, coerce_optional_id, parse_json_payload
 from gda.model.source.enumerated.base import (
     EnumeratedRollRecord,
     coerce_field_value,
     serialize_primitive_value,
 )
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 __all__ = [
     "OrganizationRosterEntry",
@@ -59,6 +65,11 @@ _ROSTER_RECORD_TYPES: frozenset[SourceRecordType] = frozenset(
 )
 
 
+# ==============================================================================
+# 1. COERCION & VALIDATION HELPERS
+# ==============================================================================
+
+
 def _coerce_org_field(field_name: str, field_type_str: str, value: Any) -> Any:
     """Coerce organization-specific atoms/enums before delegating to generic field coercion."""
     if value is None:
@@ -74,6 +85,29 @@ def _coerce_org_field(field_name: str, field_type_str: str, value: Any) -> Any:
     if field_name == "membership_status":
         return coerce_enum(MembershipStatus, value, field_name="membership_status")
     return coerce_field_value(field_type_str, value)
+
+
+def _coerce_roster_entries_tuple(
+    entries: Iterable[OrganizationRosterEntry | dict[str, Any]],
+) -> tuple[OrganizationRosterEntry, ...]:
+    """Coerce an iterable of OrganizationRosterEntry instances or dicts into a tuple."""
+    return tuple(
+        e if isinstance(e, OrganizationRosterEntry) else OrganizationRosterEntry.from_dict(e)
+        for e in entries
+    )
+
+
+_ROSTER_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "org_id": lambda v: coerce_optional_id(v, OrganizationID),
+    "org_category": lambda v: coerce_model_enum(OrganizationCategory, v, field_name="org_category"),
+    "entries": _coerce_roster_entries_tuple,
+}
+
+
+# ==============================================================================
+# 2. ORGANIZATION ROSTER ENTRY VALUE OBJECT
+# ==============================================================================
 
 
 @dataclass(
@@ -173,11 +207,7 @@ class OrganizationRosterEntry(IntrospectableMixin):
     @classmethod
     def from_json(cls, payload: str) -> Self:
         """Deserialize a JSON string directly into an OrganizationRosterEntry."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse {cls.__name__} JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, cls.__name__))
 
     def __str__(self) -> str:
         return f"Line {self.line_number}: {self.member_name_verbatim} ({self.entry_urn})"
@@ -187,6 +217,11 @@ class OrganizationRosterEntry(IntrospectableMixin):
             f"{self.__class__.__name__}(line_number={self.line_number!r}, "
             f"member_name_verbatim={self.member_name_verbatim!r}, entry_urn={self.entry_urn!r})"
         )
+
+
+# ==============================================================================
+# 3. ORGANIZATION ROSTER RECORD COMPOSITE
+# ==============================================================================
 
 
 @dataclass(
@@ -295,6 +330,15 @@ class OrganizationRosterRecord(EnumeratedRollRecord):
         """Return the count of populated member entries on this roster page."""
         return len(self.entries)
 
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce OrganizationRosterRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _ROSTER_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
+
     def get_entry(self, identifier: SourceURN | SourceID | str) -> OrganizationRosterEntry | None:
         """Retrieve a roster entry by either its SourceURN or its SourceID GUID."""
         target = str(identifier).strip()
@@ -350,12 +394,7 @@ class OrganizationRosterRecord(EnumeratedRollRecord):
                 raw_entries = data["entries"]
                 if not isinstance(raw_entries, (list, tuple)):
                     raise ModelFormatError(f"{cls.__name__} 'entries' must be a list or tuple.")
-                kwargs["entries"] = tuple(
-                    e
-                    if isinstance(e, OrganizationRosterEntry)
-                    else OrganizationRosterEntry.from_dict(e)
-                    for e in raw_entries
-                )
+                kwargs["entries"] = _coerce_roster_entries_tuple(raw_entries)
             else:
                 kwargs[f.name] = _coerce_org_field(f.name, str(f.type), data[f.name])
 

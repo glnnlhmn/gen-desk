@@ -6,29 +6,35 @@ Operational Role:
     Defines OrganizationMembershipRecord extending SourceRecord to capture primary
     documentary evidence of an individual's participation, initiation, ordination,
     office-holding, or membership standing within a voluntary association,
-    religious congregation, fraternal lodge, choir, or civic society.
+    religious congregation, fraternal lodge, choir, or civic society with guarded
+    evolve() coercion.
+
+Classes:
+    OrganizationMembershipRecord: Primary archival record for organizational affiliation.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.enums import coerce_enum
 from gda.core.enums.orgs import AffiliationType, MembershipStatus, OrganizationCategory
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.errors import ModelFormatError
 from gda.model.atom.id import IndividualID, MediaID, OrganizationID, RepositoryID, SourceID
-from gda.model.atom.urn import ArchivalURN, SourceURN
+from gda.model.atom.urn import ArchivalURN
+from gda.model.base._coerce import coerce_id, coerce_model_enum, coerce_optional_id
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate, TimePeriod
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import build_source_kwargs
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = [
     "OrganizationMembershipRecord",
@@ -44,6 +50,80 @@ _ORG_SOURCE_CATEGORIES: frozenset[SourceRecordCategory] = frozenset(
         SourceRecordCategory.OTHER,
     }
 )
+
+
+# ==============================================================================
+# 1. COERCION & VALIDATION HELPERS
+# ==============================================================================
+
+
+def _coerce_optional_period(raw: Any) -> TimePeriod | None:
+    """Coerce a TimePeriod instance or populated dict into TimePeriod | None."""
+    if isinstance(raw, TimePeriod):
+        return raw
+    if isinstance(raw, dict) and (
+        raw.get("start_date") is not None or raw.get("end_date") is not None
+    ):
+        return TimePeriod.from_dict(raw)
+    return None
+
+
+def _validate_membership_fields(record: OrganizationMembershipRecord) -> None:
+    """Enforce category bounds and verbatim organization name hygiene."""
+    cls_name = record.__class__.__name__
+    if record.record_category not in record.ALLOWED_CATEGORIES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category in "
+            f"{sorted(c.value for c in record.ALLOWED_CATEGORIES)}, "
+            f"got '{record.record_category.value}'."
+        )
+    clean_org_name = record.organization_name_raw.strip()
+    if not clean_org_name:
+        raise ModelFormatError(f"{cls_name} 'organization_name_raw' cannot be empty or whitespace.")
+    if clean_org_name != record.organization_name_raw:
+        object.__setattr__(record, "organization_name_raw", clean_org_name)
+
+
+def _validate_membership_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys and audit structure on raw OrganizationMembershipRecord dicts."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "individual_id",
+        "organization_name_raw",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "OrganizationMembershipRecord requires source_id, source_urn, description, "
+            "repository_id, audit, individual_id, and organization_name_raw."
+        )
+    if not isinstance(data.get("audit"), (AuditStamp, dict)):
+        raise ModelFormatError(
+            "OrganizationMembershipRecord audit must be an AuditStamp or dictionary."
+        )
+
+
+_MEMBERSHIP_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "individual_id": lambda v: coerce_id(v, IndividualID),
+    "org_id": lambda v: coerce_optional_id(v, OrganizationID),
+    "org_category": lambda v: coerce_model_enum(OrganizationCategory, v, field_name="org_category"),
+    "affiliation_type": lambda v: coerce_model_enum(
+        AffiliationType, v, field_name="affiliation_type"
+    ),
+    "membership_status": lambda v: coerce_model_enum(
+        MembershipStatus, v, field_name="membership_status"
+    ),
+    "membership_period": _coerce_optional_period,
+}
+
+
+# ==============================================================================
+# 2. ORGANIZATION MEMBERSHIP SOURCE RECORD
+# ==============================================================================
 
 
 @dataclass(
@@ -108,21 +188,7 @@ class OrganizationMembershipRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce category bounds and verbatim organization name hygiene."""
         super().__post_init__()
-
-        if self.record_category not in self.ALLOWED_CATEGORIES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category in "
-                f"{sorted(c.value for c in self.ALLOWED_CATEGORIES)}, "
-                f"got '{self.record_category.value}'."
-            )
-
-        clean_org_name = self.organization_name_raw.strip()
-        if not clean_org_name:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} 'organization_name_raw' cannot be empty or whitespace."
-            )
-        if clean_org_name != self.organization_name_raw:
-            object.__setattr__(self, "organization_name_raw", clean_org_name)
+        _validate_membership_fields(self)
 
     @property
     def date_joined(self) -> EventDate | None:
@@ -133,6 +199,15 @@ class OrganizationMembershipRecord(SourceRecord):
     def date_ended(self) -> EventDate | None:
         """Convenience accessor for demit/termination date from membership_period."""
         return self.membership_period.end_date if self.membership_period is not None else None
+
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce OrganizationMembershipRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _MEMBERSHIP_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     @classmethod
     def create(  # type: ignore[override]
@@ -151,142 +226,64 @@ class OrganizationMembershipRecord(SourceRecord):
         membership_status: MembershipStatus | str = MembershipStatus.ACTIVE,
         role_or_title_raw: str | None = None,
         degree_or_rank_raw: str | None = None,
-        membership_period: TimePeriod | None = None,
+        membership_period: TimePeriod | dict[str, Any] | None = None,
         dues_or_contribution_raw: str | None = None,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> OrganizationMembershipRecord:
         """Factory constructor instantiating a validated OrganizationMembershipRecord."""
-        resolved_sid = source_id if isinstance(source_id, SourceID) else SourceID(source_id)
-        resolved_urn = (
-            source_urn if isinstance(source_urn, ArchivalURN) else SourceURN(str(source_urn))
-        )
-        resolved_rep = (
-            repository_id
-            if isinstance(repository_id, RepositoryID)
-            else RepositoryID(repository_id)
-        )
-        resolved_ind = (
-            individual_id
-            if isinstance(individual_id, IndividualID)
-            else IndividualID(individual_id)
-        )
-        resolved_org_id = (
-            org_id
-            if (org_id is None or isinstance(org_id, OrganizationID))
-            else OrganizationID(org_id)
-        )
-
-        res_cat = coerce_enum(SourceRecordCategory, record_category, field_name="record_category")
-        res_type = coerce_enum(SourceRecordType, record_type, field_name="record_type")
-        res_org_cat = coerce_enum(OrganizationCategory, org_category, field_name="org_category")
-        res_aff = coerce_enum(AffiliationType, affiliation_type, field_name="affiliation_type")
-        res_status = coerce_enum(
-            MembershipStatus, membership_status, field_name="membership_status"
-        )
-
-        resolved_audit = audit if audit is not None else AuditStamp.now()
-        resolved_media = [m if isinstance(m, MediaID) else MediaID(m) for m in (media_ids or [])]
-
-        return cls(
-            source_id=resolved_sid,
-            source_urn=resolved_urn,
-            record_category=res_cat,
-            record_type=res_type,
-            description=description.strip() if isinstance(description, str) else description,
-            repository_id=resolved_rep,
-            audit=resolved_audit,
-            media_ids=resolved_media,
-            associated_people=associated_people or [],
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
+            source_urn=source_urn,
+            record_category=record_category,
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
-            individual_id=resolved_ind,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
+            individual_id=coerce_id(individual_id, IndividualID),
             organization_name_raw=organization_name_raw,
-            org_id=resolved_org_id,
-            org_category=res_org_cat,
-            affiliation_type=res_aff,
-            membership_status=res_status,
+            org_id=coerce_optional_id(org_id, OrganizationID),
+            org_category=coerce_model_enum(
+                OrganizationCategory, org_category, field_name="org_category"
+            ),
+            affiliation_type=coerce_model_enum(
+                AffiliationType, affiliation_type, field_name="affiliation_type"
+            ),
+            membership_status=coerce_model_enum(
+                MembershipStatus, membership_status, field_name="membership_status"
+            ),
             role_or_title_raw=role_or_title_raw,
             degree_or_rank_raw=degree_or_rank_raw,
-            membership_period=membership_period,
+            membership_period=_coerce_optional_period(membership_period),
             dues_or_contribution_raw=dues_or_contribution_raw,
         )
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize OrganizationMembershipRecord to a dictionary."""
-        data = super().to_dict()
-        data.update(
-            {
-                "record_type": self.record_type.value,
-                "individual_id": str(self.individual_id),
-                "organization_name_raw": self.organization_name_raw,
-                "org_category": self.org_category.value,
-                "affiliation_type": self.affiliation_type.value,
-                "membership_status": self.membership_status.value,
-            }
-        )
-        if self.org_id is not None:
-            data["org_id"] = str(self.org_id)
-        if self.role_or_title_raw is not None:
-            data["role_or_title_raw"] = self.role_or_title_raw
-        if self.degree_or_rank_raw is not None:
-            data["degree_or_rank_raw"] = self.degree_or_rank_raw
-        if self.membership_period is not None:
-            data["membership_period"] = self.membership_period.to_dict()
-        if self.dues_or_contribution_raw is not None:
-            data["dues_or_contribution_raw"] = self.dues_or_contribution_raw
-        return data
+        return super().to_dict()
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> OrganizationMembershipRecord:
         """Deserialize a dictionary payload into an OrganizationMembershipRecord."""
         if not isinstance(data, dict):
             raise ModelFormatError("OrganizationMembershipRecord payload must be a dictionary.")
-
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        ind_id = data.get("individual_id")
-        org_name = data.get("organization_name_raw")
-
-        if not all((sid, raw_urn, desc, rep, audit_payload, ind_id, org_name)):
-            raise ModelFormatError(
-                "OrganizationMembershipRecord requires source_id, source_urn, description, "
-                "repository_id, audit, individual_id, and organization_name_raw."
-            )
-
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError(
-                "OrganizationMembershipRecord audit must be an AuditStamp or dictionary."
-            )
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
-
-        raw_period = data.get("membership_period")
-        resolved_period: TimePeriod | None = None
-        if isinstance(raw_period, TimePeriod):
-            resolved_period = raw_period
-        elif isinstance(raw_period, dict) and (
-            raw_period.get("start_date") is not None or raw_period.get("end_date") is not None
-        ):
-            resolved_period = TimePeriod.from_dict(raw_period)
+        _validate_membership_dict_payload(data)
 
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
-            individual_id=str(ind_id),
-            organization_name_raw=str(org_name),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
+            individual_id=str(data["individual_id"]),
+            organization_name_raw=str(data["organization_name_raw"]),
             record_category=data.get("record_category", SourceRecordCategory.FRATERNAL),
             record_type=data.get("record_type", SourceRecordType.LODGE_RECORD),
             org_id=data.get("org_id"),
@@ -295,14 +292,12 @@ class OrganizationMembershipRecord(SourceRecord):
             membership_status=data.get("membership_status", MembershipStatus.ACTIVE),
             role_or_title_raw=data.get("role_or_title_raw"),
             degree_or_rank_raw=data.get("degree_or_rank_raw"),
-            membership_period=resolved_period,
+            membership_period=data.get("membership_period"),
             dues_or_contribution_raw=data.get("dues_or_contribution_raw"),
-            audit=audit_obj,
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
-            associated_people=[
-                AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
-            ],
-            tombstone=tombstone_obj,
+            associated_people=data.get("associated_people", []),
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:

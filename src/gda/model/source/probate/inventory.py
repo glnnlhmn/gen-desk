@@ -6,36 +6,45 @@ Operational Role:
     Defines InventoryLineItem (single appraised chattel or real property row),
     ProbateLedgerEntry (single receipt, creditor claim paid, or heir distribution row),
     and EstateInventoryRecord (extending SourceRecord) for collection-wide estate
-    inventories and administration accounts with flatten_items() and
-    flatten_ledger_entries() tabular projections (aligned with
-    schemas/sources/probate_record.schema.json).
+    inventories and administration accounts with flatten_items(),
+    flatten_ledger_entries(), and guarded evolve() coercion.
+
+Classes:
+    InventoryLineItem: Single appraised real or personal property row.
+    ProbateLedgerEntry: Single receipt, debt paid, or distribution row.
+    EstateInventoryRecord: Collection-wide estate inventory or account record.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.enums import coerce_enum
 from gda.core.enums.probate import EstatePropertyCategory, ProbateLedgerEntryKind
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.core.types import URN_REGEXES
 from gda.model.atom.id import IndividualID, LocationID, MediaID, RepositoryID, SourceID
-from gda.model.atom.urn import ArchivalURN, SourceURN
+from gda.model.atom.urn import ArchivalURN
+from gda.model.base._coerce import (
+    coerce_model_enum,
+    coerce_optional_id,
+    parse_json_payload,
+)
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import build_source_kwargs, coerce_optional_event_date
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
     "EstateInventoryRecord",
@@ -43,7 +52,6 @@ __all__ = [
     "ProbateLedgerEntry",
 ]
 
-# Allowed category and record type sets for estate inventories and accounts
 _INVENTORY_CATEGORIES: frozenset[SourceRecordCategory] = frozenset(
     {
         SourceRecordCategory.PROBATE,
@@ -63,12 +71,12 @@ _WILL_URN_PATTERN: re.Pattern[str] = URN_REGEXES["WILL"]
 
 
 # ==============================================================================
-# 1. COERCION & NORMALIZATION HELPERS
+# 1. COERCION & VALIDATION HELPERS
 # ==============================================================================
 
 
 def _resolve_probate_urn(raw: ArchivalURN | str) -> ArchivalURN:
-    """Coerce a raw URN string into ArchivalURN (URN:WILL:...) or SourceURN (URN:SRC:...)."""
+    """Coerce a raw URN string into ArchivalURN (URN:WILL:...) or SourceURN."""
     if isinstance(raw, ArchivalURN):
         return raw
     token = str(raw).strip()
@@ -79,46 +87,20 @@ def _resolve_probate_urn(raw: ArchivalURN | str) -> ArchivalURN:
                 "Must match 'URN:WILL:<YEAR>:<JURISDICTION>:<LOCATOR>'."
             )
         return ArchivalURN(token)
-    return SourceURN(token)
-
-
-def _deserialize_event_date(raw: Any, field_name: str) -> EventDate:
-    """Coerce an EventDate instance, dictionary, or compact date string."""
-    if isinstance(raw, EventDate):
-        return raw
-    if isinstance(raw, (dict, str)):
-        return EventDate.from_dict(raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected EventDate, dict, or str.")
-
-
-def _opt_event_date(raw: Any, field_name: str) -> EventDate | None:
-    """Coerce an optional EventDate input or return None when absent."""
-    return _deserialize_event_date(raw, field_name) if raw is not None else None
-
-
-def _parse_probate_enum[E](enum_cls: type[E], raw: Any, field_name: str) -> E:
-    """Resolve a probate StrEnum by instance, exact value, or uppercase member name."""
-    try:
-        return coerce_enum(enum_cls, raw, field_name=field_name)  # type: ignore[type-var]
-    except ModelFormatError as err:
-        raise ModelFormatError(f"Invalid {field_name} value: '{raw}'.") from err
-
-
-def _coerce_id[TID](val: TID | str, id_cls: type[TID]) -> TID:
-    """Coerce a required typed ID or string token into id_cls."""
-    return val if isinstance(val, id_cls) else id_cls(val)  # type: ignore[call-arg]
-
-
-def _opt_id[TID](val: TID | str | None, id_cls: type[TID]) -> TID | None:
-    """Coerce an optional typed ID or string token into id_cls, or return None."""
-    if val is None:
-        return None
-    return val if isinstance(val, id_cls) else id_cls(val)  # type: ignore[call-arg]
+    return ArchivalURN.parse(token)
 
 
 def _opt_float(val: float | int | None) -> float | None:
     """Convert an optional numeric value to float or return None."""
     return float(val) if val is not None else None
+
+
+def _normalize_currency_code(raw: str) -> str:
+    """Validate and uppercase a 3-letter alphabetic currency code."""
+    clean = raw.strip().upper()
+    if len(clean) != 3 or not clean.isalpha():
+        raise ModelFormatError(f"Invalid currency_code '{raw}': must be 3 alphabetic letters.")
+    return clean
 
 
 def _coerce_items_tuple(
@@ -143,11 +125,89 @@ def _coerce_ledger_tuple(
     )
 
 
-def _coerce_media_list(media_ids: Iterable[MediaID | str] | None) -> list[MediaID]:
-    """Hydrate an optional sequence of MediaID instances or strings into a list."""
-    if not media_ids:
-        return []
-    return [m if isinstance(m, MediaID) else MediaID(m) for m in media_ids]
+def _validate_unique_line_numbers(
+    rows: Iterable[InventoryLineItem | ProbateLedgerEntry],
+    label: str,
+) -> None:
+    """Enforce unique 1-based line_number across inventory items or ledger entries."""
+    seen: set[int] = set()
+    for row in rows:
+        if row.line_number in seen:
+            raise ModelFormatError(
+                f"Duplicate {label} line_number {row.line_number} within record."
+            )
+        seen.add(row.line_number)
+
+
+def _validate_inventory_record_fields(record: EstateInventoryRecord) -> None:
+    """Enforce category, record_type, required strings, currency, and unique lines."""
+    cls_name = record.__class__.__name__
+    if record.record_category not in record.ALLOWED_CATEGORIES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category in "
+            f"{sorted(c.value for c in record.ALLOWED_CATEGORIES)}, "
+            f"got '{record.record_category.value}'."
+        )
+    if record.record_type not in record.ALLOWED_RECORD_TYPES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_type in "
+            f"{sorted(t.value for t in record.ALLOWED_RECORD_TYPES)}, "
+            f"got '{record.record_type.value}'."
+        )
+    for field_name in ("court_name", "filing_locator", "decedent_name_raw"):
+        raw_val: str = getattr(record, field_name)
+        cleaned = raw_val.strip()
+        if not cleaned:
+            raise ModelFormatError(f"{cls_name} '{field_name}' cannot be empty or whitespace.")
+        if cleaned != raw_val:
+            object.__setattr__(record, field_name, cleaned)
+
+    clean_curr = _normalize_currency_code(record.currency_code)
+    if clean_curr != record.currency_code:
+        object.__setattr__(record, "currency_code", clean_curr)
+
+    _validate_unique_line_numbers(record.items, "InventoryLineItem")
+    _validate_unique_line_numbers(record.ledger_entries, "ProbateLedgerEntry")
+
+
+def _validate_inventory_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys, audit structure, and list containers on raw dicts."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "court_name",
+        "filing_locator",
+        "decedent_name_raw",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "EstateInventoryRecord requires source_id, source_urn, description, repository_id, "
+            "audit, court_name, filing_locator, and decedent_name_raw."
+        )
+    if not isinstance(data.get("audit"), (AuditStamp, dict)):
+        raise ModelFormatError("EstateInventoryRecord audit must be an AuditStamp or dictionary.")
+    if not isinstance(data.get("items", []), (list, tuple)):
+        raise ModelFormatError("EstateInventoryRecord 'items' must be a list or tuple.")
+    if not isinstance(data.get("ledger_entries", []), (list, tuple)):
+        raise ModelFormatError("EstateInventoryRecord 'ledger_entries' must be a list or tuple.")
+
+
+_INVENTORY_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "source_urn": _resolve_probate_urn,
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "court_location_id": lambda v: coerce_optional_id(v, LocationID),
+    "decedent_id": lambda v: coerce_optional_id(v, IndividualID),
+    "parent_probate_source_id": lambda v: coerce_optional_id(v, SourceID),
+    "date_appraised_or_accounted": lambda v: coerce_optional_event_date(
+        v, "date_appraised_or_accounted"
+    ),
+    "total_appraised_value_numeric": _opt_float,
+    "items": _coerce_items_tuple,
+    "ledger_entries": _coerce_ledger_tuple,
+}
 
 
 # ==============================================================================
@@ -205,11 +265,7 @@ class InventoryLineItem(IntrospectableMixin):
         if clean_desc != self.item_description_raw:
             object.__setattr__(self, "item_description_raw", clean_desc)
 
-        clean_curr = self.currency_code.strip().upper()
-        if len(clean_curr) != 3 or not clean_curr.isalpha():
-            raise ModelFormatError(
-                f"Invalid currency_code '{self.currency_code}': must be 3 alphabetic letters."
-            )
+        clean_curr = _normalize_currency_code(self.currency_code)
         if clean_curr != self.currency_code:
             object.__setattr__(self, "currency_code", clean_curr)
 
@@ -228,8 +284,8 @@ class InventoryLineItem(IntrospectableMixin):
         return cls(
             line_number=line_number,
             item_description_raw=item_description_raw,
-            property_category=_parse_probate_enum(
-                EstatePropertyCategory, property_category, "EstatePropertyCategory"
+            property_category=coerce_model_enum(
+                EstatePropertyCategory, property_category, field_name="EstatePropertyCategory"
             ),
             appraised_value_raw=appraised_value_raw,
             appraised_value_numeric=_opt_float(appraised_value_numeric),
@@ -281,11 +337,7 @@ class InventoryLineItem(IntrospectableMixin):
     @classmethod
     def from_json(cls, payload: str) -> InventoryLineItem:
         """Deserialize a JSON string directly into an InventoryLineItem."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse InventoryLineItem JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, cls.__name__))
 
     def __str__(self) -> str:
         return f"Line {self.line_number}: {self.item_description_raw}"
@@ -356,10 +408,10 @@ class ProbateLedgerEntry(IntrospectableMixin):
         return cls(
             line_number=line_number,
             party_name_raw=party_name_raw,
-            entry_kind=_parse_probate_enum(
-                ProbateLedgerEntryKind, entry_kind, "ProbateLedgerEntryKind"
+            entry_kind=coerce_model_enum(
+                ProbateLedgerEntryKind, entry_kind, field_name="ProbateLedgerEntryKind"
             ),
-            party_id=_opt_id(party_id, IndividualID),
+            party_id=coerce_optional_id(party_id, IndividualID),
             purpose_raw=purpose_raw,
             amount_raw=amount_raw,
             amount_numeric=_opt_float(amount_numeric),
@@ -410,13 +462,7 @@ class ProbateLedgerEntry(IntrospectableMixin):
     @classmethod
     def from_json(cls, payload: str) -> ProbateLedgerEntry:
         """Deserialize a JSON string directly into a ProbateLedgerEntry."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(
-                f"Failed to parse ProbateLedgerEntry JSON string: {exc}"
-            ) from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, cls.__name__))
 
     def __str__(self) -> str:
         return f"Line {self.line_number}: {self.party_name_raw} [{self.entry_kind.value}]"
@@ -511,54 +557,7 @@ class EstateInventoryRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce category, record_type, required strings, currency, and line uniqueness."""
         super().__post_init__()
-
-        if self.record_category not in self.ALLOWED_CATEGORIES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category in "
-                f"{sorted(c.value for c in self.ALLOWED_CATEGORIES)}, "
-                f"got '{self.record_category.value}'."
-            )
-
-        if self.record_type not in self.ALLOWED_RECORD_TYPES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_type in "
-                f"{sorted(t.value for t in self.ALLOWED_RECORD_TYPES)}, "
-                f"got '{self.record_type.value}'."
-            )
-
-        for field_name in ("court_name", "filing_locator", "decedent_name_raw"):
-            raw_val = getattr(self, field_name)
-            cleaned = raw_val.strip()
-            if not cleaned:
-                raise ModelFormatError(
-                    f"{self.__class__.__name__} '{field_name}' cannot be empty or whitespace."
-                )
-            if cleaned != raw_val:
-                object.__setattr__(self, field_name, cleaned)
-
-        clean_curr = self.currency_code.strip().upper()
-        if len(clean_curr) != 3 or not clean_curr.isalpha():
-            raise ModelFormatError(
-                f"Invalid currency_code '{self.currency_code}': must be 3 alphabetic letters."
-            )
-        if clean_curr != self.currency_code:
-            object.__setattr__(self, "currency_code", clean_curr)
-
-        seen_item_lines: set[int] = set()
-        for item in self.items:
-            if item.line_number in seen_item_lines:
-                raise ModelFormatError(
-                    f"Duplicate InventoryLineItem line_number {item.line_number} within record."
-                )
-            seen_item_lines.add(item.line_number)
-
-        seen_ledger_lines: set[int] = set()
-        for entry in self.ledger_entries:
-            if entry.line_number in seen_ledger_lines:
-                raise ModelFormatError(
-                    f"Duplicate ProbateLedgerEntry line_number {entry.line_number} within record."
-                )
-            seen_ledger_lines.add(entry.line_number)
+        _validate_inventory_record_fields(self)
 
     @property
     def item_count(self) -> int:
@@ -579,9 +578,18 @@ class EstateInventoryRecord(SourceRecord):
             if item.appraised_value_numeric is not None
         )
 
-    def flatten_items(self) -> tuple[dict[str, Any], ...]:
-        """Flatten estate header context with each inventory item for tabular indexing."""
-        header: dict[str, Any] = {
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce EstateInventoryRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _INVENTORY_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
+
+    def _header_context(self) -> dict[str, Any]:
+        """Build shared estate header fields for tabular row flattening."""
+        return {
             "source_id": str(self.source_id),
             "source_urn": str(self.source_urn),
             "record_category": self.record_category.value,
@@ -594,23 +602,15 @@ class EstateInventoryRecord(SourceRecord):
                 str(self.parent_probate_source_id) if self.parent_probate_source_id else None
             ),
         }
+
+    def flatten_items(self) -> tuple[dict[str, Any], ...]:
+        """Flatten estate header context with each inventory item for tabular indexing."""
+        header = self._header_context()
         return tuple({**header, **item.to_dict()} for item in self.items)
 
     def flatten_ledger_entries(self) -> tuple[dict[str, Any], ...]:
         """Flatten estate header context with each accounting ledger entry for FAN-club indexing."""
-        header: dict[str, Any] = {
-            "source_id": str(self.source_id),
-            "source_urn": str(self.source_urn),
-            "record_category": self.record_category.value,
-            "record_type": self.record_type.value,
-            "court_name": self.court_name,
-            "filing_locator": self.filing_locator,
-            "decedent_name_raw": self.decedent_name_raw,
-            "decedent_id": str(self.decedent_id) if self.decedent_id else None,
-            "parent_probate_source_id": (
-                str(self.parent_probate_source_id) if self.parent_probate_source_id else None
-            ),
-        }
+        header = self._header_context()
         return tuple({**header, **entry.to_dict()} for entry in self.ledger_entries)
 
     @classmethod
@@ -631,44 +631,41 @@ class EstateInventoryRecord(SourceRecord):
         decedent_id: IndividualID | str | None = None,
         parent_probate_source_id: SourceID | str | None = None,
         date_appraised_or_accounted: EventDate | dict[str, Any] | str | None = None,
-        appraisers_or_administrators: list[str] | tuple[str, ...] | None = None,
+        appraisers_or_administrators: Iterable[str] | None = None,
         total_appraised_value_raw: str | None = None,
         total_appraised_value_numeric: float | int | None = None,
         currency_code: str = "USD",
-        items: list[InventoryLineItem | dict[str, Any]]
-        | tuple[InventoryLineItem, ...]
-        | None = None,
-        ledger_entries: (
-            list[ProbateLedgerEntry | dict[str, Any]] | tuple[ProbateLedgerEntry, ...] | None
-        ) = None,
+        items: Iterable[InventoryLineItem | dict[str, Any]] | None = None,
+        ledger_entries: Iterable[ProbateLedgerEntry | dict[str, Any]] | None = None,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> EstateInventoryRecord:
         """Factory constructor instantiating a validated EstateInventoryRecord."""
-        return cls(
-            source_id=_coerce_id(source_id, SourceID),
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
             source_urn=_resolve_probate_urn(source_urn),
-            record_category=coerce_enum(
-                SourceRecordCategory, record_category, field_name="record_category"
-            ),
-            record_type=coerce_enum(SourceRecordType, record_type, field_name="record_type"),
-            description=description.strip(),
-            repository_id=_coerce_id(repository_id, RepositoryID),
-            audit=audit or AuditStamp.now(),
-            media_ids=_coerce_media_list(media_ids),
-            associated_people=associated_people or [],
+            record_category=record_category,
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
             court_name=court_name,
             filing_locator=filing_locator,
             decedent_name_raw=decedent_name_raw,
-            court_location_id=_opt_id(court_location_id, LocationID),
+            court_location_id=coerce_optional_id(court_location_id, LocationID),
             estate_file_number=estate_file_number,
             book_and_page=book_and_page,
-            decedent_id=_opt_id(decedent_id, IndividualID),
-            parent_probate_source_id=_opt_id(parent_probate_source_id, SourceID),
-            date_appraised_or_accounted=_opt_event_date(
+            decedent_id=coerce_optional_id(decedent_id, IndividualID),
+            parent_probate_source_id=coerce_optional_id(parent_probate_source_id, SourceID),
+            date_appraised_or_accounted=coerce_optional_event_date(
                 date_appraised_or_accounted, "date_appraised_or_accounted"
             ),
             appraisers_or_administrators=tuple(appraisers_or_administrators or ()),
@@ -692,53 +689,16 @@ class EstateInventoryRecord(SourceRecord):
         """Deserialize a dictionary payload into an EstateInventoryRecord."""
         if not isinstance(data, dict):
             raise ModelFormatError("EstateInventoryRecord payload must be a dictionary.")
-
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        court_name = data.get("court_name")
-        locator = data.get("filing_locator")
-        decedent = data.get("decedent_name_raw")
-
-        if not all((sid, raw_urn, desc, rep, audit_payload, court_name, locator, decedent)):
-            raise ModelFormatError(
-                "EstateInventoryRecord requires source_id, source_urn, description, repository_id, "
-                "audit, court_name, filing_locator, and decedent_name_raw."
-            )
-
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError(
-                "EstateInventoryRecord audit must be an AuditStamp or dictionary."
-            )
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
-
-        raw_items = data.get("items", [])
-        if not isinstance(raw_items, (list, tuple)):
-            raise ModelFormatError("EstateInventoryRecord 'items' must be a list or tuple.")
-
-        raw_ledger = data.get("ledger_entries", [])
-        if not isinstance(raw_ledger, (list, tuple)):
-            raise ModelFormatError(
-                "EstateInventoryRecord 'ledger_entries' must be a list or tuple."
-            )
+        _validate_inventory_dict_payload(data)
 
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
-            court_name=str(court_name),
-            filing_locator=str(locator),
-            decedent_name_raw=str(decedent),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
+            court_name=str(data["court_name"]),
+            filing_locator=str(data["filing_locator"]),
+            decedent_name_raw=str(data["decedent_name_raw"]),
             record_category=data.get("record_category", SourceRecordCategory.PROBATE),
             record_type=data.get("record_type", SourceRecordType.ESTATE_INVENTORY),
             court_location_id=data.get("court_location_id"),
@@ -751,14 +711,12 @@ class EstateInventoryRecord(SourceRecord):
             total_appraised_value_raw=data.get("total_appraised_value_raw"),
             total_appraised_value_numeric=data.get("total_appraised_value_numeric"),
             currency_code=str(data.get("currency_code", "USD")),
-            items=list(raw_items),
-            ledger_entries=list(raw_ledger),
-            audit=audit_obj,
+            items=list(data.get("items", [])),
+            ledger_entries=list(data.get("ledger_entries", [])),
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
-            associated_people=[
-                AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
-            ],
-            tombstone=tombstone_obj,
+            associated_people=data.get("associated_people", []),
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:

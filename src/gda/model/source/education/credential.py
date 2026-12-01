@@ -5,32 +5,41 @@ Historical academic diplomas, graduation certificates, yearbooks, and school tra
 Operational Role:
     Defines AcademicCredentialRecord (extending SourceRecord) to capture primary
     documentary evidence from school diplomas, graduation certificates, commencement
-    programs, yearbook pages, class rosters, and transcript reports (aligned with
-    schemas/sources/academic_credential.schema.json).
+    programs, yearbook pages, class rosters, and transcript reports with guarded
+    evolve() coercion.
+
+Classes:
+    AcademicCredentialRecord: Primary archival record for academic credentials.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar, cast
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.enums import coerce_enum
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.enums.vital import EducationLevel
 from gda.core.errors import ModelFormatError
 from gda.core.types import URN_REGEXES
 from gda.model.atom.id import IndividualID, LocationID, MediaID, RepositoryID, SourceID
-from gda.model.atom.urn import ArchivalURN, SourceURN
+from gda.model.atom.urn import ArchivalURN
+from gda.model.base._coerce import (
+    coerce_model_enum,
+    coerce_optional_enum,
+    coerce_optional_id,
+)
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import build_source_kwargs, coerce_event_date
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "AcademicCredentialRecord",
@@ -56,8 +65,13 @@ _EDUCATION_RECORD_TYPES: frozenset[SourceRecordType] = frozenset(
 _DIPLOMA_URN_PATTERN: re.Pattern[str] = URN_REGEXES["DIPLOMA"]
 
 
+# ==============================================================================
+# 1. COERCION & VALIDATION HELPERS
+# ==============================================================================
+
+
 def _resolve_diploma_urn(raw: ArchivalURN | str) -> ArchivalURN:
-    """Coerce a raw URN string into ArchivalURN (URN:DIPLOMA:...) or SourceURN (URN:SRC:...)."""
+    """Coerce a raw URN string into ArchivalURN (URN:DIPLOMA:...) or SourceURN."""
     if isinstance(raw, ArchivalURN):
         return raw
     token = str(raw).strip()
@@ -68,24 +82,72 @@ def _resolve_diploma_urn(raw: ArchivalURN | str) -> ArchivalURN:
                 "Must match 'URN:DIPLOMA:<YEAR>:<JURISDICTION>:<LOCATOR>'."
             )
         return ArchivalURN(token)
-    return SourceURN(token)
+    return ArchivalURN.parse(token)
 
 
-def _deserialize_event_date(raw: Any, field_name: str) -> EventDate:
-    """Coerce an EventDate instance, dictionary, or compact date string."""
-    if isinstance(raw, EventDate):
-        return raw
-    if isinstance(raw, (dict, str)):
-        return EventDate.from_dict(raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected EventDate, dict, or str.")
+def _validate_credential_fields(record: AcademicCredentialRecord) -> None:
+    """Enforce category, record_type, and required string hygiene."""
+    cls_name = record.__class__.__name__
+    if record.record_category not in record.ALLOWED_CATEGORIES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category in "
+            f"{sorted(c.value for c in record.ALLOWED_CATEGORIES)}, "
+            f"got '{record.record_category.value}'."
+        )
+    if record.record_type not in record.ALLOWED_RECORD_TYPES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_type in "
+            f"{sorted(t.value for t in record.ALLOWED_RECORD_TYPES)}, "
+            f"got '{record.record_type.value}'."
+        )
+    for field_name in ("institution_name_raw", "subject_name_raw"):
+        raw_val: str = getattr(record, field_name)
+        cleaned = raw_val.strip()
+        if not cleaned:
+            raise ModelFormatError(f"{cls_name} '{field_name}' cannot be empty or whitespace.")
+        if cleaned != raw_val:
+            object.__setattr__(record, field_name, cleaned)
 
 
-def _parse_education_level(raw: EducationLevel | str) -> EducationLevel:
-    """Resolve EducationLevel by enum instance, exact value, or uppercase member name."""
-    try:
-        return coerce_enum(EducationLevel, raw, field_name="education_level")
-    except ModelFormatError as err:
-        raise ModelFormatError(f"Invalid EducationLevel value: '{raw}'.") from err
+def _validate_credential_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys and audit structure on raw AcademicCredentialRecord dicts."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "institution_name_raw",
+        "subject_name_raw",
+        "date_issued_or_published",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "AcademicCredentialRecord requires source_id, source_urn, description, "
+            "repository_id, audit, institution_name_raw, subject_name_raw, and "
+            "date_issued_or_published."
+        )
+    if not isinstance(data.get("audit"), (AuditStamp, dict)):
+        raise ModelFormatError(
+            "AcademicCredentialRecord audit must be an AuditStamp or dictionary."
+        )
+
+
+_CREDENTIAL_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "source_urn": _resolve_diploma_urn,
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "date_issued_or_published": lambda v: coerce_event_date(v, "date_issued_or_published"),
+    "education_level": lambda v: coerce_optional_enum(
+        EducationLevel, v, field_name="education_level"
+    ),
+    "institution_location_id": lambda v: coerce_optional_id(v, LocationID),
+    "subject_id": lambda v: coerce_optional_id(v, IndividualID),
+}
+
+
+# ==============================================================================
+# 2. ACADEMIC CREDENTIAL SOURCE RECORD
+# ==============================================================================
 
 
 @dataclass(
@@ -157,30 +219,16 @@ class AcademicCredentialRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce category, record_type, and required string hygiene."""
         super().__post_init__()
+        _validate_credential_fields(self)
 
-        if self.record_category not in self.ALLOWED_CATEGORIES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category in "
-                f"{sorted(c.value for c in self.ALLOWED_CATEGORIES)}, "
-                f"got '{self.record_category.value}'."
-            )
-
-        if self.record_type not in self.ALLOWED_RECORD_TYPES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_type in "
-                f"{sorted(t.value for t in self.ALLOWED_RECORD_TYPES)}, "
-                f"got '{self.record_type.value}'."
-            )
-
-        for field_name in ("institution_name_raw", "subject_name_raw"):
-            raw_val = getattr(self, field_name)
-            cleaned = raw_val.strip()
-            if not cleaned:
-                raise ModelFormatError(
-                    f"{self.__class__.__name__} '{field_name}' cannot be empty or whitespace."
-                )
-            if cleaned != raw_val:
-                object.__setattr__(self, field_name, cleaned)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce AcademicCredentialRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _CREDENTIAL_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     @classmethod
     def create(  # type: ignore[override]
@@ -203,53 +251,35 @@ class AcademicCredentialRecord(SourceRecord):
         page_or_plate: str | None = None,
         credential_note: str | None = None,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> AcademicCredentialRecord:
         """Factory constructor instantiating a validated AcademicCredentialRecord."""
-        resolved_sid = source_id if isinstance(source_id, SourceID) else SourceID(source_id)
-        resolved_urn = _resolve_diploma_urn(source_urn)
-        resolved_rep = (
-            repository_id
-            if isinstance(repository_id, RepositoryID)
-            else RepositoryID(repository_id)
-        )
-        res_cat = coerce_enum(SourceRecordCategory, record_category, field_name="record_category")
-        res_type = coerce_enum(SourceRecordType, record_type, field_name="record_type")
-        res_level = _parse_education_level(education_level) if education_level is not None else None
-        res_inst_loc = (
-            institution_location_id
-            if (institution_location_id is None or isinstance(institution_location_id, LocationID))
-            else LocationID(institution_location_id)
-        )
-        res_sub_id = (
-            subject_id
-            if (subject_id is None or isinstance(subject_id, IndividualID))
-            else IndividualID(subject_id)
-        )
-        res_date = _deserialize_event_date(date_issued_or_published, "date_issued_or_published")
-
-        resolved_audit = audit if audit is not None else AuditStamp.now()
-        resolved_media = [m if isinstance(m, MediaID) else MediaID(m) for m in (media_ids or [])]
-
-        return cls(
-            source_id=resolved_sid,
-            source_urn=resolved_urn,
-            record_category=res_cat,
-            record_type=res_type,
-            description=description.strip() if isinstance(description, str) else description,
-            repository_id=resolved_rep,
-            audit=resolved_audit,
-            media_ids=resolved_media,
-            associated_people=associated_people or [],
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
+            source_urn=_resolve_diploma_urn(source_urn),
+            record_category=record_category,
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
             institution_name_raw=institution_name_raw,
             subject_name_raw=subject_name_raw,
-            date_issued_or_published=res_date,
-            education_level=res_level,
-            institution_location_id=res_inst_loc,
-            subject_id=res_sub_id,
+            date_issued_or_published=coerce_event_date(
+                date_issued_or_published, "date_issued_or_published"
+            ),
+            education_level=coerce_optional_enum(
+                EducationLevel, education_level, field_name="education_level"
+            ),
+            institution_location_id=coerce_optional_id(institution_location_id, LocationID),
+            subject_id=coerce_optional_id(subject_id, IndividualID),
             degree_or_credential=degree_or_credential,
             graduation_year=graduation_year,
             publication_title=publication_title,
@@ -259,77 +289,24 @@ class AcademicCredentialRecord(SourceRecord):
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize AcademicCredentialRecord to a dictionary."""
-        data = super().to_dict()
-        data.update(
-            {
-                "record_type": self.record_type.value,
-                "institution_name_raw": self.institution_name_raw,
-                "subject_name_raw": self.subject_name_raw,
-                "date_issued_or_published": self.date_issued_or_published.to_dict(),
-            }
-        )
-        if self.education_level is not None:
-            data["education_level"] = self.education_level.value
-        if self.institution_location_id is not None:
-            data["institution_location_id"] = str(self.institution_location_id)
-        if self.subject_id is not None:
-            data["subject_id"] = str(self.subject_id)
-        if self.degree_or_credential is not None:
-            data["degree_or_credential"] = self.degree_or_credential
-        if self.graduation_year is not None:
-            data["graduation_year"] = self.graduation_year
-        if self.publication_title is not None:
-            data["publication_title"] = self.publication_title
-        if self.page_or_plate is not None:
-            data["page_or_plate"] = self.page_or_plate
-        if self.credential_note is not None:
-            data["credential_note"] = self.credential_note
-        return data
+        return super().to_dict()
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> AcademicCredentialRecord:
         """Deserialize a dictionary payload into an AcademicCredentialRecord."""
         if not isinstance(data, dict):
             raise ModelFormatError("AcademicCredentialRecord payload must be a dictionary.")
-
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        inst = data.get("institution_name_raw")
-        subj = data.get("subject_name_raw")
-        raw_dt = data.get("date_issued_or_published")
-
-        if not all((sid, raw_urn, desc, rep, audit_payload, inst, subj, raw_dt)):
-            raise ModelFormatError(
-                "AcademicCredentialRecord requires source_id, source_urn, description, "
-                "repository_id, audit, institution_name_raw, subject_name_raw, and "
-                "date_issued_or_published."
-            )
-
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError(
-                "AcademicCredentialRecord audit must be an AuditStamp or dictionary."
-            )
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
+        _validate_credential_dict_payload(data)
 
         raw_grad_year = data.get("graduation_year")
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
-            institution_name_raw=str(inst),
-            subject_name_raw=str(subj),
-            date_issued_or_published=cast(Any, raw_dt),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
+            institution_name_raw=str(data["institution_name_raw"]),
+            subject_name_raw=str(data["subject_name_raw"]),
+            date_issued_or_published=cast(Any, data["date_issued_or_published"]),
             record_category=data.get("record_category", SourceRecordCategory.EDUCATION),
             record_type=data.get("record_type", SourceRecordType.DIPLOMA),
             education_level=data.get("education_level"),
@@ -340,12 +317,10 @@ class AcademicCredentialRecord(SourceRecord):
             publication_title=data.get("publication_title"),
             page_or_plate=data.get("page_or_plate"),
             credential_note=data.get("credential_note"),
-            audit=audit_obj,
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
-            associated_people=[
-                AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
-            ],
-            tombstone=tombstone_obj,
+            associated_people=data.get("associated_people", []),
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:

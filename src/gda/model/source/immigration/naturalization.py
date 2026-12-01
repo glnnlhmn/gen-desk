@@ -7,35 +7,48 @@ Operational Role:
     NaturalizationRecord (extending SourceRecord) to capture primary documentary
     evidence from Declarations of Intention ('First Papers'), Petitions for
     Naturalization ('Second/Final Papers'), Certificates of Citizenship, Oaths of
-    Allegiance, and Court Naturalization Orders (aligned with
-    schemas/sources/naturalization_record.schema.json).
+    Allegiance, and Court Naturalization Orders with guarded evolve() coercion.
+
+Classes:
+    NaturalizationWitness: Subscribing witness on a naturalization petition or oath.
+    NaturalizationRecord: Primary archival record for naturalization instruments.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar, cast
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.enums import coerce_enum
 from gda.core.enums.immigration import NaturalizationStage
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.core.types import URN_REGEXES
 from gda.model.atom.id import IndividualID, LocationID, MediaID, RepositoryID, SourceID
-from gda.model.atom.urn import ArchivalURN, SourceURN
+from gda.model.atom.urn import ArchivalURN
+from gda.model.base._coerce import (
+    coerce_model_enum,
+    coerce_optional_enum,
+    coerce_optional_id,
+    parse_json_payload,
+)
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import (
+    build_source_kwargs,
+    coerce_event_date,
+    coerce_optional_event_date,
+)
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
     "NaturalizationRecord",
@@ -64,12 +77,12 @@ _NATURALIZATION_URN_PATTERN: re.Pattern[str] = URN_REGEXES["NATURALIZATION"]
 
 
 # ==============================================================================
-# 1. COERCION & NORMALIZATION HELPERS
+# 1. COERCION & VALIDATION HELPERS
 # ==============================================================================
 
 
 def _resolve_naturalization_urn(raw: ArchivalURN | str) -> ArchivalURN:
-    """Coerce a raw URN string into ArchivalURN (URN:NATURALIZATION:...) or SourceURN (URN:SRC:...)."""
+    """Coerce a raw URN string into ArchivalURN (URN:NATURALIZATION:...) or SourceURN."""
     if isinstance(raw, ArchivalURN):
         return raw
     token = str(raw).strip()
@@ -80,41 +93,7 @@ def _resolve_naturalization_urn(raw: ArchivalURN | str) -> ArchivalURN:
                 "Must match 'URN:NATURALIZATION:<YEAR>:<JURISDICTION>:<LOCATOR>'."
             )
         return ArchivalURN(token)
-    return SourceURN(token)
-
-
-def _deserialize_event_date(raw: Any, field_name: str) -> EventDate:
-    """Coerce an EventDate instance, dictionary, or compact date string."""
-    if isinstance(raw, EventDate):
-        return raw
-    if isinstance(raw, (dict, str)):
-        return EventDate.from_dict(raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected EventDate, dict, or str.")
-
-
-def _opt_event_date(raw: Any, field_name: str) -> EventDate | None:
-    """Coerce an optional EventDate input or return None when absent."""
-    return _deserialize_event_date(raw, field_name) if raw is not None else None
-
-
-def _parse_stage(raw: NaturalizationStage | str) -> NaturalizationStage:
-    """Resolve NaturalizationStage by enum instance, exact value, or uppercase member name."""
-    try:
-        return coerce_enum(NaturalizationStage, raw, field_name="stage")
-    except ModelFormatError as err:
-        raise ModelFormatError(f"Invalid NaturalizationStage value: '{raw}'.") from err
-
-
-def _coerce_id[TID](val: TID | str, id_cls: type[TID]) -> TID:
-    """Coerce a required typed ID or string token into id_cls."""
-    return val if isinstance(val, id_cls) else id_cls(val)  # type: ignore[call-arg]
-
-
-def _opt_id[TID](val: TID | str | None, id_cls: type[TID]) -> TID | None:
-    """Coerce an optional typed ID or string token into id_cls, or return None."""
-    if val is None:
-        return None
-    return val if isinstance(val, id_cls) else id_cls(val)  # type: ignore[call-arg]
+    return ArchivalURN.parse(token)
 
 
 def _coerce_witnesses_tuple(
@@ -129,11 +108,67 @@ def _coerce_witnesses_tuple(
     )
 
 
-def _coerce_media_list(media_ids: Iterable[MediaID | str] | None) -> list[MediaID]:
-    """Hydrate an optional sequence of MediaID instances or strings into a list."""
-    if not media_ids:
-        return []
-    return [m if isinstance(m, MediaID) else MediaID(m) for m in media_ids]
+def _validate_naturalization_fields(record: NaturalizationRecord) -> None:
+    """Enforce category, record_type, and required string hygiene."""
+    cls_name = record.__class__.__name__
+    if record.record_category not in record.ALLOWED_CATEGORIES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category in "
+            f"{sorted(c.value for c in record.ALLOWED_CATEGORIES)}, "
+            f"got '{record.record_category.value}'."
+        )
+    if record.record_type not in record.ALLOWED_RECORD_TYPES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_type in "
+            f"{sorted(t.value for t in record.ALLOWED_RECORD_TYPES)}, "
+            f"got '{record.record_type.value}'."
+        )
+    for field_name in ("court_name", "docket_locator", "applicant_name_raw"):
+        raw_val: str = getattr(record, field_name)
+        cleaned = raw_val.strip()
+        if not cleaned:
+            raise ModelFormatError(f"{cls_name} '{field_name}' cannot be empty or whitespace.")
+        if cleaned != raw_val:
+            object.__setattr__(record, field_name, cleaned)
+
+
+def _validate_naturalization_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys, audit structure, and witnesses container on raw dicts."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "court_name",
+        "docket_locator",
+        "applicant_name_raw",
+        "event_date",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "NaturalizationRecord requires source_id, source_urn, description, repository_id, "
+            "audit, court_name, docket_locator, applicant_name_raw, and event_date."
+        )
+    if not isinstance(data.get("audit"), (AuditStamp, dict)):
+        raise ModelFormatError("NaturalizationRecord audit must be an AuditStamp or dictionary.")
+    if not isinstance(data.get("witnesses", []), (list, tuple)):
+        raise ModelFormatError("NaturalizationRecord 'witnesses' must be a list or tuple.")
+
+
+_NATURALIZATION_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "source_urn": _resolve_naturalization_urn,
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "event_date": lambda v: coerce_event_date(v, "event_date"),
+    "court_location_id": lambda v: coerce_optional_id(v, LocationID),
+    "stage": lambda v: coerce_optional_enum(NaturalizationStage, v, field_name="stage"),
+    "applicant_id": lambda v: coerce_optional_id(v, IndividualID),
+    "current_residence_id": lambda v: coerce_optional_id(v, LocationID),
+    "date_of_birth": lambda v: coerce_optional_event_date(v, "date_of_birth"),
+    "place_of_birth_id": lambda v: coerce_optional_id(v, LocationID),
+    "arrival_date": lambda v: coerce_optional_event_date(v, "arrival_date"),
+    "witnesses": _coerce_witnesses_tuple,
+}
 
 
 # ==============================================================================
@@ -185,16 +220,14 @@ class NaturalizationWitness(IntrospectableMixin):
         """Factory constructor instantiating a validated NaturalizationWitness."""
         return cls(
             name=name,
-            individual_id=_opt_id(individual_id, IndividualID),
+            individual_id=coerce_optional_id(individual_id, IndividualID),
             occupation=occupation,
             residence=residence,
         )
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize NaturalizationWitness to a dictionary."""
-        data: dict[str, Any] = {
-            "name": self.name,
-        }
+        data: dict[str, Any] = {"name": self.name}
         if self.individual_id is not None:
             data["individual_id"] = str(self.individual_id)
         if self.occupation is not None:
@@ -225,13 +258,7 @@ class NaturalizationWitness(IntrospectableMixin):
     @classmethod
     def from_json(cls, payload: str) -> NaturalizationWitness:
         """Deserialize a JSON string directly into a NaturalizationWitness."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(
-                f"Failed to parse NaturalizationWitness JSON string: {exc}"
-            ) from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, cls.__name__))
 
     def __str__(self) -> str:
         return self.name
@@ -345,35 +372,21 @@ class NaturalizationRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce category, record_type, and required string hygiene."""
         super().__post_init__()
-
-        if self.record_category not in self.ALLOWED_CATEGORIES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category in "
-                f"{sorted(c.value for c in self.ALLOWED_CATEGORIES)}, "
-                f"got '{self.record_category.value}'."
-            )
-
-        if self.record_type not in self.ALLOWED_RECORD_TYPES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_type in "
-                f"{sorted(t.value for t in self.ALLOWED_RECORD_TYPES)}, "
-                f"got '{self.record_type.value}'."
-            )
-
-        for field_name in ("court_name", "docket_locator", "applicant_name_raw"):
-            raw_val = getattr(self, field_name)
-            cleaned = raw_val.strip()
-            if not cleaned:
-                raise ModelFormatError(
-                    f"{self.__class__.__name__} '{field_name}' cannot be empty or whitespace."
-                )
-            if cleaned != raw_val:
-                object.__setattr__(self, field_name, cleaned)
+        _validate_naturalization_fields(self)
 
     @property
     def witness_count(self) -> int:
         """Return count of supporting witnesses on this instrument."""
         return len(self.witnesses)
+
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce NaturalizationRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _NATURALIZATION_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     @classmethod
     def create(  # type: ignore[override]
@@ -403,46 +416,45 @@ class NaturalizationRecord(SourceRecord):
         port_of_entry_raw: str | None = None,
         arrival_date: EventDate | dict[str, Any] | str | None = None,
         vessel_name: str | None = None,
-        witnesses: (
-            list[NaturalizationWitness | dict[str, Any]] | tuple[NaturalizationWitness, ...] | None
-        ) = None,
+        witnesses: Iterable[NaturalizationWitness | dict[str, Any]] | None = None,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> NaturalizationRecord:
         """Factory constructor instantiating a validated NaturalizationRecord."""
-        return cls(
-            source_id=_coerce_id(source_id, SourceID),
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
             source_urn=_resolve_naturalization_urn(source_urn),
-            record_category=coerce_enum(
-                SourceRecordCategory, record_category, field_name="record_category"
-            ),
-            record_type=coerce_enum(SourceRecordType, record_type, field_name="record_type"),
-            description=description.strip() if isinstance(description, str) else description,
-            repository_id=_coerce_id(repository_id, RepositoryID),
-            audit=audit or AuditStamp.now(),
-            media_ids=_coerce_media_list(media_ids),
-            associated_people=associated_people or [],
+            record_category=record_category,
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
             court_name=court_name,
             docket_locator=docket_locator,
             applicant_name_raw=applicant_name_raw,
-            event_date=_deserialize_event_date(event_date, "event_date"),
-            court_location_id=_opt_id(court_location_id, LocationID),
+            event_date=coerce_event_date(event_date, "event_date"),
+            court_location_id=coerce_optional_id(court_location_id, LocationID),
             presiding_judge_or_clerk=presiding_judge_or_clerk,
             volume_page=volume_page,
             certificate_stub_number=certificate_stub_number,
-            stage=_parse_stage(stage) if stage is not None else None,
-            applicant_id=_opt_id(applicant_id, IndividualID),
+            stage=coerce_optional_enum(NaturalizationStage, stage, field_name="stage"),
+            applicant_id=coerce_optional_id(applicant_id, IndividualID),
             current_residence_raw=current_residence_raw,
-            current_residence_id=_opt_id(current_residence_id, LocationID),
-            date_of_birth=_opt_event_date(date_of_birth, "date_of_birth"),
+            current_residence_id=coerce_optional_id(current_residence_id, LocationID),
+            date_of_birth=coerce_optional_event_date(date_of_birth, "date_of_birth"),
             place_of_birth_raw=place_of_birth_raw,
-            place_of_birth_id=_opt_id(place_of_birth_id, LocationID),
+            place_of_birth_id=coerce_optional_id(place_of_birth_id, LocationID),
             country_of_prior_allegiance=country_of_prior_allegiance,
             port_of_entry_raw=port_of_entry_raw,
-            arrival_date=_opt_event_date(arrival_date, "arrival_date"),
+            arrival_date=coerce_optional_event_date(arrival_date, "arrival_date"),
             vessel_name=vessel_name,
             witnesses=_coerce_witnesses_tuple(witnesses),
         )
@@ -450,46 +462,7 @@ class NaturalizationRecord(SourceRecord):
     def to_dict(self) -> dict[str, Any]:
         """Serialize NaturalizationRecord to a dictionary."""
         data = super().to_dict()
-        data.update(
-            {
-                "record_type": self.record_type.value,
-                "court_name": self.court_name,
-                "docket_locator": self.docket_locator,
-                "applicant_name_raw": self.applicant_name_raw,
-                "event_date": self.event_date.to_dict(),
-                "witnesses": [w.to_dict() for w in self.witnesses],
-            }
-        )
-        for id_key in (
-            "court_location_id",
-            "applicant_id",
-            "current_residence_id",
-            "place_of_birth_id",
-        ):
-            id_val = getattr(self, id_key)
-            if id_val is not None:
-                data[id_key] = str(id_val)
-
-        for str_key in (
-            "presiding_judge_or_clerk",
-            "volume_page",
-            "certificate_stub_number",
-            "current_residence_raw",
-            "place_of_birth_raw",
-            "country_of_prior_allegiance",
-            "port_of_entry_raw",
-            "vessel_name",
-        ):
-            str_val = getattr(self, str_key)
-            if str_val is not None:
-                data[str_key] = str_val
-
-        if self.stage is not None:
-            data["stage"] = self.stage.value
-        if self.date_of_birth is not None:
-            data["date_of_birth"] = self.date_of_birth.to_dict()
-        if self.arrival_date is not None:
-            data["arrival_date"] = self.arrival_date.to_dict()
+        data["witnesses"] = [w.to_dict() for w in self.witnesses]
         return data
 
     @classmethod
@@ -497,61 +470,17 @@ class NaturalizationRecord(SourceRecord):
         """Deserialize a dictionary payload into a NaturalizationRecord."""
         if not isinstance(data, dict):
             raise ModelFormatError("NaturalizationRecord payload must be a dictionary.")
-
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        court_name = data.get("court_name")
-        locator = data.get("docket_locator")
-        applicant = data.get("applicant_name_raw")
-        raw_event_dt = data.get("event_date")
-
-        if not all(
-            (
-                sid,
-                raw_urn,
-                desc,
-                rep,
-                audit_payload,
-                court_name,
-                locator,
-                applicant,
-                raw_event_dt,
-            )
-        ):
-            raise ModelFormatError(
-                "NaturalizationRecord requires source_id, source_urn, description, repository_id, "
-                "audit, court_name, docket_locator, applicant_name_raw, and event_date."
-            )
-
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError(
-                "NaturalizationRecord audit must be an AuditStamp or dictionary."
-            )
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
-
-        raw_witnesses = data.get("witnesses", [])
-        if not isinstance(raw_witnesses, (list, tuple)):
-            raise ModelFormatError("NaturalizationRecord 'witnesses' must be a list or tuple.")
+        _validate_naturalization_dict_payload(data)
 
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
-            court_name=str(court_name),
-            docket_locator=str(locator),
-            applicant_name_raw=str(applicant),
-            event_date=cast(Any, raw_event_dt),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
+            court_name=str(data["court_name"]),
+            docket_locator=str(data["docket_locator"]),
+            applicant_name_raw=str(data["applicant_name_raw"]),
+            event_date=cast(Any, data["event_date"]),
             record_category=data.get("record_category", SourceRecordCategory.LEGAL),
             record_type=data.get("record_type", SourceRecordType.DECLARATION_OF_INTENTION),
             court_location_id=data.get("court_location_id"),
@@ -569,13 +498,11 @@ class NaturalizationRecord(SourceRecord):
             port_of_entry_raw=data.get("port_of_entry_raw"),
             arrival_date=data.get("arrival_date"),
             vessel_name=data.get("vessel_name"),
-            witnesses=list(raw_witnesses),
-            audit=audit_obj,
+            witnesses=list(data.get("witnesses", [])),
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
-            associated_people=[
-                AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
-            ],
-            tombstone=tombstone_obj,
+            associated_people=data.get("associated_people", []),
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:

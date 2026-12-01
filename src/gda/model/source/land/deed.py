@@ -6,35 +6,49 @@ Operational Role:
     Defines DeedParty (grantor or grantee entry), LandParcel (tract, acreage,
     metes-and-bounds, neighboring landowners, and chain-of-title back-reference),
     and LandDeedRecord (extending SourceRecord) to capture primary documentary
-    evidence from real-property conveyances and recorder books (aligned with
-    schemas/sources/land_deed.schema.json).
+    evidence from real-property conveyances and recorder books with guarded
+    evolve() coercion.
+
+Classes:
+    DeedParty: Single grantor or grantee named in a real-property conveyance.
+    LandParcel: Tract of real property, acreage, and abutting neighbors.
+    LandDeedRecord: Primary archival record for land deeds and mortgages.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar, cast
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.enums import coerce_enum
 from gda.core.enums.land import DeedPartyRole
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.core.types import URN_REGEXES
 from gda.model.atom.id import IndividualID, LocationID, MediaID, RepositoryID, SourceID
-from gda.model.atom.urn import ArchivalURN, SourceURN
+from gda.model.atom.urn import ArchivalURN
+from gda.model.base._coerce import (
+    coerce_model_enum,
+    coerce_optional_id,
+    parse_json_payload,
+)
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import (
+    build_source_kwargs,
+    coerce_event_date,
+    coerce_optional_event_date,
+)
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
     "DeedParty",
@@ -67,12 +81,12 @@ _LAND_URN_PATTERN: re.Pattern[str] = URN_REGEXES["LAND"]
 
 
 # ==============================================================================
-# 1. COERCION & NORMALIZATION HELPERS
+# 1. COERCION & VALIDATION HELPERS
 # ==============================================================================
 
 
 def _resolve_land_urn(raw: ArchivalURN | str) -> ArchivalURN:
-    """Coerce a raw URN string into ArchivalURN (URN:LAND:...) or SourceURN (URN:SRC:...)."""
+    """Coerce a raw URN string into ArchivalURN (URN:LAND:...) or SourceURN."""
     if isinstance(raw, ArchivalURN):
         return raw
     token = str(raw).strip()
@@ -83,41 +97,7 @@ def _resolve_land_urn(raw: ArchivalURN | str) -> ArchivalURN:
                 "Must match 'URN:LAND:<YEAR>:<JURISDICTION>:<LOCATOR>'."
             )
         return ArchivalURN(token)
-    return SourceURN(token)
-
-
-def _deserialize_event_date(raw: Any, field_name: str) -> EventDate:
-    """Coerce an EventDate instance, dictionary, or compact date string."""
-    if isinstance(raw, EventDate):
-        return raw
-    if isinstance(raw, (dict, str)):
-        return EventDate.from_dict(raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected EventDate, dict, or str.")
-
-
-def _opt_event_date(raw: Any, field_name: str) -> EventDate | None:
-    """Coerce an optional EventDate input or return None when absent."""
-    return _deserialize_event_date(raw, field_name) if raw is not None else None
-
-
-def _parse_party_role(raw: DeedPartyRole | str) -> DeedPartyRole:
-    """Resolve DeedPartyRole by enum instance, exact value, or uppercase member name."""
-    try:
-        return coerce_enum(DeedPartyRole, raw, field_name="party_role")
-    except ModelFormatError as err:
-        raise ModelFormatError(f"Invalid DeedPartyRole value: '{raw}'.") from err
-
-
-def _coerce_id[TID](val: TID | str, id_cls: type[TID]) -> TID:
-    """Coerce a required typed ID or string token into id_cls."""
-    return val if isinstance(val, id_cls) else id_cls(val)  # type: ignore[call-arg]
-
-
-def _opt_id[TID](val: TID | str | None, id_cls: type[TID]) -> TID | None:
-    """Coerce an optional typed ID or string token into id_cls, or return None."""
-    if val is None:
-        return None
-    return val if isinstance(val, id_cls) else id_cls(val)  # type: ignore[call-arg]
+    return ArchivalURN.parse(token)
 
 
 def _coerce_party_tuple(
@@ -147,15 +127,80 @@ def _coerce_parcel_tuple(
     return tuple(_coerce_parcel(p) for p in parcels)
 
 
-def _coerce_media_list(media_ids: Iterable[MediaID | str] | None) -> list[MediaID]:
-    """Hydrate an optional sequence of MediaID instances or strings into a list."""
-    if not media_ids:
-        return []
-    return [m if isinstance(m, MediaID) else MediaID(m) for m in media_ids]
+def _validate_deed_record_fields(record: LandDeedRecord) -> None:
+    """Enforce category, record_type, required strings, and non-empty grantors/grantees."""
+    cls_name = record.__class__.__name__
+    if record.record_category not in record.ALLOWED_CATEGORIES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category in "
+            f"{sorted(c.value for c in record.ALLOWED_CATEGORIES)}, "
+            f"got '{record.record_category.value}'."
+        )
+    if record.record_type not in record.ALLOWED_RECORD_TYPES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_type in "
+            f"{sorted(t.value for t in record.ALLOWED_RECORD_TYPES)}, "
+            f"got '{record.record_type.value}'."
+        )
+    for field_name in ("office_title", "recording_locator"):
+        raw_val: str = getattr(record, field_name)
+        cleaned = raw_val.strip()
+        if not cleaned:
+            raise ModelFormatError(f"{cls_name} '{field_name}' cannot be empty or whitespace.")
+        if cleaned != raw_val:
+            object.__setattr__(record, field_name, cleaned)
+    if not record.grantors:
+        raise ModelFormatError(f"{cls_name} requires at least one grantor DeedParty.")
+    if not record.grantees:
+        raise ModelFormatError(f"{cls_name} requires at least one grantee DeedParty.")
+
+
+def _validate_deed_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys, audit structure, and list containers on raw dicts."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "office_title",
+        "recording_locator",
+        "date_written",
+        "grantors",
+        "grantees",
+        "parcel",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "LandDeedRecord requires source_id, source_urn, description, repository_id, "
+            "audit, office_title, recording_locator, date_written, grantors, grantees, and parcel."
+        )
+    if not isinstance(data["grantors"], (list, tuple)):
+        raise ModelFormatError("LandDeedRecord 'grantors' must be a list or tuple.")
+    if not isinstance(data["grantees"], (list, tuple)):
+        raise ModelFormatError("LandDeedRecord 'grantees' must be a list or tuple.")
+    if not isinstance(data.get("additional_parcels", []), (list, tuple)):
+        raise ModelFormatError("LandDeedRecord 'additional_parcels' must be a list or tuple.")
+    if not isinstance(data["audit"], (AuditStamp, dict)):
+        raise ModelFormatError("LandDeedRecord audit must be an AuditStamp or dictionary.")
+
+
+_DEED_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "source_urn": _resolve_land_urn,
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "date_written": lambda v: coerce_event_date(v, "date_written"),
+    "grantors": lambda v: _coerce_party_tuple(v, DeedPartyRole.GRANTOR),
+    "grantees": lambda v: _coerce_party_tuple(v, DeedPartyRole.GRANTEE),
+    "parcel": _coerce_parcel,
+    "office_location_id": lambda v: coerce_optional_id(v, LocationID),
+    "date_acknowledged": lambda v: coerce_optional_event_date(v, "date_acknowledged"),
+    "date_recorded": lambda v: coerce_optional_event_date(v, "date_recorded"),
+    "additional_parcels": _coerce_parcel_tuple,
+}
 
 
 # ==============================================================================
-# 2. DEED PARTY, LAND PARCEL & LAND DEED RECORD MODELS
+# 2. DEED PARTY & LAND PARCEL VALUE OBJECTS
 # ==============================================================================
 
 
@@ -213,10 +258,10 @@ class DeedParty(IntrospectableMixin):
         """Factory constructor instantiating a validated DeedParty."""
         return cls(
             full_name=full_name,
-            party_role=_parse_party_role(party_role),
-            individual_id=_opt_id(individual_id, IndividualID),
+            party_role=coerce_model_enum(DeedPartyRole, party_role, field_name="party_role"),
+            individual_id=coerce_optional_id(individual_id, IndividualID),
             residence_raw=residence_raw,
-            residence_location_id=_opt_id(residence_location_id, LocationID),
+            residence_location_id=coerce_optional_id(residence_location_id, LocationID),
             relationship_to_grantee=relationship_to_grantee,
         )
 
@@ -260,11 +305,7 @@ class DeedParty(IntrospectableMixin):
     @classmethod
     def from_json(cls, payload: str) -> DeedParty:
         """Deserialize a JSON string directly into a DeedParty."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse DeedParty JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, cls.__name__))
 
     def __str__(self) -> str:
         return f"{self.full_name} ({self.party_role.value})"
@@ -329,14 +370,14 @@ class LandParcel(IntrospectableMixin):
         acreage_raw: str | None = None,
         acreage_numeric: float | int | None = None,
         metes_and_bounds_summary: str | None = None,
-        neighboring_landowners: list[str] | tuple[str, ...] | None = None,
+        neighboring_landowners: Iterable[str] | None = None,
         prior_deed_recital: str | None = None,
     ) -> LandParcel:
         """Factory constructor instantiating a validated LandParcel."""
         res_acres = float(acreage_numeric) if acreage_numeric is not None else None
         return cls(
             location_raw=location_raw,
-            location_id=_opt_id(location_id, LocationID),
+            location_id=coerce_optional_id(location_id, LocationID),
             tract_name=tract_name,
             acreage_raw=acreage_raw,
             acreage_numeric=res_acres,
@@ -394,16 +435,17 @@ class LandParcel(IntrospectableMixin):
     @classmethod
     def from_json(cls, payload: str) -> LandParcel:
         """Deserialize a JSON string directly into a LandParcel."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse LandParcel JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, cls.__name__))
 
     def __str__(self) -> str:
         if self.tract_name:
             return f"{self.tract_name} ({self.location_raw})"
         return self.location_raw
+
+
+# ==============================================================================
+# 3. LAND DEED SOURCE RECORD
+# ==============================================================================
 
 
 @dataclass(
@@ -493,39 +535,7 @@ class LandDeedRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce category, record_type, required strings, and non-empty grantors/grantees."""
         super().__post_init__()
-
-        if self.record_category not in self.ALLOWED_CATEGORIES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category in "
-                f"{sorted(c.value for c in self.ALLOWED_CATEGORIES)}, "
-                f"got '{self.record_category.value}'."
-            )
-
-        if self.record_type not in self.ALLOWED_RECORD_TYPES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_type in "
-                f"{sorted(t.value for t in self.ALLOWED_RECORD_TYPES)}, "
-                f"got '{self.record_type.value}'."
-            )
-
-        for field_name in ("office_title", "recording_locator"):
-            raw_val = getattr(self, field_name)
-            cleaned = raw_val.strip()
-            if not cleaned:
-                raise ModelFormatError(
-                    f"{self.__class__.__name__} '{field_name}' cannot be empty or whitespace."
-                )
-            if cleaned != raw_val:
-                object.__setattr__(self, field_name, cleaned)
-
-        if not self.grantors:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires at least one grantor DeedParty."
-            )
-        if not self.grantees:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires at least one grantee DeedParty."
-            )
+        _validate_deed_record_fields(self)
 
     @property
     def grantor_count(self) -> int:
@@ -541,6 +551,15 @@ class LandDeedRecord(SourceRecord):
     def all_parcels(self) -> tuple[LandParcel, ...]:
         """Return tuple combining primary parcel and any additional parcels."""
         return (self.parcel, *self.additional_parcels)
+
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce LandDeedRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _DEED_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     def flatten_parties(self) -> tuple[dict[str, Any], ...]:
         """Flatten deed and primary parcel context with every grantor and grantee."""
@@ -567,8 +586,8 @@ class LandDeedRecord(SourceRecord):
         office_title: str,
         recording_locator: str,
         date_written: EventDate | dict[str, Any] | str,
-        grantors: list[DeedParty | dict[str, Any]] | tuple[DeedParty, ...],
-        grantees: list[DeedParty | dict[str, Any]] | tuple[DeedParty, ...],
+        grantors: Iterable[DeedParty | dict[str, Any]],
+        grantees: Iterable[DeedParty | dict[str, Any]],
         parcel: LandParcel | dict[str, Any],
         record_category: SourceRecordCategory | str = SourceRecordCategory.LAND,
         record_type: SourceRecordType | str = SourceRecordType.DEED_INDENTURE,
@@ -581,41 +600,40 @@ class LandDeedRecord(SourceRecord):
         date_recorded: EventDate | dict[str, Any] | str | None = None,
         consideration_amount: str | None = None,
         dower_relinquished: bool | None = None,
-        additional_parcels: list[LandParcel | dict[str, Any]]
-        | tuple[LandParcel, ...]
-        | None = None,
+        additional_parcels: Iterable[LandParcel | dict[str, Any]] | None = None,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> LandDeedRecord:
         """Factory constructor instantiating a validated LandDeedRecord."""
-        return cls(
-            source_id=_coerce_id(source_id, SourceID),
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
             source_urn=_resolve_land_urn(source_urn),
-            record_category=coerce_enum(
-                SourceRecordCategory, record_category, field_name="record_category"
-            ),
-            record_type=coerce_enum(SourceRecordType, record_type, field_name="record_type"),
-            description=description.strip(),
-            repository_id=_coerce_id(repository_id, RepositoryID),
-            audit=audit or AuditStamp.now(),
-            media_ids=_coerce_media_list(media_ids),
-            associated_people=associated_people or [],
+            record_category=record_category,
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
             office_title=office_title,
             recording_locator=recording_locator,
-            date_written=_deserialize_event_date(date_written, "date_written"),
+            date_written=coerce_event_date(date_written, "date_written"),
             grantors=_coerce_party_tuple(grantors, DeedPartyRole.GRANTOR),
             grantees=_coerce_party_tuple(grantees, DeedPartyRole.GRANTEE),
             parcel=_coerce_parcel(parcel),
-            office_location_id=_opt_id(office_location_id, LocationID),
+            office_location_id=coerce_optional_id(office_location_id, LocationID),
             recorder_or_deputy=recorder_or_deputy,
             deed_book=deed_book,
             page_number=page_number,
             instrument_number=instrument_number,
-            date_acknowledged=_opt_event_date(date_acknowledged, "date_acknowledged"),
-            date_recorded=_opt_event_date(date_recorded, "date_recorded"),
+            date_acknowledged=coerce_optional_event_date(date_acknowledged, "date_acknowledged"),
+            date_recorded=coerce_optional_event_date(date_recorded, "date_recorded"),
             consideration_amount=consideration_amount,
             dower_relinquished=dower_relinquished,
             additional_parcels=_coerce_parcel_tuple(additional_parcels),
@@ -632,70 +650,19 @@ class LandDeedRecord(SourceRecord):
         """Deserialize a dictionary payload into a LandDeedRecord."""
         if not isinstance(data, dict):
             raise ModelFormatError("LandDeedRecord payload must be a dictionary.")
-
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        office = data.get("office_title")
-        locator = data.get("recording_locator")
-        raw_written = data.get("date_written")
-        raw_grantors = data.get("grantors")
-        raw_grantees = data.get("grantees")
-        raw_parcel = data.get("parcel")
-
-        if not all(
-            (
-                sid,
-                raw_urn,
-                desc,
-                rep,
-                audit_payload,
-                office,
-                locator,
-                raw_written,
-                raw_grantors,
-                raw_grantees,
-                raw_parcel,
-            )
-        ):
-            raise ModelFormatError(
-                "LandDeedRecord requires source_id, source_urn, description, repository_id, "
-                "audit, office_title, recording_locator, date_written, grantors, grantees, and parcel."
-            )
-
-        if not isinstance(raw_grantors, (list, tuple)):
-            raise ModelFormatError("LandDeedRecord 'grantors' must be a list or tuple.")
-        if not isinstance(raw_grantees, (list, tuple)):
-            raise ModelFormatError("LandDeedRecord 'grantees' must be a list or tuple.")
-
-        raw_extra = data.get("additional_parcels", [])
-        if not isinstance(raw_extra, (list, tuple)):
-            raise ModelFormatError("LandDeedRecord 'additional_parcels' must be a list or tuple.")
-
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError("LandDeedRecord audit must be an AuditStamp or dictionary.")
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
+        _validate_deed_dict_payload(data)
 
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
-            office_title=str(office),
-            recording_locator=str(locator),
-            date_written=cast(Any, raw_written),
-            grantors=list(raw_grantors),
-            grantees=list(raw_grantees),
-            parcel=cast(Any, raw_parcel),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
+            office_title=str(data["office_title"]),
+            recording_locator=str(data["recording_locator"]),
+            date_written=cast(Any, data["date_written"]),
+            grantors=list(data["grantors"]),
+            grantees=list(data["grantees"]),
+            parcel=cast(Any, data["parcel"]),
             record_category=data.get("record_category", SourceRecordCategory.LAND),
             record_type=data.get("record_type", SourceRecordType.DEED_INDENTURE),
             office_location_id=data.get("office_location_id"),
@@ -707,13 +674,11 @@ class LandDeedRecord(SourceRecord):
             date_recorded=data.get("date_recorded"),
             consideration_amount=data.get("consideration_amount"),
             dower_relinquished=data.get("dower_relinquished"),
-            additional_parcels=list(raw_extra),
-            audit=audit_obj,
+            additional_parcels=list(data.get("additional_parcels", [])),
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
-            associated_people=[
-                AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
-            ],
-            tombstone=tombstone_obj,
+            associated_people=data.get("associated_people", []),
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:

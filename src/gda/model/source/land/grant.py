@@ -6,33 +6,41 @@ Operational Role:
     Defines LandGrantRecord (extending SourceRecord) to capture primary documentary
     evidence from federal General Land Office patents, colonial and state proprietary
     grants, military bounty land warrants, homestead certificates, and official
-    cadastral surveys (aligned with schemas/sources/land_deed.schema.json).
+    cadastral surveys with guarded evolve() coercion.
+
+Classes:
+    LandGrantRecord: Primary archival record for sovereign land grants and patents.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar, cast
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.enums import coerce_enum
 from gda.core.enums.land import LandGrantBasis
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.errors import ModelFormatError
 from gda.core.types import URN_REGEXES
 from gda.model.atom.id import IndividualID, LocationID, MediaID, RepositoryID, SourceID
-from gda.model.atom.urn import ArchivalURN, SourceURN
+from gda.model.atom.urn import ArchivalURN
+from gda.model.base._coerce import (
+    coerce_model_enum,
+    coerce_optional_enum,
+    coerce_optional_id,
+)
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import build_source_kwargs, coerce_optional_event_date
 from gda.model.base.tombstone import Tombstone
 from gda.model.source.land.deed import LandParcel
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
     "LandGrantRecord",
@@ -58,8 +66,13 @@ _GRANT_RECORD_TYPES: frozenset[SourceRecordType] = frozenset(
 _LAND_URN_PATTERN: re.Pattern[str] = URN_REGEXES["LAND"]
 
 
+# ==============================================================================
+# 1. COERCION & VALIDATION HELPERS
+# ==============================================================================
+
+
 def _resolve_land_urn(raw: ArchivalURN | str) -> ArchivalURN:
-    """Coerce a raw URN string into ArchivalURN (URN:LAND:...) or SourceURN (URN:SRC:...)."""
+    """Coerce a raw URN string into ArchivalURN (URN:LAND:...) or SourceURN."""
     if isinstance(raw, ArchivalURN):
         return raw
     token = str(raw).strip()
@@ -70,46 +83,7 @@ def _resolve_land_urn(raw: ArchivalURN | str) -> ArchivalURN:
                 "Must match 'URN:LAND:<YEAR>:<JURISDICTION>:<LOCATOR>'."
             )
         return ArchivalURN(token)
-    return SourceURN(token)
-
-
-def _deserialize_event_date(raw: Any, field_name: str) -> EventDate:
-    """Coerce an EventDate instance, dictionary, or compact date string."""
-    if isinstance(raw, EventDate):
-        return raw
-    if isinstance(raw, (dict, str)):
-        return EventDate.from_dict(raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected EventDate, dict, or str.")
-
-
-def _opt_event_date(raw: Any, field_name: str) -> EventDate | None:
-    """Coerce an optional EventDate input or return None when absent."""
-    return _deserialize_event_date(raw, field_name) if raw is not None else None
-
-
-def _parse_grant_basis(raw: LandGrantBasis | str) -> LandGrantBasis:
-    """Resolve LandGrantBasis by enum instance, exact value, or uppercase member name."""
-    try:
-        return coerce_enum(LandGrantBasis, raw, field_name="grant_basis")
-    except ModelFormatError as err:
-        raise ModelFormatError(f"Invalid LandGrantBasis value: '{raw}'.") from err
-
-
-def _opt_grant_basis(raw: LandGrantBasis | str | None) -> LandGrantBasis | None:
-    """Resolve optional LandGrantBasis or return None."""
-    return _parse_grant_basis(raw) if raw is not None else None
-
-
-def _coerce_id[TID](val: TID | str, id_cls: type[TID]) -> TID:
-    """Coerce a required typed ID or string token into id_cls."""
-    return val if isinstance(val, id_cls) else id_cls(val)  # type: ignore[call-arg]
-
-
-def _opt_id[TID](val: TID | str | None, id_cls: type[TID]) -> TID | None:
-    """Coerce an optional typed ID or string token into id_cls, or return None."""
-    if val is None:
-        return None
-    return val if isinstance(val, id_cls) else id_cls(val)  # type: ignore[call-arg]
+    return ArchivalURN.parse(token)
 
 
 def _coerce_parcel(parcel: LandParcel | dict[str, Any]) -> LandParcel:
@@ -117,11 +91,73 @@ def _coerce_parcel(parcel: LandParcel | dict[str, Any]) -> LandParcel:
     return parcel if isinstance(parcel, LandParcel) else LandParcel.from_dict(parcel)
 
 
-def _coerce_media_list(media_ids: Iterable[MediaID | str] | None) -> list[MediaID]:
-    """Hydrate an optional sequence of MediaID instances or strings into a list."""
-    if not media_ids:
-        return []
-    return [m if isinstance(m, MediaID) else MediaID(m) for m in media_ids]
+def _validate_grant_fields(record: LandGrantRecord) -> None:
+    """Enforce category, record_type, and required string hygiene."""
+    cls_name = record.__class__.__name__
+    if record.record_category not in record.ALLOWED_CATEGORIES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category in "
+            f"{sorted(c.value for c in record.ALLOWED_CATEGORIES)}, "
+            f"got '{record.record_category.value}'."
+        )
+    if record.record_type not in record.ALLOWED_RECORD_TYPES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_type in "
+            f"{sorted(t.value for t in record.ALLOWED_RECORD_TYPES)}, "
+            f"got '{record.record_type.value}'."
+        )
+    for field_name in ("issuing_authority", "instrument_locator", "patentee_name_raw"):
+        raw_val: str = getattr(record, field_name)
+        cleaned = raw_val.strip()
+        if not cleaned:
+            raise ModelFormatError(f"{cls_name} '{field_name}' cannot be empty or whitespace.")
+        if cleaned != raw_val:
+            object.__setattr__(record, field_name, cleaned)
+
+
+def _validate_grant_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys, audit structure, and surveyor container on raw dicts."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "issuing_authority",
+        "instrument_locator",
+        "patentee_name_raw",
+        "parcel",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "LandGrantRecord requires source_id, source_urn, description, repository_id, "
+            "audit, issuing_authority, instrument_locator, patentee_name_raw, and parcel."
+        )
+    if not isinstance(data.get("audit"), (AuditStamp, dict)):
+        raise ModelFormatError("LandGrantRecord audit must be an AuditStamp or dictionary.")
+    if not isinstance(data.get("surveyor_or_chain_carriers", []), (list, tuple)):
+        raise ModelFormatError(
+            "LandGrantRecord 'surveyor_or_chain_carriers' must be a list or tuple."
+        )
+
+
+_GRANT_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "source_urn": _resolve_land_urn,
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "parcel": _coerce_parcel,
+    "office_location_id": lambda v: coerce_optional_id(v, LocationID),
+    "grant_basis": lambda v: coerce_optional_enum(LandGrantBasis, v, field_name="grant_basis"),
+    "patentee_id": lambda v: coerce_optional_id(v, IndividualID),
+    "assignee_id": lambda v: coerce_optional_id(v, IndividualID),
+    "date_warrant_or_entry": lambda v: coerce_optional_event_date(v, "date_warrant_or_entry"),
+    "date_surveyed": lambda v: coerce_optional_event_date(v, "date_surveyed"),
+    "date_patented": lambda v: coerce_optional_event_date(v, "date_patented"),
+}
+
+
+# ==============================================================================
+# 2. LAND GRANT SOURCE RECORD
+# ==============================================================================
 
 
 @dataclass(
@@ -219,30 +255,16 @@ class LandGrantRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce category, record_type, and required string hygiene."""
         super().__post_init__()
+        _validate_grant_fields(self)
 
-        if self.record_category not in self.ALLOWED_CATEGORIES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category in "
-                f"{sorted(c.value for c in self.ALLOWED_CATEGORIES)}, "
-                f"got '{self.record_category.value}'."
-            )
-
-        if self.record_type not in self.ALLOWED_RECORD_TYPES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_type in "
-                f"{sorted(t.value for t in self.ALLOWED_RECORD_TYPES)}, "
-                f"got '{self.record_type.value}'."
-            )
-
-        for field_name in ("issuing_authority", "instrument_locator", "patentee_name_raw"):
-            raw_val = getattr(self, field_name)
-            cleaned = raw_val.strip()
-            if not cleaned:
-                raise ModelFormatError(
-                    f"{self.__class__.__name__} '{field_name}' cannot be empty or whitespace."
-                )
-            if cleaned != raw_val:
-                object.__setattr__(self, field_name, cleaned)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce LandGrantRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _GRANT_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     @classmethod
     def create(  # type: ignore[override]
@@ -266,47 +288,50 @@ class LandGrantRecord(SourceRecord):
         patentee_id: IndividualID | str | None = None,
         assignee_name_raw: str | None = None,
         assignee_id: IndividualID | str | None = None,
-        surveyor_or_chain_carriers: list[str] | tuple[str, ...] | None = None,
+        surveyor_or_chain_carriers: Iterable[str] | None = None,
         date_warrant_or_entry: EventDate | dict[str, Any] | str | None = None,
         date_surveyed: EventDate | dict[str, Any] | str | None = None,
         date_patented: EventDate | dict[str, Any] | str | None = None,
         aliquot_description: str | None = None,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> LandGrantRecord:
         """Factory constructor instantiating a validated LandGrantRecord."""
-        return cls(
-            source_id=_coerce_id(source_id, SourceID),
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
             source_urn=_resolve_land_urn(source_urn),
-            record_category=coerce_enum(
-                SourceRecordCategory, record_category, field_name="record_category"
-            ),
-            record_type=coerce_enum(SourceRecordType, record_type, field_name="record_type"),
-            description=description.strip(),
-            repository_id=_coerce_id(repository_id, RepositoryID),
-            audit=audit or AuditStamp.now(),
-            media_ids=_coerce_media_list(media_ids),
-            associated_people=associated_people or [],
+            record_category=record_category,
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
             issuing_authority=issuing_authority,
             instrument_locator=instrument_locator,
             patentee_name_raw=patentee_name_raw,
             parcel=_coerce_parcel(parcel),
             land_office_raw=land_office_raw,
-            office_location_id=_opt_id(office_location_id, LocationID),
+            office_location_id=coerce_optional_id(office_location_id, LocationID),
             patent_or_warrant_number=patent_or_warrant_number,
             certificate_or_entry_number=certificate_or_entry_number,
-            grant_basis=_opt_grant_basis(grant_basis),
+            grant_basis=coerce_optional_enum(LandGrantBasis, grant_basis, field_name="grant_basis"),
             military_service_reference=military_service_reference,
-            patentee_id=_opt_id(patentee_id, IndividualID),
+            patentee_id=coerce_optional_id(patentee_id, IndividualID),
             assignee_name_raw=assignee_name_raw,
-            assignee_id=_opt_id(assignee_id, IndividualID),
+            assignee_id=coerce_optional_id(assignee_id, IndividualID),
             surveyor_or_chain_carriers=tuple(surveyor_or_chain_carriers or ()),
-            date_warrant_or_entry=_opt_event_date(date_warrant_or_entry, "date_warrant_or_entry"),
-            date_surveyed=_opt_event_date(date_surveyed, "date_surveyed"),
-            date_patented=_opt_event_date(date_patented, "date_patented"),
+            date_warrant_or_entry=coerce_optional_event_date(
+                date_warrant_or_entry, "date_warrant_or_entry"
+            ),
+            date_surveyed=coerce_optional_event_date(date_surveyed, "date_surveyed"),
+            date_patented=coerce_optional_event_date(date_patented, "date_patented"),
             aliquot_description=aliquot_description,
         )
 
@@ -321,51 +346,17 @@ class LandGrantRecord(SourceRecord):
         """Deserialize a dictionary payload into a LandGrantRecord."""
         if not isinstance(data, dict):
             raise ModelFormatError("LandGrantRecord payload must be a dictionary.")
-
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        authority = data.get("issuing_authority")
-        locator = data.get("instrument_locator")
-        patentee = data.get("patentee_name_raw")
-        raw_parcel = data.get("parcel")
-
-        if not all(
-            (sid, raw_urn, desc, rep, audit_payload, authority, locator, patentee, raw_parcel)
-        ):
-            raise ModelFormatError(
-                "LandGrantRecord requires source_id, source_urn, description, repository_id, "
-                "audit, issuing_authority, instrument_locator, patentee_name_raw, and parcel."
-            )
-
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError("LandGrantRecord audit must be an AuditStamp or dictionary.")
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
-
-        raw_surveyors = data.get("surveyor_or_chain_carriers", [])
-        if not isinstance(raw_surveyors, (list, tuple)):
-            raise ModelFormatError(
-                "LandGrantRecord 'surveyor_or_chain_carriers' must be a list or tuple."
-            )
+        _validate_grant_dict_payload(data)
 
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
-            issuing_authority=str(authority),
-            instrument_locator=str(locator),
-            patentee_name_raw=str(patentee),
-            parcel=cast(Any, raw_parcel),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
+            issuing_authority=str(data["issuing_authority"]),
+            instrument_locator=str(data["instrument_locator"]),
+            patentee_name_raw=str(data["patentee_name_raw"]),
+            parcel=cast(Any, data["parcel"]),
             record_category=data.get("record_category", SourceRecordCategory.LAND),
             record_type=data.get("record_type", SourceRecordType.PATENT),
             land_office_raw=data.get("land_office_raw"),
@@ -377,17 +368,15 @@ class LandGrantRecord(SourceRecord):
             patentee_id=data.get("patentee_id"),
             assignee_name_raw=data.get("assignee_name_raw"),
             assignee_id=data.get("assignee_id"),
-            surveyor_or_chain_carriers=list(raw_surveyors),
+            surveyor_or_chain_carriers=list(data.get("surveyor_or_chain_carriers", [])),
             date_warrant_or_entry=data.get("date_warrant_or_entry"),
             date_surveyed=data.get("date_surveyed"),
             date_patented=data.get("date_patented"),
             aliquot_description=data.get("aliquot_description"),
-            audit=audit_obj,
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
-            associated_people=[
-                AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
-            ],
-            tombstone=tombstone_obj,
+            associated_people=data.get("associated_people", []),
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:

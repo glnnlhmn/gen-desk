@@ -12,12 +12,12 @@ Documentary membership certificates, lodge initiation/demit records, and multi-e
 ## Module Inventory & Descriptions
 | Module | Version | Canonical Description |
 | :--- | :--- | :--- |
-| `membership.py` | `1.0.0+build.2` | Evidentiary record models for individual organization memberships and affiliations. |
-| `roster.py` | `1.0.0+build.3` | Tabulated organization roster, lodge directory, and society roll domain models. |
+| `membership.py` | `1.0.0+build.3` | Evidentiary record models for individual organization memberships and affiliations. |
+| `roster.py` | `1.0.0+build.4` | Tabulated organization roster, lodge directory, and society roll domain models. |
 
 ## Public Exports & Consumption Contract
 Exports: `OrganizationMembershipRecord`, `OrganizationRosterEntry`, `OrganizationRosterRecord`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 7f81a003e34b32b1 -->
+<!-- gdrm-hash: 72463ac5258081cf -->

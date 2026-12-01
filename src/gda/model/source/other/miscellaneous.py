@@ -6,31 +6,36 @@ Operational Role:
     Defines OtherMiscellaneousRecord (extending SourceRecord) to capture documentary
     evidence from fraternal/lodge records, membership rosters, ephemera, receipts,
     photographs, financial papers, and untyped manuscript items with open key-value
-    custom_fields support (aligned with schemas/sources/other_miscellaneous.schema.json).
+    custom_fields support and guarded evolve() coercion.
+
+Classes:
+    OtherMiscellaneousRecord: Flexible archival record for miscellaneous sources.
 """
 
 from __future__ import annotations
 
 import copy
 import re
+from collections.abc import Callable, Iterable
 from typing import Any, ClassVar, cast
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
 
-from gda.core.enums import coerce_enum
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.errors import ModelFormatError
 from gda.core.types import URN_REGEXES
 from gda.model.atom.id import LocationID, MediaID, RepositoryID, SourceID
-from gda.model.atom.urn import ArchivalURN, SourceURN
+from gda.model.atom.urn import ArchivalURN
+from gda.model.base._coerce import coerce_model_enum, coerce_optional_id
 from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.base.source import SourceRecord
+from gda.model.base.source._helpers import build_source_kwargs, coerce_event_date
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "OtherMiscellaneousRecord",
@@ -64,8 +69,13 @@ _OTHER_RECORD_TYPES: frozenset[SourceRecordType] = frozenset(
 _OTHER_URN_PATTERN: re.Pattern[str] = URN_REGEXES["OTHER"]
 
 
+# ==============================================================================
+# 1. COERCION & VALIDATION HELPERS
+# ==============================================================================
+
+
 def _resolve_other_urn(raw: ArchivalURN | str) -> ArchivalURN:
-    """Coerce a raw URN string into ArchivalURN (URN:OTHER:...) or SourceURN (URN:SRC:...)."""
+    """Coerce a raw URN string into ArchivalURN (URN:OTHER:...) or SourceURN."""
     if isinstance(raw, ArchivalURN):
         return raw
     token = str(raw).strip()
@@ -76,16 +86,61 @@ def _resolve_other_urn(raw: ArchivalURN | str) -> ArchivalURN:
                 "Must match 'URN:OTHER:<YEAR>:<JURISDICTION>:<LOCATOR>'."
             )
         return ArchivalURN(token)
-    return SourceURN(token)
+    return ArchivalURN.parse(token)
 
 
-def _deserialize_event_date(raw: Any, field_name: str) -> EventDate:
-    """Coerce an EventDate instance, dictionary, or compact date string."""
-    if isinstance(raw, EventDate):
-        return raw
-    if isinstance(raw, (dict, str)):
-        return EventDate.from_dict(raw)
-    raise ModelFormatError(f"Invalid '{field_name}' payload: expected EventDate, dict, or str.")
+def _validate_other_fields(record: OtherMiscellaneousRecord) -> None:
+    """Enforce category and record_type bounds on OtherMiscellaneousRecord."""
+    cls_name = record.__class__.__name__
+    if record.record_category not in record.ALLOWED_CATEGORIES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category in "
+            f"{sorted(c.value for c in record.ALLOWED_CATEGORIES)}, "
+            f"got '{record.record_category.value}'."
+        )
+    if record.record_type not in record.ALLOWED_RECORD_TYPES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_type in "
+            f"{sorted(t.value for t in record.ALLOWED_RECORD_TYPES)}, "
+            f"got '{record.record_type.value}'."
+        )
+
+
+def _validate_other_dict_payload(data: dict[str, Any]) -> None:
+    """Validate required keys, custom_fields container, and audit structure."""
+    required = (
+        "source_id",
+        "source_urn",
+        "description",
+        "repository_id",
+        "audit",
+        "item_date",
+    )
+    if not all(data.get(key) for key in required):
+        raise ModelFormatError(
+            "OtherMiscellaneousRecord requires source_id, source_urn, description, "
+            "repository_id, audit, and item_date."
+        )
+    if not isinstance(data.get("custom_fields", {}), dict):
+        raise ModelFormatError("OtherMiscellaneousRecord 'custom_fields' must be a dictionary.")
+    if not isinstance(data.get("audit"), (AuditStamp, dict)):
+        raise ModelFormatError(
+            "OtherMiscellaneousRecord audit must be an AuditStamp or dictionary."
+        )
+
+
+_OTHER_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "source_urn": _resolve_other_urn,
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "item_date": lambda v: coerce_event_date(v, "item_date"),
+    "organization_location_id": lambda v: coerce_optional_id(v, LocationID),
+    "custom_fields": lambda v: copy.deepcopy(v) if isinstance(v, dict) else v,
+}
+
+
+# ==============================================================================
+# 2. OTHER MISCELLANEOUS SOURCE RECORD
+# ==============================================================================
 
 
 @dataclass(
@@ -131,20 +186,16 @@ class OtherMiscellaneousRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce category and record_type bounds."""
         super().__post_init__()
+        _validate_other_fields(self)
 
-        if self.record_category not in self.ALLOWED_CATEGORIES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category in "
-                f"{sorted(c.value for c in self.ALLOWED_CATEGORIES)}, "
-                f"got '{self.record_category.value}'."
-            )
-
-        if self.record_type not in self.ALLOWED_RECORD_TYPES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_type in "
-                f"{sorted(t.value for t in self.ALLOWED_RECORD_TYPES)}, "
-                f"got '{self.record_type.value}'."
-            )
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce OtherMiscellaneousRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _OTHER_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     @classmethod
     def create(  # type: ignore[override]
@@ -161,48 +212,29 @@ class OtherMiscellaneousRecord(SourceRecord):
         custom_fields: dict[str, Any] | None = None,
         item_note: str | None = None,
         audit: AuditStamp | None = None,
-        media_ids: list[MediaID | str] | None = None,
-        associated_people: list[AssociatedIndividual] | None = None,
-        tombstone: Tombstone[SourceID] | None = None,
+        media_ids: Iterable[MediaID | str] | None = None,
+        associated_people: Iterable[AssociatedIndividual | dict[str, Any]] | None = None,
+        tombstone: Tombstone[SourceID] | dict[str, Any] | None = None,
     ) -> OtherMiscellaneousRecord:
         """Factory constructor instantiating a validated OtherMiscellaneousRecord."""
-        resolved_sid = source_id if isinstance(source_id, SourceID) else SourceID(source_id)
-        resolved_urn = _resolve_other_urn(source_urn)
-        resolved_rep = (
-            repository_id
-            if isinstance(repository_id, RepositoryID)
-            else RepositoryID(repository_id)
-        )
-        res_cat = coerce_enum(SourceRecordCategory, record_category, field_name="record_category")
-        res_type = coerce_enum(SourceRecordType, record_type, field_name="record_type")
-        res_org_loc = (
-            organization_location_id
-            if (
-                organization_location_id is None or isinstance(organization_location_id, LocationID)
-            )
-            else LocationID(organization_location_id)
-        )
-        res_date = _deserialize_event_date(item_date, "item_date")
-        res_custom = copy.deepcopy(custom_fields) if custom_fields is not None else {}
-
-        resolved_audit = audit if audit is not None else AuditStamp.now()
-        resolved_media = [m if isinstance(m, MediaID) else MediaID(m) for m in (media_ids or [])]
-
-        return cls(
-            source_id=resolved_sid,
-            source_urn=resolved_urn,
-            record_category=res_cat,
-            record_type=res_type,
-            description=description.strip() if isinstance(description, str) else description,
-            repository_id=resolved_rep,
-            audit=resolved_audit,
-            media_ids=resolved_media,
-            associated_people=associated_people or [],
+        base_kwargs = build_source_kwargs(
+            source_id=source_id,
+            source_urn=_resolve_other_urn(source_urn),
+            record_category=record_category,
+            description=description,
+            repository_id=repository_id,
+            audit=audit,
+            media_ids=media_ids,
+            associated_people=associated_people,
             tombstone=tombstone,
-            item_date=res_date,
+        )
+        return cls(
+            **base_kwargs,
+            record_type=coerce_model_enum(SourceRecordType, record_type, field_name="record_type"),
+            item_date=coerce_event_date(item_date, "item_date"),
             organization_or_entity_name=organization_or_entity_name,
-            organization_location_id=res_org_loc,
-            custom_fields=res_custom,
+            organization_location_id=coerce_optional_id(organization_location_id, LocationID),
+            custom_fields=copy.deepcopy(custom_fields) if custom_fields is not None else {},
             item_note=item_note,
         )
 
@@ -217,55 +249,24 @@ class OtherMiscellaneousRecord(SourceRecord):
         """Deserialize a dictionary payload into an OtherMiscellaneousRecord."""
         if not isinstance(data, dict):
             raise ModelFormatError("OtherMiscellaneousRecord payload must be a dictionary.")
-
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-        raw_item_dt = data.get("item_date")
-
-        if not all((sid, raw_urn, desc, rep, audit_payload, raw_item_dt)):
-            raise ModelFormatError(
-                "OtherMiscellaneousRecord requires source_id, source_urn, description, "
-                "repository_id, audit, and item_date."
-            )
-
-        raw_custom = data.get("custom_fields", {})
-        if not isinstance(raw_custom, dict):
-            raise ModelFormatError("OtherMiscellaneousRecord 'custom_fields' must be a dictionary.")
-
-        if not isinstance(audit_payload, (AuditStamp, dict)):
-            raise ModelFormatError(
-                "OtherMiscellaneousRecord audit must be an AuditStamp or dictionary."
-            )
-        audit_obj = AuditStamp.from_dict(audit_payload)
-
-        tombstone_payload = data.get("tombstone")
-        tombstone_obj = (
-            Tombstone.from_dict(tombstone_payload, id_cls=SourceID)
-            if isinstance(tombstone_payload, dict)
-            else None
-        )
+        _validate_other_dict_payload(data)
 
         return cls.create(
-            source_id=str(sid),
-            source_urn=str(raw_urn),
-            description=str(desc),
-            repository_id=str(rep),
-            item_date=cast(Any, raw_item_dt),
+            source_id=str(data["source_id"]),
+            source_urn=str(data["source_urn"]),
+            description=str(data["description"]),
+            repository_id=str(data["repository_id"]),
+            item_date=cast(Any, data["item_date"]),
             record_category=data.get("record_category", SourceRecordCategory.OTHER),
             record_type=data.get("record_type", SourceRecordType.MISCELLANEOUS),
             organization_or_entity_name=data.get("organization_or_entity_name"),
             organization_location_id=data.get("organization_location_id"),
-            custom_fields=raw_custom,
+            custom_fields=data.get("custom_fields", {}),
             item_note=data.get("item_note"),
-            audit=audit_obj,
+            audit=AuditStamp.from_dict(data["audit"]),
             media_ids=data.get("media_ids", []),
-            associated_people=[
-                AssociatedIndividual.from_dict(p) for p in data.get("associated_people", [])
-            ],
-            tombstone=tombstone_obj,
+            associated_people=data.get("associated_people", []),
+            tombstone=data.get("tombstone"),
         )
 
     def __str__(self) -> str:
