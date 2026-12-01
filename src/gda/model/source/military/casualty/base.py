@@ -5,12 +5,17 @@ Foundational military casualty domain entity model.
 Operational Role:
     Extends SourceRecord composite to represent military casualty reports,
     hospital registers, notification telegrams, and historical casualty rolls
-    across conflicts, branches, and theaters of operations.
+    across conflicts, branches, and theaters of operations with guarded
+    evolve() coercion.
+
+Classes:
+    MilitaryCasualtyRecord: Evidentiary military casualty notification or report.
 """
 
 from __future__ import annotations
 
-from typing import ClassVar
+from collections.abc import Callable
+from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
@@ -22,12 +27,18 @@ from gda.core.enums.military import (
     PowCampType,
 )
 from gda.core.enums.sources import SourceRecordCategory
-from gda.core.errors import ModelFormatError
 from gda.model.atom.id import IndividualID, LocationID, TranscriptID
 from gda.model.atom.year import HistoricalYear
+from gda.model.base._coerce import coerce_id, coerce_model_enum, coerce_optional_id
 from gda.model.base.source import SourceRecord
+from gda.model.source.military._validation import (
+    coerce_military_year,
+    sanitize_optional_military_fields,
+    sanitize_required_military_fields,
+    validate_military_category,
+)
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = [
     "CasualtyCategory",
@@ -35,6 +46,33 @@ __all__ = [
     "MilitaryCasualtyRecord",
     "PowCampType",
 ]
+
+_CASUALTY_REQUIRED_TEXT_FIELDS: tuple[str, ...] = (
+    "servicemember_name_raw",
+    "unit_designation_raw",
+    "rank_raw",
+)
+
+_CASUALTY_OPTIONAL_TEXT_FIELDS: tuple[str, ...] = (
+    "service_number_raw",
+    "casualty_location_raw",
+)
+
+_CASUALTY_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "servicemember_id": lambda v: coerce_id(v, IndividualID),
+    "branch": lambda v: coerce_model_enum(MilitaryBranch, v, field_name="branch"),
+    "casualty_category": lambda v: coerce_model_enum(
+        CasualtyCategory, v, field_name="casualty_category"
+    ),
+    "casualty_year": coerce_military_year,
+    "casualty_location_id": lambda v: coerce_optional_id(v, LocationID),
+    "transcript_id": lambda v: coerce_optional_id(v, TranscriptID),
+}
+
+
+# ==============================================================================
+# 1. MILITARY CASUALTY SOURCE RECORD
+# ==============================================================================
 
 
 @dataclass(
@@ -99,54 +137,18 @@ class MilitaryCasualtyRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce domain category and raw string sanitation."""
         super().__post_init__()
+        validate_military_category(self, self.EXPECTED_CATEGORY)
+        sanitize_required_military_fields(self, _CASUALTY_REQUIRED_TEXT_FIELDS)
+        sanitize_optional_military_fields(self, _CASUALTY_OPTIONAL_TEXT_FIELDS)
 
-        if self.record_category != self.EXPECTED_CATEGORY:
-            raise ModelFormatError(
-                f"MilitaryCasualtyRecord requires category '{self.EXPECTED_CATEGORY.value}', "
-                f"got '{self.record_category.value}'."
-            )
-
-        name = self.servicemember_name_raw.strip()
-        if not name:
-            raise ModelFormatError(
-                "MilitaryCasualtyRecord 'servicemember_name_raw' cannot be empty or whitespace."
-            )
-        if name != self.servicemember_name_raw:
-            object.__setattr__(self, "servicemember_name_raw", name)
-
-        unit = self.unit_designation_raw.strip()
-        if not unit:
-            raise ModelFormatError(
-                "MilitaryCasualtyRecord 'unit_designation_raw' cannot be empty or whitespace."
-            )
-        if unit != self.unit_designation_raw:
-            object.__setattr__(self, "unit_designation_raw", unit)
-
-        rank = self.rank_raw.strip()
-        if not rank:
-            raise ModelFormatError(
-                "MilitaryCasualtyRecord 'rank_raw' cannot be empty or whitespace."
-            )
-        if rank != self.rank_raw:
-            object.__setattr__(self, "rank_raw", rank)
-
-        if self.service_number_raw is not None:
-            s_num = self.service_number_raw.strip()
-            if not s_num:
-                raise ModelFormatError(
-                    "MilitaryCasualtyRecord 'service_number_raw' cannot be empty or whitespace."
-                )
-            if s_num != self.service_number_raw:
-                object.__setattr__(self, "service_number_raw", s_num)
-
-        if self.casualty_location_raw is not None:
-            c_loc = self.casualty_location_raw.strip()
-            if not c_loc:
-                raise ModelFormatError(
-                    "MilitaryCasualtyRecord 'casualty_location_raw' cannot be empty or whitespace."
-                )
-            if c_loc != self.casualty_location_raw:
-                object.__setattr__(self, "casualty_location_raw", c_loc)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce MilitaryCasualtyRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _CASUALTY_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     def __str__(self) -> str:
         return (

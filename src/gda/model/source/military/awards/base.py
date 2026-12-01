@@ -4,13 +4,18 @@ Military awards, decorations, citations, and campaign medal entity records.
 
 Operational Role:
     Extends SourceRecord composite to represent military awards, valor decorations
-    (Medal of Honor, Silver Star, Purple Heart), campaign medals, commendation ribbons,
-    General Orders, citation narratives, and posthumous awards.
+    (Medal of Honor, Silver Star, Purple Heart), campaign medals, commendation
+    ribbons, General Orders, citation narratives, and posthumous awards with
+    guarded evolve() coercion.
+
+Classes:
+    MilitaryAwardRecord: Evidentiary military medal, decoration, or citation record.
 """
 
 from __future__ import annotations
 
-from typing import ClassVar
+from collections.abc import Callable
+from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
@@ -24,15 +29,50 @@ from gda.core.enums.sources import SourceRecordCategory
 from gda.core.errors import ModelFormatError
 from gda.model.atom.id import IndividualID, LocationID, TranscriptID
 from gda.model.atom.year import HistoricalYear
+from gda.model.base._coerce import coerce_id, coerce_model_enum, coerce_optional_id
 from gda.model.base.source import SourceRecord
+from gda.model.source.military._validation import (
+    coerce_military_year,
+    coerce_optional_military_year,
+    sanitize_optional_military_fields,
+    sanitize_required_military_fields,
+    validate_military_category,
+)
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = [
     "AwardScope",
     "MilitaryAwardRecord",
     "MilitaryAwardTier",
 ]
+
+_AWARD_REQUIRED_TEXT_FIELDS: tuple[str, ...] = (
+    "recipient_name_raw",
+    "award_name_raw",
+)
+
+_AWARD_OPTIONAL_TEXT_FIELDS: tuple[str, ...] = (
+    "general_order_raw",
+    "issuing_authority_raw",
+    "action_location_raw",
+)
+
+_AWARD_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "recipient_id": lambda v: coerce_id(v, IndividualID),
+    "branch": lambda v: coerce_model_enum(MilitaryBranch, v, field_name="branch"),
+    "award_tier": lambda v: coerce_model_enum(MilitaryAwardTier, v, field_name="award_tier"),
+    "award_scope": lambda v: coerce_model_enum(AwardScope, v, field_name="award_scope"),
+    "award_year": coerce_military_year,
+    "action_year": coerce_optional_military_year,
+    "action_location_id": lambda v: coerce_optional_id(v, LocationID),
+    "transcript_id": lambda v: coerce_optional_id(v, TranscriptID),
+}
+
+
+# ==============================================================================
+# 1. MILITARY AWARD SOURCE RECORD
+# ==============================================================================
 
 
 @dataclass(
@@ -105,28 +145,9 @@ class MilitaryAwardRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce domain category, text sanitization, and chronological order."""
         super().__post_init__()
-
-        if self.record_category != self.EXPECTED_CATEGORY:
-            raise ModelFormatError(
-                f"MilitaryAwardRecord requires category '{self.EXPECTED_CATEGORY.value}', "
-                f"got '{self.record_category.value}'."
-            )
-
-        name = self.recipient_name_raw.strip()
-        if not name:
-            raise ModelFormatError(
-                "MilitaryAwardRecord 'recipient_name_raw' cannot be empty or whitespace."
-            )
-        if name != self.recipient_name_raw:
-            object.__setattr__(self, "recipient_name_raw", name)
-
-        award = self.award_name_raw.strip()
-        if not award:
-            raise ModelFormatError(
-                "MilitaryAwardRecord 'award_name_raw' cannot be empty or whitespace."
-            )
-        if award != self.award_name_raw:
-            object.__setattr__(self, "award_name_raw", award)
+        validate_military_category(self, self.EXPECTED_CATEGORY)
+        sanitize_required_military_fields(self, _AWARD_REQUIRED_TEXT_FIELDS)
+        sanitize_optional_military_fields(self, _AWARD_OPTIONAL_TEXT_FIELDS)
 
         if self.action_year is not None and self.award_year.value < self.action_year.value:
             raise ModelFormatError(
@@ -134,32 +155,14 @@ class MilitaryAwardRecord(SourceRecord):
                 f"action_year ({self.action_year.value})."
             )
 
-        if self.general_order_raw is not None:
-            go = self.general_order_raw.strip()
-            if not go:
-                raise ModelFormatError(
-                    "MilitaryAwardRecord 'general_order_raw' cannot be empty or whitespace."
-                )
-            if go != self.general_order_raw:
-                object.__setattr__(self, "general_order_raw", go)
-
-        if self.issuing_authority_raw is not None:
-            auth = self.issuing_authority_raw.strip()
-            if not auth:
-                raise ModelFormatError(
-                    "MilitaryAwardRecord 'issuing_authority_raw' cannot be empty or whitespace."
-                )
-            if auth != self.issuing_authority_raw:
-                object.__setattr__(self, "issuing_authority_raw", auth)
-
-        if self.action_location_raw is not None:
-            loc = self.action_location_raw.strip()
-            if not loc:
-                raise ModelFormatError(
-                    "MilitaryAwardRecord 'action_location_raw' cannot be empty or whitespace."
-                )
-            if loc != self.action_location_raw:
-                object.__setattr__(self, "action_location_raw", loc)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce MilitaryAwardRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _AWARD_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     def __str__(self) -> str:
         post = " (Posthumous)" if self.is_posthumous else ""

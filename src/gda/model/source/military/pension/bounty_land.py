@@ -5,12 +5,17 @@ Federal and state military bounty land warrant application and patent records.
 Operational Role:
     Extends SourceRecord composite to represent military bounty land warrant
     applications, warrant certificates, statutory acreage entitlements, and
-    patent assignments under Congressional Bounty Land Acts (1850, 1852, 1855).
+    patent assignments under Congressional Bounty Land Acts (1850, 1852, 1855)
+    with guarded evolve() coercion.
+
+Classes:
+    BountyLandWarrantRecord: Evidentiary military bounty land warrant record.
 """
 
 from __future__ import annotations
 
-from typing import ClassVar
+from collections.abc import Callable
+from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
@@ -21,11 +26,56 @@ from gda.core.enums.sources import SourceRecordCategory
 from gda.core.errors import ModelFormatError
 from gda.model.atom.id import IndividualID, LocationID, TranscriptID
 from gda.model.atom.year import HistoricalYear
+from gda.model.base._coerce import coerce_id, coerce_model_enum, coerce_optional_id
 from gda.model.base.source import SourceRecord
+from gda.model.source.military._validation import (
+    coerce_military_year,
+    sanitize_required_military_fields,
+    validate_military_category,
+)
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = ["BountyLandAct", "BountyLandWarrantRecord"]
+
+_BOUNTY_REQUIRED_TEXT_FIELDS: tuple[str, ...] = (
+    "veteran_name_raw",
+    "warrantee_name_raw",
+    "warrant_number_raw",
+)
+
+_BOUNTY_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "veteran_id": lambda v: coerce_id(v, IndividualID),
+    "warrantee_id": lambda v: coerce_id(v, IndividualID),
+    "claimant_role": lambda v: coerce_model_enum(
+        PensionClaimantRole, v, field_name="claimant_role"
+    ),
+    "bounty_act": lambda v: coerce_model_enum(BountyLandAct, v, field_name="bounty_act"),
+    "warrant_year": coerce_military_year,
+    "patent_location_id": lambda v: coerce_optional_id(v, LocationID),
+    "assignee_id": lambda v: coerce_optional_id(v, IndividualID),
+    "transcript_id": lambda v: coerce_optional_id(v, TranscriptID),
+}
+
+
+def _normalize_bounty_assignee(record: BountyLandWarrantRecord) -> None:
+    """Enforce coherent assignee identification when warrant assignment is present."""
+    if record.assignee_id is None and record.assignee_name_raw is None:
+        return
+    assignee_str = record.assignee_name_raw.strip() if record.assignee_name_raw else ""
+    if not assignee_str and record.assignee_id is None:
+        raise ModelFormatError(
+            "BountyLandWarrantRecord requires non-empty assignee_name_raw "
+            "or assignee_id when specifying warrant assignment."
+        )
+    normalized_assignee = assignee_str or None
+    if normalized_assignee != record.assignee_name_raw:
+        object.__setattr__(record, "assignee_name_raw", normalized_assignee)
+
+
+# ==============================================================================
+# 1. BOUNTY LAND WARRANT SOURCE RECORD
+# ==============================================================================
 
 
 @dataclass(
@@ -100,47 +150,18 @@ class BountyLandWarrantRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce domain category, text sanitization, and assignee coherence."""
         super().__post_init__()
+        validate_military_category(self, self.EXPECTED_CATEGORY)
+        sanitize_required_military_fields(self, _BOUNTY_REQUIRED_TEXT_FIELDS)
+        _normalize_bounty_assignee(self)
 
-        if self.record_category != self.EXPECTED_CATEGORY:
-            raise ModelFormatError(
-                f"BountyLandWarrantRecord requires category '{self.EXPECTED_CATEGORY.value}', "
-                f"got '{self.record_category.value}'."
-            )
-
-        vet_name = self.veteran_name_raw.strip()
-        if not vet_name:
-            raise ModelFormatError(
-                "BountyLandWarrantRecord 'veteran_name_raw' cannot be empty or whitespace."
-            )
-        if vet_name != self.veteran_name_raw:
-            object.__setattr__(self, "veteran_name_raw", vet_name)
-
-        warr_name = self.warrantee_name_raw.strip()
-        if not warr_name:
-            raise ModelFormatError(
-                "BountyLandWarrantRecord 'warrantee_name_raw' cannot be empty or whitespace."
-            )
-        if warr_name != self.warrantee_name_raw:
-            object.__setattr__(self, "warrantee_name_raw", warr_name)
-
-        warr_num = self.warrant_number_raw.strip()
-        if not warr_num:
-            raise ModelFormatError(
-                "BountyLandWarrantRecord 'warrant_number_raw' cannot be empty or whitespace."
-            )
-        if warr_num != self.warrant_number_raw:
-            object.__setattr__(self, "warrant_number_raw", warr_num)
-
-        if self.assignee_id is not None or self.assignee_name_raw is not None:
-            assignee_str = self.assignee_name_raw.strip() if self.assignee_name_raw else ""
-            if not assignee_str and self.assignee_id is None:
-                raise ModelFormatError(
-                    "BountyLandWarrantRecord requires non-empty assignee_name_raw "
-                    "or assignee_id when specifying warrant assignment."
-                )
-            normalized_assignee = assignee_str or None
-            if normalized_assignee != self.assignee_name_raw:
-                object.__setattr__(self, "assignee_name_raw", normalized_assignee)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce BountyLandWarrantRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _BOUNTY_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     def __str__(self) -> str:
         return (
