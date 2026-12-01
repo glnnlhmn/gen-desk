@@ -6,13 +6,16 @@ Operational Role:
     Extends SourceRecord composite to represent systematic, tabulated archival
     rolls (census schedules, tax assessments, voter registers, and city directories).
     Enforces jurisdiction hygiene, enumeration year tracking, transcript linking,
-    and canonical dictionary/JSON serialization delegated to SourceRecord.
+    guarded evolve() coercion, and canonical dictionary/JSON serialization.
+
+Classes:
+    EnumeratedRollRecord: Base evidentiary composite for tabulated archival rolls.
 """
 
 from __future__ import annotations
 
 import dataclasses
-import json
+from collections.abc import Callable
 from enum import Enum
 from typing import Any, Self
 
@@ -37,15 +40,21 @@ from gda.model.atom.id import (
 )
 from gda.model.atom.urn import ArchivalURN, CensusUrn, SourceURN
 from gda.model.atom.year import HistoricalYear
+from gda.model.base._coerce import (
+    coerce_id,
+    coerce_optional_id,
+    parse_json_payload,
+)
 from gda.model.base.audit import AuditStamp
 from gda.model.base.source import SourceRecord
 
-__version__ = "1.0.0+build.9"
+__version__ = "1.0.0+build.11"
 
 __all__ = [
     "EnumeratedRollRecord",
     "coerce_field_value",
     "serialize_primitive_value",
+    "validate_schedule_year_bounds",
 ]
 
 _ENUM_TYPES: dict[str, type[Enum]] = {
@@ -68,6 +77,11 @@ _ATOM_WRAPPERS: dict[str, type[Any]] = {
 }
 
 
+# ==============================================================================
+# 1. SERIALIZATION, COERCION & VALIDATION HELPERS
+# ==============================================================================
+
+
 def serialize_primitive_value(val: Any) -> Any:
     """Recursively convert GDA atoms, enums, and nested containers into JSON-safe primitives."""
     if isinstance(val, Enum):
@@ -76,7 +90,18 @@ def serialize_primitive_value(val: Any) -> Any:
         return val
     if isinstance(val, (list, tuple)):
         return [serialize_primitive_value(item) for item in val]
+    if isinstance(val, dict):
+        return {str(k): serialize_primitive_value(v) for k, v in val.items()}
     return str(val)
+
+
+def _coerce_historical_year(raw: HistoricalYear | int) -> HistoricalYear:
+    """Coerce a HistoricalYear instance or non-boolean integer year."""
+    if isinstance(raw, HistoricalYear):
+        return raw
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        raise ModelFormatError(f"Invalid HistoricalYear payload: '{raw!r}'.")
+    return HistoricalYear(raw)
 
 
 def coerce_field_value(type_str: str, raw: Any) -> Any:
@@ -94,13 +119,71 @@ def coerce_field_value(type_str: str, raw: Any) -> Any:
         return raw if isinstance(raw, ArchivalURN) else ArchivalURN.parse(str(raw))
 
     if clean_type == "HistoricalYear":
-        return raw if isinstance(raw, HistoricalYear) else HistoricalYear(int(raw))
+        return _coerce_historical_year(raw)
 
     enum_cls = _ENUM_TYPES.get(clean_type)
     if enum_cls is not None:
         return coerce_enum(enum_cls, raw, field_name=clean_type)
 
     return raw
+
+
+def validate_schedule_year_bounds(
+    cls_name: str,
+    year: int,
+    allowed_years: frozenset[int],
+) -> None:
+    """Enforce allowed statutory enumeration years for a specialized schedule record."""
+    if year not in allowed_years:
+        raise ModelFormatError(
+            f"{cls_name} enumeration_year must be in {sorted(allowed_years)}, got {year}."
+        )
+
+
+def _sanitize_required_roll_text(
+    record: EnumeratedRollRecord,
+    field_name: str,
+) -> None:
+    """Strip and validate a required non-blank string attribute on an enumerated roll."""
+    raw_val: str = getattr(record, field_name)
+    cleaned = raw_val.strip()
+    if not cleaned:
+        raise ModelFormatError(
+            f"{record.__class__.__name__} '{field_name}' cannot be empty or whitespace.",
+            details={"source_id": str(record.source_id)},
+        )
+    if cleaned != raw_val:
+        object.__setattr__(record, field_name, cleaned)
+
+
+def _sanitize_optional_roll_text(
+    record: EnumeratedRollRecord,
+    field_name: str,
+) -> None:
+    """Strip and validate an optional non-blank string attribute when present."""
+    raw_val: str | None = getattr(record, field_name)
+    if raw_val is None:
+        return
+    cleaned = raw_val.strip()
+    if not cleaned:
+        raise ModelFormatError(
+            f"{record.__class__.__name__} '{field_name}' cannot be empty or whitespace.",
+            details={"source_id": str(record.source_id)},
+        )
+    if cleaned != raw_val:
+        object.__setattr__(record, field_name, cleaned)
+
+
+_ENUMERATED_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "enumeration_year": _coerce_historical_year,
+    "jurisdiction_id": lambda v: coerce_optional_id(v, LocationID),
+    "transcript_id": lambda v: coerce_optional_id(v, TranscriptID),
+}
+
+
+# ==============================================================================
+# 2. ENUMERATED ROLL BASE RECORD
+# ==============================================================================
 
 
 @dataclass(
@@ -135,25 +218,17 @@ class EnumeratedRollRecord(SourceRecord):
     def __post_init__(self) -> None:
         """Enforce raw jurisdiction and enumerator string hygiene."""
         super().__post_init__()
+        _sanitize_required_roll_text(self, "jurisdiction_raw")
+        _sanitize_optional_roll_text(self, "enumerator_or_assessor_raw")
 
-        jur = self.jurisdiction_raw.strip()
-        if not jur:
-            raise ModelFormatError(
-                "EnumeratedRollRecord 'jurisdiction_raw' cannot be empty or whitespace.",
-                details={"source_id": str(self.source_id)},
-            )
-        if jur != self.jurisdiction_raw:
-            object.__setattr__(self, "jurisdiction_raw", jur)
-
-        if self.enumerator_or_assessor_raw is not None:
-            enum_name = self.enumerator_or_assessor_raw.strip()
-            if not enum_name:
-                raise ModelFormatError(
-                    "EnumeratedRollRecord 'enumerator_or_assessor_raw' cannot be empty or whitespace.",
-                    details={"source_id": str(self.source_id)},
-                )
-            if enum_name != self.enumerator_or_assessor_raw:
-                object.__setattr__(self, "enumerator_or_assessor_raw", enum_name)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce EnumeratedRollRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _ENUMERATED_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize EnumeratedRollRecord and subclass fields to a dictionary."""
@@ -169,27 +244,34 @@ class EnumeratedRollRecord(SourceRecord):
         if not isinstance(data, dict):
             raise ModelFormatError(f"{cls.__name__} payload must be a dictionary.")
 
-        sid = data.get("source_id")
-        raw_urn = data.get("source_urn")
-        cat = data.get("record_category")
-        desc = data.get("description")
-        rep = data.get("repository_id")
-        audit_payload = data.get("audit")
-
-        if not all((sid, raw_urn, cat, desc, rep, audit_payload)):
+        required = (
+            "source_id",
+            "source_urn",
+            "record_category",
+            "description",
+            "repository_id",
+            "audit",
+        )
+        if not all(data.get(key) for key in required):
             raise ModelFormatError(
-                f"{cls.__name__} requires source_id, source_urn, record_category, description, repository_id, and audit."
+                f"{cls.__name__} requires source_id, source_urn, record_category, "
+                "description, repository_id, and audit."
             )
 
+        audit_payload = data["audit"]
         if not isinstance(audit_payload, (AuditStamp, dict)):
             raise ModelFormatError(f"{cls.__name__} audit must be an AuditStamp or dictionary.")
 
+        raw_urn = data["source_urn"]
+        raw_cat = data["record_category"]
         return cls._normalize_base_kwargs(
-            source_id=sid if isinstance(sid, SourceID) else str(sid),
+            source_id=coerce_id(data["source_id"], SourceID),
             source_urn=raw_urn if isinstance(raw_urn, ArchivalURN) else str(raw_urn),
-            record_category=cat if isinstance(cat, SourceRecordCategory) else str(cat),
-            description=str(desc),
-            repository_id=rep if isinstance(rep, RepositoryID) else str(rep),
+            record_category=(
+                raw_cat if isinstance(raw_cat, SourceRecordCategory) else str(raw_cat)
+            ),
+            description=str(data["description"]),
+            repository_id=coerce_id(data["repository_id"], RepositoryID),
             audit=AuditStamp.from_dict(audit_payload),
             media_ids=data.get("media_ids"),
             associated_people=data.get("associated_people"),
@@ -209,18 +291,10 @@ class EnumeratedRollRecord(SourceRecord):
 
         return cls(**kwargs)
 
-    def to_json(self) -> str:
-        """Serialize roll record to a JSON formatted string."""
-        return json.dumps(self.to_dict(), ensure_ascii=False)
-
     @classmethod
     def from_json(cls, payload: str) -> Self:
         """Deserialize a JSON string directly into an immutable roll record."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse {cls.__name__} JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, cls.__name__))
 
     def __str__(self) -> str:
         return (

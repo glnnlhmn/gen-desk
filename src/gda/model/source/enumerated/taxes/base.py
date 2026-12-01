@@ -5,13 +5,19 @@ Historical tax assessment and fiscal valuation roll domain models.
 Operational Role:
     Models county, town, and parish tax lists (real estate, personal property,
     poll, and occupation taxes) aligned with tax_assessment.schema.json,
-    including dictionary/JSON round-trip serialization.
+    including guarded evolve() coercion and dictionary/JSON round-trip
+    serialization.
+
+Classes:
+    AssessedProperty: Assessed acreage, livestock, improvements, and tax amounts.
+    TaxAssessmentRecord: Evidentiary composite for historical tax assessment rolls.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import json
+from collections.abc import Callable
 from typing import Any, ClassVar, Self
 
 from pydantic import ConfigDict, Field
@@ -23,13 +29,19 @@ from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 from gda.model.atom.id import IndividualID
+from gda.model.base._coerce import (
+    coerce_model_enum,
+    coerce_optional_enum,
+    coerce_optional_id,
+    parse_json_payload,
+)
 from gda.model.source.enumerated.base import (
     EnumeratedRollRecord,
     coerce_field_value,
     serialize_primitive_value,
 )
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 __all__ = [
     "AssessedProperty",
@@ -56,6 +68,11 @@ _TAX_RECORD_TYPES: frozenset[SourceRecordType] = frozenset(
         SourceRecordType.EXONERATION_LIST,
     }
 )
+
+
+# ==============================================================================
+# 1. ASSESSED PROPERTY VALUE OBJECT
+# ==============================================================================
 
 
 @dataclass(
@@ -114,17 +131,69 @@ class AssessedProperty(IntrospectableMixin):
     @classmethod
     def from_json(cls, payload: str) -> Self:
         """Deserialize a JSON string directly into an AssessedProperty."""
-        try:
-            data = json.loads(payload)
-        except Exception as exc:
-            raise ModelFormatError(f"Failed to parse AssessedProperty JSON string: {exc}") from exc
-        return cls.from_dict(data)
+        return cls.from_dict(parse_json_payload(payload, cls.__name__))
 
     def __repr__(self) -> str:
         return (
             f"{self.__class__.__name__}(acres_seated={self.acres_seated!r}, "
             f"acres_unseated={self.acres_unseated!r}, total_valuation_raw={self.total_valuation_raw!r})"
         )
+
+
+# ==============================================================================
+# 2. TAX VALIDATION & COERCION HELPERS
+# ==============================================================================
+
+
+def _coerce_optional_assessed_property(
+    raw: AssessedProperty | dict[str, Any] | None,
+) -> AssessedProperty | None:
+    """Coerce an optional AssessedProperty instance or dictionary payload."""
+    if raw is None or isinstance(raw, AssessedProperty):
+        return raw
+    return AssessedProperty.from_dict(raw)
+
+
+def _validate_tax_record_fields(record: TaxAssessmentRecord) -> None:
+    """Enforce tax category/type, minimum year floor, and taxpayer string hygiene."""
+    cls_name = record.__class__.__name__
+    if record.record_category not in record.ALLOWED_CATEGORIES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_category in "
+            f"{sorted(c.value for c in record.ALLOWED_CATEGORIES)}, got '{record.record_category.value}'."
+        )
+    if record.record_type not in record.ALLOWED_RECORD_TYPES:
+        raise ModelFormatError(
+            f"{cls_name} requires record_type in "
+            f"{sorted(t.value for t in record.ALLOWED_RECORD_TYPES)}, got '{record.record_type.value}'."
+        )
+    if record.enumeration_year.value < TAX_ASSESSMENT_MIN_YEAR:
+        raise ModelFormatError(
+            f"{cls_name} enumeration_year must be {TAX_ASSESSMENT_MIN_YEAR} or later, "
+            f"got {record.enumeration_year.value}."
+        )
+    for field_name in ("roll_locator_raw", "taxpayer_name_raw"):
+        raw_val: str = getattr(record, field_name)
+        cleaned = raw_val.strip()
+        if not cleaned:
+            raise ModelFormatError(f"{cls_name} '{field_name}' cannot be empty or whitespace.")
+        if cleaned != raw_val:
+            object.__setattr__(record, field_name, cleaned)
+
+
+_TAX_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "record_type": lambda v: coerce_model_enum(SourceRecordType, v, field_name="record_type"),
+    "taxpayer_id": lambda v: coerce_optional_id(v, IndividualID),
+    "classification": lambda v: coerce_optional_enum(
+        TaxpayerClassification, v, field_name="classification"
+    ),
+    "assessed_property": _coerce_optional_assessed_property,
+}
+
+
+# ==============================================================================
+# 3. TAX ASSESSMENT RECORD COMPOSITE
+# ==============================================================================
 
 
 @dataclass(
@@ -183,40 +252,16 @@ class TaxAssessmentRecord(EnumeratedRollRecord):
     def __post_init__(self) -> None:
         """Enforce tax category/type, year floor, and taxpayer string hygiene."""
         super().__post_init__()
+        _validate_tax_record_fields(self)
 
-        if self.record_category not in self.ALLOWED_CATEGORIES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_category in "
-                f"{sorted(c.value for c in self.ALLOWED_CATEGORIES)}, got '{self.record_category.value}'."
-            )
-
-        if self.record_type not in self.ALLOWED_RECORD_TYPES:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} requires record_type in "
-                f"{sorted(t.value for t in self.ALLOWED_RECORD_TYPES)}, got '{self.record_type.value}'."
-            )
-
-        if self.enumeration_year.value < TAX_ASSESSMENT_MIN_YEAR:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} enumeration_year must be {TAX_ASSESSMENT_MIN_YEAR} or later, "
-                f"got {self.enumeration_year.value}."
-            )
-
-        loc_clean = self.roll_locator_raw.strip()
-        if not loc_clean:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} 'roll_locator_raw' cannot be empty or whitespace."
-            )
-        if loc_clean != self.roll_locator_raw:
-            object.__setattr__(self, "roll_locator_raw", loc_clean)
-
-        tp_clean = self.taxpayer_name_raw.strip()
-        if not tp_clean:
-            raise ModelFormatError(
-                f"{self.__class__.__name__} 'taxpayer_name_raw' cannot be empty or whitespace."
-            )
-        if tp_clean != self.taxpayer_name_raw:
-            object.__setattr__(self, "taxpayer_name_raw", tp_clean)
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce TaxAssessmentRecord-specific fields prior to SourceRecord.evolve()."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _TAX_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Self:
@@ -227,12 +272,9 @@ class TaxAssessmentRecord(EnumeratedRollRecord):
         for f in dataclasses.fields(cls):
             if f.name in base_keys or f.name not in data:
                 continue
-            if f.name == "assessed_property" and data["assessed_property"] is not None:
-                raw_prop = data["assessed_property"]
-                kwargs["assessed_property"] = (
-                    raw_prop
-                    if isinstance(raw_prop, AssessedProperty)
-                    else AssessedProperty.from_dict(raw_prop)
+            if f.name == "assessed_property":
+                kwargs["assessed_property"] = _coerce_optional_assessed_property(
+                    data["assessed_property"]
                 )
             else:
                 kwargs[f.name] = coerce_field_value(str(f.type), data[f.name])

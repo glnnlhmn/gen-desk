@@ -12,11 +12,11 @@ Historical city, county, and business directory roll records capturing residenti
 ## Module Inventory & Descriptions
 | Module | Version | Canonical Description |
 | :--- | :--- | :--- |
-| `base.py` | `1.0.0+build.4` | City, business, farmers', and civic/voter directory enumeration models. |
+| `base.py` | `1.0.0+build.5` | City, business, farmers', and civic/voter directory enumeration models. |
 
 ## Public Exports & Consumption Contract
 Exports: `DirectoryEntry`, `DirectoryRollRecord`, `ResidentialStatus`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: ed6229e39617c303 -->
+<!-- gdrm-hash: f4da2511fe46a58a -->
