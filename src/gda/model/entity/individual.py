@@ -6,8 +6,7 @@ Operational Role:
     Defines Individual representing genealogical personas across the digital
     archive. Inherits lifecycle management, dirty tracking, guarded evolve(),
     audit timestamps, soft-deprecation tombstones, and embedded Note collections
-    from BaseEntity[IndividualID], while temporarily mixing in
-    IndividualLegacyMutatorsMixin for backward-compatible update_* methods.
+    from BaseEntity[IndividualID].
 
 Classes:
     Individual: Genealogical individual entity model.
@@ -42,9 +41,8 @@ from gda.model.base.entity import (
 from gda.model.base.name import NamePerson
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
-from gda.model.entity._compat.individual import IndividualLegacyMutatorsMixin
 
-__version__ = "1.0.0+build.10"
+__version__ = "1.0.0+build.11"
 
 __all__ = ["Individual"]
 
@@ -157,7 +155,7 @@ _INDIVIDUAL_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
     config=ConfigDict(frozen=True, extra="forbid", strict=True),
     kw_only=True,
 )
-class Individual(BaseEntity[IndividualID], IndividualLegacyMutatorsMixin):
+class Individual(BaseEntity[IndividualID]):
     """Genealogical individual record capturing intrinsic identity, vital bounds, and anchors."""
 
     name: NamePerson = Field(

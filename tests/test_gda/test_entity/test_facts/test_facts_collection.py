@@ -1,6 +1,12 @@
 """Path: tests/test_gda/test_entity/test_facts/test_facts_collection.py
 
 Comprehensive unit and regression test suite for Facts collection manager.
+
+Operational Role:
+    Verifies Facts initialization, containment, graveyard isolation,
+    resolve_active, atomic evolve() and update() index synchronization,
+    chronological timeline queries, FK validation guards, and persistence
+    facade delegation.
 """
 
 from __future__ import annotations
@@ -20,11 +26,18 @@ from gda.model.atom.id import FactID, FamilyID, IndividualID, LocationID, SiteID
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.fact import Fact, FactParticipant
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Initialization, dirty tracking, and active/graveyard iteration smoke checks.
+# ==============================================================================
 
 
 @pytest.mark.unit
-def test_facts_init_empty_and_with_list(make_fact: Callable[..., Fact]) -> None:
+@pytest.mark.smoke
+def test_facts_init_and_dirty_tracking_smoke(make_fact: Callable[..., Fact]) -> None:
     """Verify Facts initialization with empty state and pre-populated list."""
     empty = Facts()
     assert len(empty) == 0
@@ -46,25 +59,132 @@ def test_facts_init_empty_and_with_list(make_fact: Callable[..., Fact]) -> None:
     assert populated.dirty_entities() == []
 
 
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Evolve/update index synchronization, timeline sorting, and creation modes.
+# ==============================================================================
+
+
 @pytest.mark.unit
-def test_facts_contains_getitem_get_and_graveyard_helpers(
+def test_facts_evolve_and_update_reindex_all_buckets(
+    make_fact: Callable[..., Fact],
+) -> None:
+    """Verify evolve() and update() synchronize URN, subject, type, place, and participant indexes."""
+    coll = Facts()
+    fact = make_fact(
+        "FID-000001",
+        fact_type=FactType.BIRTH,
+        primary_subject_id="IND-000001",
+        canonical_urn="urn:gda:fact:birth_1",
+        location_id="LOC-000001",
+        site_id="SID-000001",
+        participants=[FactParticipant.create("IND-000010", AssociatedRole.WITNESS)],
+    )
+    coll.add(fact)
+
+    updated = coll.evolve(
+        "FID-000001",
+        fact_type=FactType.MARRIAGE,
+        primary_subject_id=FamilyID("FAM-000001"),
+        canonical_urn="urn:gda:fact:marriage_1",
+        location_id=LocationID("LOC-000002"),
+        site_id=SiteID("SID-000002"),
+        participants=[FactParticipant.create("IND-000011", AssociatedRole.CLERGY)],
+    )
+
+    assert "urn:gda:fact:birth_1" not in coll._urn_index
+    assert coll["urn:gda:fact:marriage_1"] is updated
+    assert coll.find_by_subject("IND-000001") == []
+    assert coll.find_by_subject("FAM-000001") == [updated]
+    assert coll.find_by_subject(FamilyID("FAM-000001")) == [updated]
+    assert coll.find_by_type("BIRTH") == []
+    assert coll.find_by_type(FactType.MARRIAGE) == [updated]
+    assert coll.find_by_location("LOC-000001") == []
+    assert coll.find_by_location(LocationID("LOC-000002")) == [updated]
+    assert coll.find_by_site("SID-000001") == []
+    assert coll.find_by_site(SiteID("SID-000002")) == [updated]
+    assert coll.find_by_participant("IND-000010") == []
+    assert coll.find_by_participant(IndividualID("IND-000011")) == [updated]
+
+
+@pytest.mark.unit
+def test_facts_create_variants_and_chronological_timeline(
+    mock_locations_collection: MagicMock,
+    mock_sites_collection: MagicMock,
+    mock_individuals_collection: MagicMock,
+    mock_families_collection: MagicMock,
+) -> None:
+    """Verify Facts.create supports auto-URN, explicit URN, family subjects, and timeline sorting."""
+    coll = Facts()
+
+    f1 = coll.create(
+        fact_type="DEATH",
+        title="Death of John",
+        primary_subject_id="IND-000001",
+        date="1910-04-02",
+        participants=[FactParticipant.create("IND-000010", AssociatedRole.WITNESS)],
+        individuals_collection=mock_individuals_collection,
+    )
+    assert f1.id == FactID("FID-000001")
+    assert f1.canonical_urn == "urn:gda:fact:ind_000001:death_f000001"
+
+    f2 = coll.create(
+        fact_type=FactType.BIRTH,
+        title="Birth of John",
+        primary_subject_id=IndividualID("IND-000001"),
+        canonical_urn="urn:gda:fact:custom:birth_1",
+        date="1842-05-14",
+        location_id=LocationID("LOC-000001"),
+        site_id=SiteID("SID-000001"),
+        locations_collection=mock_locations_collection,
+        sites_collection=mock_sites_collection,
+        individuals_collection=mock_individuals_collection,
+    )
+    assert f2.canonical_urn == "urn:gda:fact:custom:birth_1"
+
+    f3 = coll.create(
+        fact_type=FactType.MARRIAGE,
+        title="Marriage of Family",
+        primary_subject_id=FamilyID("FAM-000001"),
+        families_collection=mock_families_collection,
+    )
+    assert f3.primary_subject_id == FamilyID("FAM-000001")
+
+    timeline = coll.find_by_subject("IND-000001")
+    assert [f.id for f in timeline] == [f2.id, f1.id]
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Graveyard isolation, resolve_active chains/cycles, and shared bucket retention.
+# ==============================================================================
+
+
+@pytest.mark.unit
+def test_facts_containment_graveyard_and_resolve_active(
     make_fact: Callable[..., Fact],
     active_fact: Fact,
     tombstoned_fact: Fact,
+    fixed_utc_timestamp: IsoTimestamp,
 ) -> None:
-    """Verify __contains__, __getitem__, get(), get_any(), find_tombstoned(), and resolve_active()."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
+    """Verify containment, lookup, graveyard isolation, and resolve_active chains/cycles."""
     sup_fact = make_fact(
         "FID-000003",
-        tombstone=Tombstone[FactID]().retire(timestamp=now, superseded_by=active_fact.id),
+        tombstone=Tombstone[FactID]().retire(
+            timestamp=fixed_utc_timestamp, superseded_by=active_fact.id
+        ),
     )
     cyc1 = make_fact(
         "FID-000004",
-        tombstone=Tombstone[FactID]().retire(timestamp=now, superseded_by=FactID("FID-000005")),
+        tombstone=Tombstone[FactID]().retire(
+            timestamp=fixed_utc_timestamp, superseded_by=FactID("FID-000005")
+        ),
     )
     cyc2 = make_fact(
         "FID-000005",
-        tombstone=Tombstone[FactID]().retire(timestamp=now, superseded_by=FactID("FID-000004")),
+        tombstone=Tombstone[FactID]().retire(
+            timestamp=fixed_utc_timestamp, superseded_by=FactID("FID-000004")
+        ),
     )
     coll = Facts([active_fact, tombstoned_fact, sup_fact, cyc1, cyc2])
 
@@ -94,83 +214,16 @@ def test_facts_contains_getitem_get_and_graveyard_helpers(
     assert coll.resolve_active("FID-000004") is None
     assert coll.resolve_active("FID-999999") is None
 
-    with pytest.raises(FactNotFoundError, match="not found"):
-        _ = coll["FID-999999"]
-    with pytest.raises(FactNotFoundError, match="not found"):
-        _ = coll[12345]  # type: ignore[index]
-    with pytest.raises(FactNotFoundError, match="tombstoned"):
-        _ = coll[tombstoned_fact.id]
+    active_only = Facts([active_fact, tombstoned_fact])
+    assert list(active_only) == [active_fact]
+    assert list(active_only.iter_all()) == [active_fact, tombstoned_fact]
 
 
 @pytest.mark.unit
-def test_facts_iteration_excludes_tombstoned_and_iter_all_includes(
-    active_fact: Fact,
-    tombstoned_fact: Fact,
-) -> None:
-    """Verify __iter__ yields only active entities while iter_all yields all."""
-    coll = Facts([active_fact, tombstoned_fact])
-    assert list(coll) == [active_fact]
-    assert list(coll.iter_all()) == [active_fact, tombstoned_fact]
-
-
-@pytest.mark.regression
-def test_facts_add_and_update_type_guards_and_reindexing(
+def test_facts_update_retains_shared_buckets_and_handles_none_fks(
     make_fact: Callable[..., Fact],
 ) -> None:
-    """Verify add and update enforce Fact type and re-index all secondary buckets."""
-    coll = Facts()
-    with pytest.raises(TypeError, match="Expected Fact instance"):
-        coll.add("not-a-fact")  # type: ignore[arg-type]
-
-    with pytest.raises(TypeError, match="Expected Fact instance"):
-        coll.update("not-a-fact")  # type: ignore[arg-type]
-
-    missing = make_fact("FID-000099")
-    with pytest.raises(FactNotFoundError, match="not found in registry"):
-        coll.update(missing)
-
-    fact = make_fact(
-        "FID-000001",
-        fact_type=FactType.BIRTH,
-        primary_subject_id="IND-000001",
-        canonical_urn="urn:gda:fact:birth_1",
-        location_id="LOC-000001",
-        site_id="SID-000001",
-        participants=[FactParticipant.create("IND-000010", AssociatedRole.WITNESS)],
-    )
-    coll.add(fact)
-
-    updated = make_fact(
-        "FID-000001",
-        fact_type=FactType.MARRIAGE,
-        primary_subject_id="FAM-000001",
-        canonical_urn="urn:gda:fact:marriage_1",
-        location_id="LOC-000002",
-        site_id="SID-000002",
-        participants=[FactParticipant.create("IND-000011", AssociatedRole.CLERGY)],
-    )
-    coll.update(updated)
-
-    assert "urn:gda:fact:birth_1" not in coll._urn_index
-    assert coll["urn:gda:fact:marriage_1"] is updated
-    assert coll.find_by_subject("IND-000001") == []
-    assert coll.find_by_subject("FAM-000001") == [updated]
-    assert coll.find_by_subject(FamilyID("FAM-000001")) == [updated]
-    assert coll.find_by_type("BIRTH") == []
-    assert coll.find_by_type(FactType.MARRIAGE) == [updated]
-    assert coll.find_by_location("LOC-000001") == []
-    assert coll.find_by_location(LocationID("LOC-000002")) == [updated]
-    assert coll.find_by_site("SID-000001") == []
-    assert coll.find_by_site(SiteID("SID-000002")) == [updated]
-    assert coll.find_by_participant("IND-000010") == []
-    assert coll.find_by_participant(IndividualID("IND-000011")) == [updated]
-
-
-@pytest.mark.unit
-def test_facts_update_retains_non_empty_shared_buckets_and_handles_unchanged_fields(
-    make_fact: Callable[..., Fact],
-) -> None:
-    """Verify update retains index buckets when other facts share the bucket and handles None FKs."""
+    """Verify update retains index buckets when other facts share them and handles None FKs."""
     f1 = make_fact(
         "FID-000001",
         fact_type=FactType.CENSUS,
@@ -193,11 +246,9 @@ def test_facts_update_retains_non_empty_shared_buckets_and_handles_unchanged_fie
     )
     coll = Facts([f1, f2])
 
-    f2_updated = make_fact(
-        "FID-000002",
+    f2_updated = f2.evolve(
         fact_type=FactType.RESIDENCE,
-        primary_subject_id="IND-000002",
-        canonical_urn="urn:gda:fact:census_2",
+        primary_subject_id=IndividualID("IND-000002"),
         location_id=None,
         site_id=None,
         participants=[FactParticipant.create("IND-000012", AssociatedRole.INFORMANT)],
@@ -209,36 +260,45 @@ def test_facts_update_retains_non_empty_shared_buckets_and_handles_unchanged_fie
     assert SiteID("SID-000001") in coll._site_index
     assert IndividualID("IND-000010") in coll._participant_index
 
-    f2_final = make_fact(
-        "FID-000002",
-        title="Updated Residence Title",
-        fact_type=FactType.RESIDENCE,
-        primary_subject_id="IND-000002",
-        canonical_urn="urn:gda:fact:census_2",
-        location_id=None,
-        site_id=None,
-        participants=[FactParticipant.create("IND-000012", AssociatedRole.INFORMANT)],
-    )
-    coll.update(f2_final)
+    coll.update(f2_updated.evolve(title="Updated Residence Title"))
     assert coll["FID-000002"].title == "Updated Residence Title"
 
 
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Lookup errors, type guards, and invalid FK rejections in create().
+# ==============================================================================
+
+
 @pytest.mark.unit
-def test_facts_create_variants_and_validation_guards(
+@pytest.mark.regression
+def test_facts_lookup_type_and_create_error_guards(
+    make_fact: Callable[..., Fact],
+    tombstoned_fact: Fact,
     mock_locations_collection: MagicMock,
     mock_sites_collection: MagicMock,
     mock_individuals_collection: MagicMock,
     mock_families_collection: MagicMock,
 ) -> None:
-    """Verify Facts.create supports auto-URN, explicit URN, and subject/participant/location/site FK validation."""
-    coll = Facts()
+    """Verify error handling for missing/tombstoned keys, bad types, and invalid FKs."""
+    coll = Facts([tombstoned_fact])
+
+    with pytest.raises(FactNotFoundError, match="not found"):
+        _ = coll["FID-999999"]
+    with pytest.raises(FactNotFoundError, match="not found"):
+        _ = coll[12345]  # type: ignore[index]
+    with pytest.raises(FactNotFoundError, match="tombstoned"):
+        _ = coll[tombstoned_fact.id]
+
+    with pytest.raises(TypeError, match="Expected Fact instance"):
+        coll.add("not-a-fact")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="Expected Fact instance"):
+        coll.update("not-a-fact")  # type: ignore[arg-type]
+    with pytest.raises(FactNotFoundError, match="not found in registry"):
+        coll.update(make_fact("FID-000099"))
 
     with pytest.raises(ModelFormatError, match="cannot be blank"):
-        coll.create(
-            fact_type=FactType.BIRTH,
-            title="   ",
-            primary_subject_id="IND-000001",
-        )
+        coll.create(fact_type=FactType.BIRTH, title=" ", primary_subject_id="IND-000001")
 
     with pytest.raises(FactValidationError, match="Primary subject individual"):
         coll.create(
@@ -283,44 +343,11 @@ def test_facts_create_variants_and_validation_guards(
             sites_collection=mock_sites_collection,
         )
 
-    # 1. Auto-URN without location_id or site_id
-    f1 = coll.create(
-        fact_type="DEATH",
-        title="Death of John",
-        primary_subject_id="IND-000001",
-        date="1910-04-02",
-        participants=[FactParticipant.create("IND-000010", AssociatedRole.WITNESS)],
-        individuals_collection=mock_individuals_collection,
-    )
-    assert f1.id == FactID("FID-000001")
-    assert f1.canonical_urn == "urn:gda:fact:ind_000001:death_f000001"
 
-    # 2. Explicit canonical_urn with valid location_id, site_id, and family subject
-    f2 = coll.create(
-        fact_type=FactType.BIRTH,
-        title="Birth of John",
-        primary_subject_id=IndividualID("IND-000001"),
-        canonical_urn="urn:gda:fact:custom:birth_1",
-        date="1842-05-14",
-        location_id=LocationID("LOC-000001"),
-        site_id=SiteID("SID-000001"),
-        locations_collection=mock_locations_collection,
-        sites_collection=mock_sites_collection,
-        individuals_collection=mock_individuals_collection,
-    )
-    assert f2.canonical_urn == "urn:gda:fact:custom:birth_1"
-
-    f3 = coll.create(
-        fact_type=FactType.MARRIAGE,
-        title="Marriage of Family",
-        primary_subject_id=FamilyID("FAM-000001"),
-        families_collection=mock_families_collection,
-    )
-    assert f3.primary_subject_id == FamilyID("FAM-000001")
-
-    # Chronological sorting in find_by_subject (1842 BIRTH comes before 1910 DEATH)
-    timeline = coll.find_by_subject("IND-000001")
-    assert [f.id for f in timeline] == [f2.id, f1.id]
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: Database and JSON file facade delegation.
+# ==============================================================================
 
 
 @pytest.mark.unit
@@ -328,7 +355,7 @@ def test_facts_persistence_and_file_facades(
     active_fact: Fact,
     tmp_path: Path,
 ) -> None:
-    """Verify from_database, load_from_db, save_to_db, refresh, import_file, and export_file facades."""
+    """Verify from_database, load_from_db, save_to_db, refresh, import_file, and export_file."""
     with (
         patch("gda.entity.facts.collection.load_from_db", return_value=1) as mock_load,
         patch("gda.entity.facts.collection.save_to_db", return_value=1) as mock_save,

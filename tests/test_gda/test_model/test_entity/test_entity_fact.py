@@ -5,9 +5,9 @@ Comprehensive test suite verifying Fact entity model contracts and mutators.
 Operational Role:
     Validates evidentiary assertion lifecycles, temporal bindings (dates and periods),
     geographic anchors, participant role associations, source reference links,
-    copy-on-write mutators, dictionary/JSON serialization round trips, dirty tracking
-    (_dirty, is_dirty, mark_clean, mark_dirty), and defensive validation invariants
-    with 100% statement and branch coverage.
+    copy-on-write evolve() mutations, dictionary/JSON serialization round trips,
+    dirty tracking (_dirty, is_dirty, mark_clean, mark_dirty), and defensive
+    validation invariants with 100% statement and branch coverage.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from gda.model.base.source import SourceReference
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.fact import Fact, FactParticipant
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 
 # ==============================================================================
@@ -86,15 +86,13 @@ def test_fact_year_lower_bound_variants(valid_fact: Fact) -> None:
     """Verify year_lower_bound extraction across EventDate and TimePeriod."""
     assert valid_fact.year_lower_bound == 1842
 
-    # TimePeriod with start_date
     start = EventDate.create("1880-01-01")
     span = TimePeriod(start_date=start, end_date=EventDate.create("1890-01-01"))
-    fact_span = valid_fact.update_date(span)
+    fact_span = valid_fact.evolve(date=span)
     assert fact_span.year_lower_bound == 1880
 
-    # TimePeriod without start_date
     span_no_start = TimePeriod(end_date=EventDate.create("1890-01-01"))
-    fact_no_start = valid_fact.update_date(span_no_start)
+    fact_no_start = valid_fact.evolve(date=span_no_start)
     assert fact_no_start.year_lower_bound is None
 
 
@@ -220,55 +218,55 @@ def test_fact_dirty_flag_transitions(valid_fact: Fact) -> None:
 @pytest.mark.unit
 @pytest.mark.regression
 def test_fact_attribute_mutators(valid_fact: Fact) -> None:
-    """Verify all field mutators produce new immutable copies and toggle dirty flag."""
+    """Verify evolve() and update_urn produce new immutable copies and toggle dirty flag."""
     fact = valid_fact
 
-    up_title = fact.update_title("Birth of Jonathan Smith")
+    up_title = fact.evolve(title="Birth of Jonathan Smith")
     assert up_title is not fact
     assert up_title.title == "Birth of Jonathan Smith"
     assert up_title.is_dirty is True
-    assert up_title.update_title("Birth of Jonathan Smith") is up_title
+    assert up_title.evolve(title="Birth of Jonathan Smith") is up_title
 
     with pytest.raises(ModelFormatError, match="cannot be empty or whitespace"):
-        fact.update_title("   ")
+        fact.evolve(title="   ")
 
-    up_type = fact.update_fact_type("BAPTISM")
+    up_type = fact.evolve(fact_type="BAPTISM")
     assert up_type is not fact
     assert up_type.fact_type == FactType.BAPTISM
-    assert up_type.update_fact_type(FactType.BAPTISM) is up_type
+    assert up_type.evolve(fact_type=FactType.BAPTISM) is up_type
 
     with pytest.raises(ModelFormatError, match="Cannot normalize"):
-        fact.update_fact_type("NONEXISTENT_FACT_TYPE")
+        fact.evolve(fact_type="NONEXISTENT_FACT_TYPE")
 
-    up_date = fact.update_date("1842-05-13")
+    up_date = fact.evolve(date="1842-05-13")
     assert up_date is not fact
     assert str(up_date.date) == "1842-05-13"
-    assert up_date.update_date(up_date.date) is up_date
+    assert up_date.evolve(date=up_date.date) is up_date
 
-    up_loc = fact.update_location("LOC-000099")
+    up_loc = fact.evolve(location_id="LOC-000099")
     assert up_loc is not fact
     assert up_loc.location_id == LocationID("LOC-000099")
-    assert up_loc.update_location(LocationID("LOC-000099")) is up_loc
+    assert up_loc.evolve(location_id=LocationID("LOC-000099")) is up_loc
 
-    up_site = fact.update_site("SID-000099")
+    up_site = fact.evolve(site_id="SID-000099")
     assert up_site is not fact
     assert up_site.site_id == SiteID("SID-000099")
-    assert up_site.update_site(SiteID("SID-000099")) is up_site
+    assert up_site.evolve(site_id=SiteID("SID-000099")) is up_site
 
-    up_val = fact.update_value("Blacksmith")
+    up_val = fact.evolve(value="Blacksmith")
     assert up_val is not fact
     assert up_val.value == "Blacksmith"
-    assert up_val.update_value("Blacksmith") is up_val
+    assert up_val.evolve(value="Blacksmith") is up_val
 
-    up_desc = fact.update_description("Extract from census")
+    up_desc = fact.evolve(description="Extract from census")
     assert up_desc is not fact
     assert up_desc.description == "Extract from census"
-    assert up_desc.update_description("Extract from census") is up_desc
+    assert up_desc.evolve(description="Extract from census") is up_desc
 
-    up_narr = fact.update_narrative("Full biography prose")
+    up_narr = fact.evolve(narrative="Full biography prose")
     assert up_narr is not fact
     assert up_narr.narrative == "Full biography prose"
-    assert up_narr.update_narrative("Full biography prose") is up_narr
+    assert up_narr.evolve(narrative="Full biography prose") is up_narr
 
     up_urn = fact.update_urn("urn:gda:fact:updated_slug")
     assert up_urn is not fact
@@ -568,8 +566,8 @@ def test_fact_invalid_id_type(golden_audit: AuditStamp) -> None:
 @pytest.mark.regression
 def test_fact_post_init_defensive_branches(valid_fact: Fact) -> None:
     """Verify __post_init__ defensive checks for id type, untrimmed URN, and title."""
-    object.__setattr__(valid_fact, "canonical_urn", "  urn:gda:fact:smith_birth_1842  ")
-    object.__setattr__(valid_fact, "title", "  Birth of John Smith  ")
+    object.__setattr__(valid_fact, "canonical_urn", " urn:gda:fact:smith_birth_1842 ")
+    object.__setattr__(valid_fact, "title", " Birth of John Smith ")
     valid_fact.__post_init__()
     assert valid_fact.canonical_urn == "urn:gda:fact:smith_birth_1842"
     assert valid_fact.title == "Birth of John Smith"
@@ -604,7 +602,7 @@ def test_fact_empty_title_raises_error(golden_audit: AuditStamp) -> None:
             audit=golden_audit,
             canonical_urn="urn:gda:fact:empty_title",
             fact_type=FactType.BIRTH,
-            title="   ",
+            title=" ",
             primary_subject_id=IndividualID("IND-000001"),
         )
 
@@ -613,7 +611,7 @@ def test_fact_empty_title_raises_error(golden_audit: AuditStamp) -> None:
             fact_id="FID-000001",
             canonical_urn="urn:gda:fact:empty_title",
             fact_type=FactType.BIRTH,
-            title="   ",
+            title=" ",
             primary_subject_id=IndividualID("IND-000001"),
         )
 
@@ -771,14 +769,7 @@ def test_fact_introspection(valid_fact: Fact) -> None:
     help_text = valid_fact.help(as_str=True)
     assert help_text is not None
     assert "=== Fact Public Directory ===" in help_text
-    assert "update_title" in help_text
-    assert "update_fact_type" in help_text
-    assert "update_date" in help_text
-    assert "update_location" in help_text
-    assert "update_site" in help_text
-    assert "update_value" in help_text
-    assert "update_description" in help_text
-    assert "update_narrative" in help_text
+    assert "evolve" in help_text
     assert "update_urn" in help_text
     assert "add_participant" in help_text
     assert "remove_participant" in help_text

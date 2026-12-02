@@ -4,9 +4,9 @@ Unit and regression test suite verifying Site entity contracts and mutators.
 
 Operational Role:
     Exercises Site creation, factory coercion, location/address/coordinate
-    composition, embedded Note container operations, copy-on-write mutators,
-    serialization round-trips, and frozen immutability with 100% statement
-    and branch coverage.
+    composition, embedded Note container operations, copy-on-write evolve()
+    mutations, serialization round-trips, and frozen immutability with 100%
+    statement and branch coverage.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.site import Site, SiteEntityModel
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 
 # ==============================================================================
@@ -90,7 +90,7 @@ def test_site_defaults_and_factory_create(golden_audit: AuditStamp) -> None:
         audit=golden_audit,
         name=NameThing.create(raw="Rural Meetinghouse Marker"),
         category=SiteType.LANDMARK,
-        canonical_urn="  urn:gda:site:us:nh:bow:meetinghouse-marker  ",
+        canonical_urn=" urn:gda:site:us:nh:bow:meetinghouse-marker ",
         location_id=LocationID("LOC-000004"),
     )
     assert site.canonical_urn == "urn:gda:site:us:nh:bow:meetinghouse-marker"
@@ -122,8 +122,7 @@ def test_site_defaults_and_factory_create(golden_audit: AuditStamp) -> None:
 
 @pytest.mark.unit
 def test_site_name_location_address_and_status_mutators(golden_site: Site) -> None:
-    """Verify copy-on-write mutators and no-ops for Site fields."""
-    # mark_clean / mark_dirty idempotence
+    """Verify copy-on-write evolve() mutations and no-ops for Site fields."""
     assert golden_site.mark_clean() is golden_site
     dirty = golden_site.mark_dirty()
     assert dirty.mark_dirty() is dirty
@@ -140,13 +139,12 @@ def test_site_name_location_address_and_status_mutators(golden_site: Site) -> No
     )
     updated_name = assert_frozen_and_dirty_cycle(
         golden_site,
-        lambda s: s.update_name(next_name),
+        lambda s: s.evolve(name=next_name),
     )
     assert updated_name.canonical_name == "Bow Center Cemetery"
     assert updated_name.historical_names == [hv]
-    assert updated_name.update_name(next_name) is updated_name
+    assert updated_name.evolve(name=next_name) is updated_name
 
-    # Alias add/remove + no-op
     with_alias = golden_site.add_alias("Old Cemetery")
     assert "Old Cemetery" in with_alias.aliases
     assert with_alias.add_alias("Old Cemetery") is with_alias
@@ -154,7 +152,6 @@ def test_site_name_location_address_and_status_mutators(golden_site: Site) -> No
     assert "Old Cemetery" not in without_alias.aliases
     assert without_alias.remove_alias("Missing Alias") is without_alias
 
-    # Historic variant add/remove + no-op
     with_hist = golden_site.add_historic_variant(
         raw="Old Burying Ground",
         name="Old Burying Ground",
@@ -165,30 +162,29 @@ def test_site_name_location_address_and_status_mutators(golden_site: Site) -> No
     assert len(without_hist.historical_names) == 1
     assert without_hist.remove_historic_variant("Absent Variant") is without_hist
 
-    # Category, location, address, coordinates, and active status + no-ops
-    re_cat = golden_site.update_category("CHURCH")
+    re_cat = golden_site.evolve(category="CHURCH")
     assert re_cat.category == SiteType.CHURCH
-    assert re_cat.update_category(SiteType.CHURCH) is re_cat
+    assert re_cat.evolve(category=SiteType.CHURCH) is re_cat
 
-    moved = golden_site.update_location(LocationID("LOC-000003"))
+    moved = golden_site.evolve(location_id=LocationID("LOC-000003"))
     assert moved.location_id == LocationID("LOC-000003")
-    assert moved.update_location("LOC-000003") is moved
+    assert moved.evolve(location_id="LOC-000003") is moved
 
     new_addr = Address.create(address_line_1="10 Main St", city="Concord", state="NH")
-    with_addr = golden_site.update_address(new_addr)
+    with_addr = golden_site.evolve(address=new_addr)
     assert with_addr.address == new_addr
-    assert with_addr.update_address(new_addr) is with_addr
-    assert with_addr.update_address(None).address is None
+    assert with_addr.evolve(address=new_addr) is with_addr
+    assert with_addr.evolve(address=None).address is None
 
     new_coords = Coordinates.create(43.205, -71.535)
-    with_coords = golden_site.update_coordinates(new_coords)
+    with_coords = golden_site.evolve(coordinates=new_coords)
     assert with_coords.coordinates == new_coords
-    assert with_coords.update_coordinates(new_coords) is with_coords
-    assert with_coords.update_coordinates(None).coordinates is None
+    assert with_coords.evolve(coordinates=new_coords) is with_coords
+    assert with_coords.evolve(coordinates=None).coordinates is None
 
-    toggled = golden_site.update_active(True)
+    toggled = golden_site.evolve(is_active=True)
     assert toggled.is_active is True
-    assert toggled.update_active(True) is toggled
+    assert toggled.evolve(is_active=True) is toggled
 
 
 @pytest.mark.unit
@@ -200,10 +196,10 @@ def test_site_period_urn_lifecycle_and_notes(
 ) -> None:
     """Verify Site period/URN updates, tombstone/audit lifecycle, and note operations."""
     new_period = TimePeriod.create("1730", "2026")
-    with_period = golden_site.update_period(new_period)
+    with_period = golden_site.evolve(period=new_period)
     assert with_period.period == new_period
-    assert with_period.update_period(new_period) is with_period
-    assert with_period.update_period(None).period is None
+    assert with_period.evolve(period=new_period) is with_period
+    assert with_period.evolve(period=None).period is None
 
     with_urn = golden_site.update_urn("urn:gda:site:us:nh:merrimack:bow:cemetery_v2")
     assert with_urn.canonical_urn == "urn:gda:site:us:nh:merrimack:bow:cemetery_v2"
@@ -241,13 +237,13 @@ def test_site_period_urn_lifecycle_and_notes(
     fetched_note = updated_note.get_note(sample_note_id)
     assert fetched_note is not None
     assert fetched_note.text == "Updated site note"
-    assert site.update_note(NoteID("NOT-000999"), text="No-op") is site
+    assert site.update_note(NoteID("NOT-999999"), text="No-op") is site
 
     assert len(site.find_notes(note_type=NoteType.DISCREPANCY)) == 2
 
     deleted = site.delete_note(sample_note_id)
     assert deleted.note_count == 5
-    assert deleted.delete_note(NoteID("NOT-000999")) is deleted
+    assert deleted.delete_note(NoteID("NOT-999999")) is deleted
 
 
 @pytest.mark.unit
@@ -265,7 +261,6 @@ def test_site_dict_and_json_serialization_round_trip(
     json_str = golden_site.to_json()
     assert Site.from_json(json_str) == golden_site
 
-    # Minimal Site without optional address, coordinates, or period
     minimal = Site.create(
         site_id="SID-000002",
         name="Town Hall",
@@ -280,7 +275,6 @@ def test_site_dict_and_json_serialization_round_trip(
     assert "period" not in min_dict
     assert Site.from_dict(min_dict) == minimal
 
-    # Pre-typed Address / Coordinates / TimePeriod and empty period dict in from_dict
     pretyped_payload: dict[str, Any] = {
         **min_dict,
         "address": golden_address,
@@ -378,7 +372,7 @@ def test_site_validation_mutator_and_deserializer_errors(
         golden_site.add_alias(failure_note_blank_text)
 
     with pytest.raises(ModelFormatError):
-        golden_site.update_urn(" ")
+        golden_site.update_urn("   ")
 
     with pytest.raises(ModelFormatError):
         Site.from_dict("not-a-dict")  # type: ignore[arg-type]

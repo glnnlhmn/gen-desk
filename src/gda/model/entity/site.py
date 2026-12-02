@@ -7,8 +7,7 @@ Operational Role:
     and repositories situated within civil jurisdictions. Inherits lifecycle
     management, dirty tracking, guarded copy-on-write evolution (evolve()),
     audit timestamps, soft-deprecation tombstones, and embedded Note collections
-    from BaseEntity[SiteID], while temporarily mixing in SiteLegacyMutatorsMixin
-    for backward-compatible scalar update_* methods through Batch 5.
+    from BaseEntity[SiteID].
 
 Classes:
     Site: Primary physical venue, facility, or landmark entity model.
@@ -43,9 +42,8 @@ from gda.model.base.geo import Coordinates
 from gda.model.base.name import HistoricVariant, NameThing
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
-from gda.model.entity._compat.site import SiteLegacyMutatorsMixin
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 __all__ = [
     "Site",
@@ -121,7 +119,7 @@ _SITE_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
     config=ConfigDict(frozen=True, extra="forbid", strict=True),
     kw_only=True,
 )
-class Site(BaseEntity[SiteID], SiteLegacyMutatorsMixin):
+class Site(BaseEntity[SiteID]):
     """Primary physical venue, facility, or landmark entity model."""
 
     name: NameThing = Field(

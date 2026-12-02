@@ -1,6 +1,11 @@
 """Path: tests/test_gda/test_entity/test_organizations/test_organizations_validation.py
 
 Comprehensive test suite for gda.entity.organizations.validation.
+
+Operational Role:
+    Exercises valid_urn (with parametrized and Hypothesis property checks),
+    valid_organization, valid_collection_hierarchy, valid_collection_references,
+    valid_collection_tombstones, valid_collection_indexes, and valid_collection_all.
 """
 
 from __future__ import annotations
@@ -9,6 +14,8 @@ from collections.abc import Callable
 from unittest.mock import MagicMock
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from gda.core.enums.orgs import OrganizationCategory
 from gda.entity.organizations.collection import Organizations
@@ -28,80 +35,62 @@ from gda.model.base.name import NameThing
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.organization import Organization
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
+
+_ST_URN_SEGMENT = st.from_regex(r"[a-z0-9][a-z0-9_-]{0,12}", fullmatch=True)
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Conforming Organization URN, entity, and full collection smoke check.
+# ==============================================================================
 
 
 @pytest.mark.unit
-def test_valid_urn_and_valid_organization_checks(
+@pytest.mark.smoke
+def test_valid_organization_and_collection_all_smoke(
     make_organization: Callable[..., Organization],
 ) -> None:
-    """Verify valid_urn and valid_organization enforce URN, name, and category invariants."""
+    """Verify valid_urn, valid_organization, and valid_collection_all pass on clean state."""
     assert valid_urn("urn:gda:org:us:nh:concord:vfw_post_411") is True
-
-    with pytest.raises(OrganizationValidationError, match="Invalid canonical_urn format"):
-        valid_urn("")
-    with pytest.raises(OrganizationValidationError, match="Invalid canonical_urn format"):
-        valid_urn("urn:gda:site:wrong_prefix")
-    with pytest.raises(OrganizationValidationError, match="Contains empty or adjacent delimiters"):
-        valid_urn("urn:gda:org:us::nh")
-
     org = make_organization("ORG-000001")
     assert valid_organization(org) is True
+    assert valid_collection_all(Organizations([org])) is True
 
-    blank_name_org = make_organization("ORG-000002")
-    object.__setattr__(blank_name_org.name, "canonical", "   ")
-    with pytest.raises(OrganizationValidationError, match="canonical name cannot be blank"):
-        valid_organization(blank_name_org)
 
-    bad_cat_org = make_organization("ORG-000003")
-    object.__setattr__(bad_cat_org, "category", "NOT_AN_ENUM")
-    with pytest.raises(OrganizationValidationError, match="must be an OrganizationCategory enum"):
-        valid_organization(bad_cat_org)
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Hypothesis URN generation, standalone/hierarchical orgs, and place FKs.
+# ==============================================================================
 
 
 @pytest.mark.unit
-def test_valid_collection_hierarchy_supports_standalone_and_detects_cycles_and_bad_parents(
-    make_organization: Callable[..., Organization],
-) -> None:
-    """Verify valid_collection_hierarchy allows standalone orgs and flags cycles/missing/tombstoned parents."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-
-    p = make_organization("ORG-000001", name="State VFW")
-    c = make_organization("ORG-000002", name="Post 411", parent_org_id="ORG-000001")
-    standalone = make_organization("ORG-000003", name="Local Choir", parent_org_id=None)
-    valid_coll = Organizations([c, p, standalone])
-    assert valid_collection_hierarchy(valid_coll) is True
-
-    a = make_organization("ORG-000010", parent_org_id="ORG-000011")
-    b = make_organization("ORG-000011", parent_org_id="ORG-000010")
-    c_into_cycle = make_organization("ORG-000012", parent_org_id="ORG-000010")
-    cyclic_coll = Organizations([c_into_cycle, a, b])
-    assert valid_collection_hierarchy(cyclic_coll) is False
-
-    dead_parent = make_organization(
-        "ORG-000020",
-        tombstone=Tombstone[OrganizationID]().retire(timestamp=now),
-    )
-    child_of_dead = make_organization("ORG-000021", parent_org_id="ORG-000020")
-    child_of_missing = make_organization("ORG-000022", parent_org_id="ORG-000099")
-    bad_parent_coll = Organizations([dead_parent, child_of_dead, child_of_missing])
-    assert valid_collection_hierarchy(bad_parent_coll) is False
+@given(segments=st.lists(_ST_URN_SEGMENT, min_size=1, max_size=4))
+def test_valid_urn_accepts_hypothesis_generated_org_urns(segments: list[str]) -> None:
+    """Verify valid_urn accepts any valid lowercase colon-delimited organization URN."""
+    urn = "urn:gda:org:" + ":".join(segments)
+    assert valid_urn(urn) is True
 
 
 @pytest.mark.unit
-def test_valid_collection_references_checks_optional_location_and_site_fks(
+def test_valid_collection_hierarchy_and_references_happy_path(
     make_organization: Callable[..., Organization],
     mock_locations_collection: MagicMock,
     mock_sites_collection: MagicMock,
 ) -> None:
-    """Verify valid_collection_references passes when FKs are None or valid, and fails when invalid."""
-    org_none = make_organization("ORG-000001", location_id=None, meeting_site_id=None)
-    org_valid = make_organization(
+    """Verify valid_collection_hierarchy and valid_collection_references pass on valid graphs."""
+    p = make_organization("ORG-000001", name="State VFW", location_id=None, meeting_site_id=None)
+    c = make_organization(
         "ORG-000002",
+        name="Post 411",
+        parent_org_id="ORG-000001",
         location_id="LOC-000001",
         meeting_site_id="SID-000001",
     )
-    coll = Organizations([org_none, org_valid])
+    standalone = make_organization("ORG-000003", name="Local Choir", parent_org_id=None)
+    coll = Organizations([c, p, standalone])
+
+    assert valid_collection_hierarchy(coll) is True
     assert (
         valid_collection_references(
             coll,
@@ -112,6 +101,72 @@ def test_valid_collection_references_checks_optional_location_and_site_fks(
     )
     assert valid_collection_references(coll) is True
 
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Malformed URNs, corrupt Org fields, cycles, broken FKs, tombstones, indexes.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("bad_urn", "match_pattern"),
+    [
+        ("", "Invalid canonical_urn format"),
+        ("urn:gda:site:wrong_prefix", "Invalid canonical_urn format"),
+        ("urn:gda:org:us::nh", "Contains empty or adjacent delimiters"),
+    ],
+    ids=["empty", "wrong-prefix", "adjacent-colons"],
+)
+def test_valid_urn_rejects_malformed_inputs(bad_urn: str, match_pattern: str) -> None:
+    """Verify valid_urn raises OrganizationValidationError on invalid URN strings."""
+    with pytest.raises(OrganizationValidationError, match=match_pattern):
+        valid_urn(bad_urn)
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_valid_organization_rejects_blank_name_and_non_enum_category(
+    make_organization: Callable[..., Organization],
+) -> None:
+    """Verify valid_organization enforces non-blank canonical name and OrganizationCategory enum."""
+    blank_name_org = make_organization("ORG-000002")
+    object.__setattr__(blank_name_org.name, "canonical", " ")
+    with pytest.raises(OrganizationValidationError, match="canonical name cannot be blank"):
+        valid_organization(blank_name_org)
+
+    bad_cat_org = make_organization("ORG-000003")
+    object.__setattr__(bad_cat_org, "category", "NOT_AN_ENUM")
+    with pytest.raises(OrganizationValidationError, match="must be an OrganizationCategory enum"):
+        valid_organization(bad_cat_org)
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_valid_collection_hierarchy_and_references_detect_corruption(
+    make_organization: Callable[..., Organization],
+    mock_locations_collection: MagicMock,
+    mock_sites_collection: MagicMock,
+    fixed_utc_timestamp: IsoTimestamp,
+) -> None:
+    """Verify hierarchy cycles/missing/tombstoned parents and bad place FKs are rejected."""
+    a = make_organization("ORG-000010", parent_org_id="ORG-000011")
+    b = make_organization("ORG-000011", parent_org_id="ORG-000010")
+    c_into_cycle = make_organization("ORG-000012", parent_org_id="ORG-000010")
+    assert valid_collection_hierarchy(Organizations([c_into_cycle, a, b])) is False
+
+    dead_parent = make_organization(
+        "ORG-000020",
+        tombstone=Tombstone[OrganizationID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    child_of_dead = make_organization("ORG-000021", parent_org_id="ORG-000020")
+    child_of_missing = make_organization("ORG-000022", parent_org_id="ORG-000099")
+    assert (
+        valid_collection_hierarchy(Organizations([dead_parent, child_of_dead, child_of_missing]))
+        is False
+    )
+
     org_bad_missing = make_organization(
         "ORG-000003",
         location_id="LOC-000099",
@@ -120,10 +175,9 @@ def test_valid_collection_references_checks_optional_location_and_site_fks(
     org_bad_prefix = make_organization("ORG-000004")
     object.__setattr__(org_bad_prefix, "location_id", "BAD-1")
     object.__setattr__(org_bad_prefix, "meeting_site_id", "BAD-2")
-    bad_coll = Organizations([org_bad_missing, org_bad_prefix])
     assert (
         valid_collection_references(
-            bad_coll,
+            Organizations([org_bad_missing, org_bad_prefix]),
             locations_collection=mock_locations_collection,
             sites_collection=mock_sites_collection,
         )
@@ -132,50 +186,55 @@ def test_valid_collection_references_checks_optional_location_and_site_fks(
 
 
 @pytest.mark.unit
+@pytest.mark.regression
 def test_valid_collection_tombstones_checks_all_supersession_branches(
     make_organization: Callable[..., Organization],
+    fixed_utc_timestamp: IsoTimestamp,
 ) -> None:
-    """Verify valid_collection_tombstones validates self, missing, deprecated, and category-mismatched replacements."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
+    """Verify valid_collection_tombstones validates self, missing, deprecated, and category parity."""
     active_vet = make_organization("ORG-000001", category=OrganizationCategory.VETERANS)
     active_civic = make_organization("ORG-000002", category=OrganizationCategory.CIVIC_SERVICE)
     dead_no_sup = make_organization(
         "ORG-000003",
-        tombstone=Tombstone[OrganizationID]().retire(timestamp=now),
+        tombstone=Tombstone[OrganizationID]().retire(timestamp=fixed_utc_timestamp),
     )
     dead_valid_sup = make_organization(
         "ORG-000004",
         category=OrganizationCategory.VETERANS,
         tombstone=Tombstone[OrganizationID]().retire(
-            timestamp=now, superseded_by=OrganizationID("ORG-000001")
+            timestamp=fixed_utc_timestamp, superseded_by=OrganizationID("ORG-000001")
         ),
     )
-    clean_coll = Organizations([active_vet, active_civic, dead_no_sup, dead_valid_sup])
-    assert valid_collection_tombstones(clean_coll) is True
+    assert (
+        valid_collection_tombstones(
+            Organizations([active_vet, active_civic, dead_no_sup, dead_valid_sup])
+        )
+        is True
+    )
 
     dead_self = make_organization(
         "ORG-000005",
-        tombstone=Tombstone[OrganizationID]().retire(timestamp=now),
+        tombstone=Tombstone[OrganizationID]().retire(timestamp=fixed_utc_timestamp),
     )
     object.__setattr__(dead_self.tombstone, "superseded_by", OrganizationID("ORG-000005"))
 
     dead_missing = make_organization(
         "ORG-000006",
         tombstone=Tombstone[OrganizationID]().retire(
-            timestamp=now, superseded_by=OrganizationID("ORG-000099")
+            timestamp=fixed_utc_timestamp, superseded_by=OrganizationID("ORG-000099")
         ),
     )
     dead_to_dead = make_organization(
         "ORG-000007",
         tombstone=Tombstone[OrganizationID]().retire(
-            timestamp=now, superseded_by=OrganizationID("ORG-000003")
+            timestamp=fixed_utc_timestamp, superseded_by=OrganizationID("ORG-000003")
         ),
     )
     dead_mismatch = make_organization(
         "ORG-000008",
         category=OrganizationCategory.VETERANS,
         tombstone=Tombstone[OrganizationID]().retire(
-            timestamp=now, superseded_by=OrganizationID("ORG-000002")
+            timestamp=fixed_utc_timestamp, superseded_by=OrganizationID("ORG-000002")
         ),
     )
     bad_coll = Organizations(
@@ -193,7 +252,8 @@ def test_valid_collection_tombstones_checks_all_supersession_branches(
 
 
 @pytest.mark.unit
-def test_valid_collection_indexes_and_valid_collection_all(
+@pytest.mark.regression
+def test_valid_collection_indexes_and_valid_collection_all_detect_corruption(
     make_organization: Callable[..., Organization],
 ) -> None:
     """Verify valid_collection_indexes detects desynchronization across all 6 secondary indexes."""
@@ -210,13 +270,10 @@ def test_valid_collection_indexes_and_valid_collection_all(
     )
     coll = Organizations([parent, child])
     assert valid_collection_indexes(coll) is True
-    assert valid_collection_all(coll) is True
 
-    # 1. URN mismatch & missing URN & dangling URN
     coll._urn_index["urn:gda:org:post_411"] = parent.id
     coll._urn_index.pop(parent.canonical_urn, None)
     coll._urn_index["urn:gda:org:dangling"] = OrganizationID("ORG-999999")
-    # 2. Missing alias, category bucket, location bucket, site bucket, parent bucket
     coll._alias_index.clear()
     coll._category_index.clear()
     coll._location_index.clear()
@@ -224,7 +281,6 @@ def test_valid_collection_indexes_and_valid_collection_all(
     coll._parent_index.clear()
     assert valid_collection_indexes(coll) is False
 
-    # 3. Bucket exists but entity ID missing from each bucket
     coll2 = Organizations([parent, child])
     coll2._alias_index["concord vfw"].discard(child.id)
     coll2._category_index[child.category].discard(child.id)

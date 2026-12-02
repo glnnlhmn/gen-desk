@@ -5,9 +5,10 @@ Comprehensive test suite verifying Individual entity model contracts and mutator
 Operational Role:
     Verifies Individual behavioral contracts, BaseEntity inheritance, foreign key
     LocationID/SiteID validation, URN formatting, GenderAtom integration,
-    NamePerson integration, copy-on-write naming and field mutators, embedded note
-    management, serialization round trips, dirty tracking (_dirty, is_dirty, mark_clean, mark_dirty),
-    and immutability invariants with 100% statement and branch coverage.
+    NamePerson integration, copy-on-write naming and evolve() mutators, embedded
+    note management, serialization round trips, dirty tracking (_dirty, is_dirty,
+    mark_clean, mark_dirty), and immutability invariants with 100% statement
+    and branch coverage.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.individual import Individual
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 
 # ==============================================================================
@@ -131,7 +132,6 @@ def test_individual_factory_create_string_conversions(golden_audit: AuditStamp) 
     assert ind_living.death_place_id is None
     assert ind_living.is_deceased is False
 
-    # Invalid gender string falls through Sex.from_input ValueError to GenderAtom validation
     with pytest.raises(ModelFormatError, match="Invalid GenderAtom code"):
         Individual.create(
             individual_id="IND-000053",
@@ -409,7 +409,7 @@ def test_individual_full_field_mutators_and_dirty_flag(
     point_birth_date: EventDate,
     point_death_date: EventDate,
 ) -> None:
-    """Verify all domain field mutators update state, touch audit, and toggle dirty flag."""
+    """Verify evolve() and update_urn update state, touch audit, and toggle dirty flag."""
     ind = valid_individual
     assert ind.is_dirty is False
 
@@ -420,94 +420,91 @@ def test_individual_full_field_mutators_and_dirty_flag(
     assert marked_clean.is_dirty is False
     assert marked_clean.mark_clean() is marked_clean
 
-    up_name_obj = ind.update_name(NamePerson.create(raw="Jonathan Smith"))
+    up_name_obj = ind.evolve(name=NamePerson.create(raw="Jonathan Smith"))
     assert up_name_obj is not ind
     assert up_name_obj.full_name == "Jonathan Smith"
     assert up_name_obj.is_dirty is True
-    assert up_name_obj.update_name(up_name_obj.name) is up_name_obj
+    assert up_name_obj.evolve(name=up_name_obj.name) is up_name_obj
 
-    up_name_str = ind.update_name("J. E. Smith")
+    up_name_str = ind.evolve(name="J. E. Smith")
     assert up_name_str is not ind
     assert up_name_str.full_name == "J. E. Smith"
     assert up_name_str.is_dirty is True
 
-    up_gender = ind.update_gender(GenderAtom("U"))
+    up_gender = ind.evolve(gender=GenderAtom("U"))
     assert up_gender is not ind
     assert up_gender.gender.value == "U"
     assert up_gender.is_dirty is True
-    assert up_gender.update_gender(GenderAtom("U")) is up_gender
+    assert up_gender.evolve(gender=GenderAtom("U")) is up_gender
 
-    up_gender_str = ind.update_gender("Female")
+    up_gender_str = ind.evolve(gender="Female")
     assert up_gender_str.gender.value == "F"
 
-    # update_birth with EventDate object, BETWEEN range, and dictionary payloads
-    up_birth_obj = ind.update_birth(birth_date=point_birth_date)
-    assert up_birth_obj is ind  # idempotent no-op when already equal
+    up_birth_obj = ind.evolve(birth_date=point_birth_date)
+    assert up_birth_obj is ind
 
-    up_birth_range = ind.update_birth(
+    up_birth_range = ind.evolve(
         birth_date=EventDate.create("1842-01-01", DateModifier.BETWEEN, "1843-01-01")
     )
     assert isinstance(up_birth_range.birth_date, EventDate)
     assert up_birth_range.birth_date.modifier == DateModifier.BETWEEN
 
-    up_birth_dict_range = ind.update_birth(
+    up_birth_dict_range = ind.evolve(
         birth_date={"start_date": "1840-01-01", "end_date": "1841-01-01"}
     )
     assert isinstance(up_birth_dict_range.birth_date, EventDate)
 
-    up_birth_dict_point = ind.update_birth(birth_date={"date": "1840-05-01"})
+    up_birth_dict_point = ind.evolve(birth_date={"date": "1840-05-01"})
     assert isinstance(up_birth_dict_point.birth_date, EventDate)
 
-    up_birth = ind.update_birth(birth_date="1843-01-01", birth_place_id="LOC-000005")
+    up_birth = ind.evolve(birth_date="1843-01-01", birth_place_id="LOC-000005")
     assert up_birth is not ind
     assert up_birth.birth_date == EventDate.create("1843-01-01")
     assert up_birth.birth_place_id == LocationID("LOC-000005")
     assert up_birth.is_dirty is True
 
-    up_birth_sid = ind.update_birth(birth_place_id=SiteID("SID-000001"))
+    up_birth_sid = ind.evolve(birth_place_id=SiteID("SID-000001"))
     assert up_birth_sid.birth_place_id == SiteID("SID-000001")
 
-    up_birth_sid_str = ind.update_birth(birth_place_id="SID-000003")
+    up_birth_sid_str = ind.evolve(birth_place_id="SID-000003")
     assert up_birth_sid_str.birth_place_id == SiteID("SID-000003")
 
-    up_birth_keep_place = ind.update_birth(birth_date="1844-01-01", birth_place_id=None)
+    up_birth_keep_place = ind.evolve(birth_date="1844-01-01", birth_place_id=ind.birth_place_id)
     assert up_birth_keep_place.birth_place_id == ind.birth_place_id
 
-    # update_death with EventDate object, BETWEEN range, and dictionary payloads
-    up_death_obj = ind.update_death(death_date=point_death_date)
+    up_death_obj = ind.evolve(death_date=point_death_date)
     assert up_death_obj.death_date == point_death_date
-    assert up_death_obj.update_death(death_date=point_death_date) is up_death_obj
+    assert up_death_obj.evolve(death_date=point_death_date) is up_death_obj
 
-    up_death_range = ind.update_death(
+    up_death_range = ind.evolve(
         death_date=EventDate.create("1910-01-01", DateModifier.BETWEEN, "1912-01-01")
     )
     assert isinstance(up_death_range.death_date, EventDate)
 
-    up_death_dict_range = ind.update_death(
+    up_death_dict_range = ind.evolve(
         death_date={"start_date": "1910-01-01", "end_date": "1911-01-01"}
     )
     assert isinstance(up_death_dict_range.death_date, EventDate)
 
-    up_death_dict_point = ind.update_death(death_date={"date": "1910-05-01"})
+    up_death_dict_point = ind.evolve(death_date={"date": "1910-05-01"})
     assert isinstance(up_death_dict_point.death_date, EventDate)
 
-    up_death = ind.update_death(death_date="1911-05-05", death_place_id="LOC-000006")
+    up_death = ind.evolve(death_date="1911-05-05", death_place_id="LOC-000006")
     assert up_death is not ind
     assert up_death.death_date == EventDate.create("1911-05-05")
     assert up_death.death_place_id == LocationID("LOC-000006")
     assert up_death.is_deceased is True
     assert up_death.is_dirty is True
 
-    up_death_sid = ind.update_death(death_place_id=SiteID("SID-000002"))
+    up_death_sid = ind.evolve(death_place_id=SiteID("SID-000002"))
     assert up_death_sid.death_place_id == SiteID("SID-000002")
 
-    up_death_sid_str = ind.update_death(death_place_id="SID-000004")
+    up_death_sid_str = ind.evolve(death_place_id="SID-000004")
     assert up_death_sid_str.death_place_id == SiteID("SID-000004")
 
-    up_death_keep_place = ind.update_death(death_date="1912-01-01", death_place_id=None)
+    up_death_keep_place = ind.evolve(death_date="1912-01-01", death_place_id=ind.death_place_id)
     assert up_death_keep_place.death_place_id == ind.death_place_id
 
-    # update_urn
     up_urn = ind.update_urn("urn:gda:ind:smith_johnathan_updated")
     assert up_urn is not ind
     assert up_urn.canonical_urn == "urn:gda:ind:smith_johnathan_updated"
@@ -519,14 +516,14 @@ def test_individual_full_field_mutators_and_dirty_flag(
 def test_individual_attribute_mutators_defensive_errors(
     valid_individual: Individual,
 ) -> None:
-    """Verify Individual attribute mutators enforce domain invariants."""
+    """Verify Individual evolve() and update_urn enforce domain invariants."""
     ind = valid_individual
 
     with pytest.raises(ModelFormatError, match="cannot be empty or whitespace"):
-        ind.update_name("   ")
+        ind.evolve(name="   ")
 
     with pytest.raises(TypeError, match="must be an instance of NamePerson or str"):
-        ind.update_name(999)  # type: ignore[arg-type]
+        ind.evolve(name=999)
 
     with pytest.raises(ModelFormatError, match="Invalid canonical_urn format"):
         ind.update_urn("invalid_urn")
@@ -800,7 +797,7 @@ def test_individual_post_init_defensive_branches(
     valid_individual: Individual,
 ) -> None:
     """Verify Individual.__post_init__ defensive checks for id type, pattern, and untrimmed URN."""
-    object.__setattr__(valid_individual, "canonical_urn", "  urn:gda:ind:smith_johnathan_1842  ")
+    object.__setattr__(valid_individual, "canonical_urn", " urn:gda:ind:smith_johnathan_1842 ")
     valid_individual.__post_init__()
     assert valid_individual.canonical_urn == "urn:gda:ind:smith_johnathan_1842"
 
@@ -1017,10 +1014,7 @@ def test_individual_introspection(valid_individual: Individual) -> None:
     assert "remove_alias" in help_text
     assert "add_married" in help_text
     assert "remove_married" in help_text
-    assert "update_name" in help_text
-    assert "update_gender" in help_text
-    assert "update_birth" in help_text
-    assert "update_death" in help_text
+    assert "evolve" in help_text
     assert "update_urn" in help_text
     assert "to_dict" in help_text
     assert "from_dict" in help_text

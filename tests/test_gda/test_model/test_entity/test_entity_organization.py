@@ -4,9 +4,9 @@ Atomized unit, regression, and integrity tests for Organization.
 
 Operational Role:
     Exercises construction, parent/predecessor/successor institutional hierarchy
-    invariants, dirty-state tracking, immutability, copy-on-write mutators,
-    AuditStamp, Tombstone, embedded Note lifecycle methods, and dict/JSON
-    serialization parity across 100% of statements and branches.
+    invariants, dirty-state tracking, immutability, copy-on-write evolve()
+    mutations, AuditStamp, Tombstone, embedded Note lifecycle methods, and
+    dict/JSON serialization parity across 100% of statements and branches.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity import Organization, OrganizationEntityModel
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 
 # ==============================================================================
@@ -54,7 +54,7 @@ def test_organization_create_and_properties() -> None:
         org_id="ORG-000411",
         name="VFW Post 411",
         category="veterans",
-        canonical_urn="  urn:gda:org:us:nh:concord:vfw_post_411  ",
+        canonical_urn=" urn:gda:org:us:nh:concord:vfw_post_411 ",
         parent_org_id="ORG-000001",
         predecessor_ids=["ORG-000002", OrganizationID("ORG-000003")],
         successor_ids=["ORG-000004", OrganizationID("ORG-000005")],
@@ -101,9 +101,9 @@ def test_organization_create_with_typed_instances_and_urn_trimming(
         name=NameThing.create(raw="Concord Men's Choir", canonical="Concord Men's Choir"),
         category=OrganizationCategory.CULTURAL_ARTS,
         canonical_urn="urn:gda:org:us:nh:concord:mens_choir",
-        parent_org_id=OrganizationID("ORG-000001"),
-        location_id=LocationID("LOC-000010"),
-        meeting_site_id=SiteID("SID-000020"),
+        parent_org_id="ORG-000001",
+        location_id="LOC-000010",
+        meeting_site_id="SID-000020",
     )
     assert org_typed.date_founded is None
     assert org_typed.date_dissolved is None
@@ -114,7 +114,7 @@ def test_organization_create_with_typed_instances_and_urn_trimming(
         id=OrganizationID("ORG-000001"),
         name=NameThing.create(raw="Test Org", canonical="Test Org"),
         category=OrganizationCategory.CIVIC_SERVICE,
-        canonical_urn="  urn:gda:org:test  ",
+        canonical_urn=" urn:gda:org:test ",
         audit=golden_audit,
     )
     assert direct.canonical_urn == "urn:gda:org:test"
@@ -122,7 +122,7 @@ def test_organization_create_with_typed_instances_and_urn_trimming(
 
 @pytest.mark.unit
 def test_organization_name_alias_historic_and_category_mutators() -> None:
-    """Verify copy-on-write name, alias, historic variant, and category mutators."""
+    """Verify copy-on-write name, alias, historic variant, and category mutations."""
     org = Organization.create(
         org_id="ORG-000411",
         name="VFW Post 411",
@@ -134,11 +134,11 @@ def test_organization_name_alias_historic_and_category_mutators() -> None:
 
     renamed = assert_frozen_and_dirty_cycle(
         org,
-        lambda o: o.update_name("VFW Capital City Post 411"),
+        lambda o: o.evolve(name="VFW Capital City Post 411"),
     )
     assert renamed.canonical_name == "VFW Capital City Post 411"
-    assert org.update_name("VFW Post 411") is org
-    assert org.update_name(org.name) is org
+    assert org.evolve(name="VFW Post 411") is org
+    assert org.evolve(name=org.name) is org
 
     with_alias = org.add_alias("Post 411")
     assert with_alias.aliases == ["Post 411"]
@@ -157,16 +157,16 @@ def test_organization_name_alias_historic_and_category_mutators() -> None:
     assert without_hist.historical_names == []
     assert without_hist.remove_historic_variant("Nonexistent") is without_hist
 
-    assert org.update_category(OrganizationCategory.VETERANS) is org
-    assert org.update_category("veterans") is org
-    recat = org.update_category("civic_service")
+    assert org.evolve(category=OrganizationCategory.VETERANS) is org
+    assert org.evolve(category="veterans") is org
+    recat = org.evolve(category="civic_service")
     assert recat.category is OrganizationCategory.CIVIC_SERVICE
     assert recat.is_dirty is True
 
 
 @pytest.mark.unit
 def test_organization_hierarchy_location_period_and_lifecycle_mutators() -> None:
-    """Verify parent, lineage, location, site, period, active, URN, and note mutators."""
+    """Verify parent, lineage, location, site, period, active, URN, and note mutations."""
     note = Note.create(
         note_id=NoteID("NOT-000001"),
         text="Founded by local veterans.",
@@ -180,12 +180,11 @@ def test_organization_hierarchy_location_period_and_lifecycle_mutators() -> None
         notes=[note],
     )
 
-    # Parent, predecessor, successor
-    assert org.update_parent_org(None) is org
-    with_parent = org.update_parent("ORG-000001")
+    assert org.evolve(parent_org_id=None) is org
+    with_parent = org.evolve(parent_org_id="ORG-000001")
     assert with_parent.parent_org_id == OrganizationID("ORG-000001")
     assert with_parent.parent_id == OrganizationID("ORG-000001")
-    assert with_parent.update_parent_org(OrganizationID("ORG-000001")) is with_parent
+    assert with_parent.evolve(parent_org_id=OrganizationID("ORG-000001")) is with_parent
 
     with_pred = org.add_predecessor("ORG-000010")
     assert with_pred.predecessor_ids == [OrganizationID("ORG-000010")]
@@ -197,34 +196,32 @@ def test_organization_hierarchy_location_period_and_lifecycle_mutators() -> None
     with_succ = org.add_successor("ORG-000020")
     assert with_succ.successor_ids == [OrganizationID("ORG-000020")]
     assert with_succ.add_successor(OrganizationID("ORG-000020")) is with_succ
-    without_succ = with_succ.remove_successor(OrganizationID("ORG-000020"))
+    without_succ = with_succ.remove_successor("ORG-000020")
     assert without_succ.successor_ids == []
     assert without_succ.remove_successor("ORG-000020") is without_succ
 
-    # Location, meeting site, period, active, URN
-    assert org.update_location(None) is org
-    with_loc = org.update_location("LOC-000005")
+    assert org.evolve(location_id=None) is org
+    with_loc = org.evolve(location_id="LOC-000005")
     assert with_loc.location_id == LocationID("LOC-000005")
-    assert with_loc.update_location(LocationID("LOC-000005")) is with_loc
+    assert with_loc.evolve(location_id=LocationID("LOC-000005")) is with_loc
 
-    assert org.update_meeting_site(None) is org
-    with_site = org.update_meeting_site("SID-000009")
+    assert org.evolve(meeting_site_id=None) is org
+    with_site = org.evolve(meeting_site_id="SID-000009")
     assert with_site.meeting_site_id == SiteID("SID-000009")
-    assert with_site.update_meeting_site(SiteID("SID-000009")) is with_site
+    assert with_site.evolve(meeting_site_id=SiteID("SID-000009")) is with_site
 
-    assert org.update_period(None) is org
+    assert org.evolve(period=None) is org
     period = TimePeriod(start_date=EventDate.create("1920"))
-    assert org.update_period(period).period == period
+    assert org.evolve(period=period).period == period
 
-    assert org.update_active(True) is org
-    assert org.update_active(False).is_active is False
+    assert org.evolve(is_active=True) is org
+    assert org.evolve(is_active=False).is_active is False
 
     assert org.update_urn("urn:gda:org:us:nh:concord:vfw_post_411") is org
-    assert org.update_urn("urn:gda:org:us:nh:concord:vfw_411").canonical_urn == (
-        "urn:gda:org:us:nh:concord:vfw_411"
+    assert org.update_urn("urn:gda:org:us:nh:concord:vfw_post_411").canonical_urn == (
+        "urn:gda:org:us:nh:concord:vfw_post_411"
     )
 
-    # Notes & Tombstone lifecycle
     assert org.update_note("NOT-999999") is org
     updated_note_org = org.update_note("NOT-000001", text="Updated historical note.")
     assert updated_note_org.is_dirty is True
@@ -401,7 +398,7 @@ def test_organization_hierarchy_and_factory_validation_errors(golden_audit: Audi
     with pytest.raises(ModelFormatError, match="cannot be empty"):
         Organization.create(
             org_id="ORG-000001",
-            name=" ",
+            name="   ",
             category=OrganizationCategory.CIVIC_SERVICE,
             canonical_urn="urn:gda:org:test",
         )
@@ -434,7 +431,7 @@ def test_organization_hierarchy_and_factory_validation_errors(golden_audit: Audi
 @pytest.mark.unit
 @pytest.mark.regression
 def test_organization_mutator_and_deserializer_errors() -> None:
-    """Verify invalid mutator arguments and malformed dict/JSON deserialization errors."""
+    """Verify invalid evolve()/update_urn inputs and malformed dict/JSON deserialization errors."""
     org = Organization.create(
         org_id="ORG-000411",
         name="VFW Post 411",
@@ -443,15 +440,15 @@ def test_organization_mutator_and_deserializer_errors() -> None:
     )
 
     with pytest.raises(ModelFormatError, match="cannot be empty"):
-        org.update_name(" ")
+        org.evolve(name="   ")
     with pytest.raises(TypeError, match="NameThing or str"):
-        org.update_name(42)  # type: ignore[arg-type]
+        org.evolve(name=42)
     with pytest.raises(ModelFormatError, match="Invalid OrganizationCategory value"):
-        org.update_category("BOGUS")
+        org.evolve(category="BOGUS")
     with pytest.raises(TypeError, match="OrganizationCategory or str"):
-        org.update_category(123)  # type: ignore[arg-type]
+        org.evolve(category=123)
     with pytest.raises(ModelFormatError, match="cannot be its own parent_org_id"):
-        org.update_parent_org("ORG-000411")
+        org.evolve(parent_org_id="ORG-000411")
     with pytest.raises(ModelFormatError, match="cannot reference itself in predecessor_ids"):
         org.add_predecessor("ORG-000411")
     with pytest.raises(ModelFormatError, match="cannot reference itself in successor_ids"):

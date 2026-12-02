@@ -7,9 +7,7 @@ Operational Role:
     personas and families to temporal events, micro/macro geographic sites,
     documentary citations, and secondary participants. Inherits BaseEntity[FactID]
     lifecycle management, dirty tracking, guarded evolve(), audit stamping,
-    soft-deprecation tombstones, and embedded Note collections, while temporarily
-    mixing in FactLegacyMutatorsMixin for backward-compatible scalar update_*
-    methods through Batch 5.
+    soft-deprecation tombstones, and embedded Note collections.
 
 Classes:
     Fact: Evidentiary event assertion entity model.
@@ -43,14 +41,13 @@ from gda.model.base.entity import (
 from gda.model.base.note import Note
 from gda.model.base.source import SourceReference
 from gda.model.base.tombstone import Tombstone
-from gda.model.entity._compat.fact import FactLegacyMutatorsMixin
 from gda.model.entity.fact_participant import (
     FactParticipant,
     _normalize_role,
     _opt_clean_str,
 )
 
-__version__ = "1.0.0+build.11"
+__version__ = "1.0.0+build.12"
 
 __all__ = ["Fact", "FactParticipant"]
 
@@ -203,7 +200,7 @@ _FACT_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
     config=ConfigDict(frozen=True, extra="forbid", strict=True),
     kw_only=True,
 )
-class Fact(BaseEntity[FactID], FactLegacyMutatorsMixin):
+class Fact(BaseEntity[FactID]):
     """Evidentiary event assertion anchoring entities to time, place, and citations."""
 
     canonical_urn: str = Field(

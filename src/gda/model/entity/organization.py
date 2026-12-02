@@ -6,9 +6,7 @@ Operational Role:
     Defines Organization representing human associations and institutions that
     individuals join or affiliate with. Inherits lifecycle management, dirty
     tracking, guarded evolve(), audit timestamps, soft-deprecation tombstones,
-    and embedded Note collections from BaseEntity[OrganizationID], while
-    temporarily mixing in OrganizationLegacyMutatorsMixin for backward-compatible
-    scalar update_* methods through Batch 5.
+    and embedded Note collections from BaseEntity[OrganizationID].
 
 Classes:
     Organization: Primary voluntary association or institutional entity model.
@@ -42,9 +40,8 @@ from gda.model.base.entity import (
 from gda.model.base.name import HistoricVariant, NameThing
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
-from gda.model.entity._compat.organization import OrganizationLegacyMutatorsMixin
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
     "Organization",
@@ -145,7 +142,7 @@ _ORG_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
     config=ConfigDict(frozen=True, extra="forbid", strict=True),
     kw_only=True,
 )
-class Organization(BaseEntity[OrganizationID], OrganizationLegacyMutatorsMixin):
+class Organization(BaseEntity[OrganizationID]):
     """Primary voluntary association, society, congregation, or institutional entity model."""
 
     name: NameThing = Field(

@@ -1,6 +1,12 @@
 """Path: tests/test_gda/test_entity/test_organizations/test_organizations_util.py
 
 Comprehensive test suite verifying Organization lifecycle, JSON I/O, and SQLite persistence.
+
+Operational Role:
+    Exercises can_tombstone, tombstone_organization (with child reparenting),
+    can_undelete, undelete_organization, temporal parsers, JSON export/import
+    round-trips (including Hypothesis property tests and UTF-8 BOM/CRLF files),
+    and SQLite database persistence routines.
 """
 
 from __future__ import annotations
@@ -10,6 +16,8 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from gda.core.enums.archival import NoteType
 from gda.core.enums.orgs import OrganizationCategory
@@ -39,107 +47,49 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.organization import Organization
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.6"
+
+_ST_ORG_NAME = (
+    st.text(
+        alphabet=st.characters(
+            whitelist_categories=("L", "N", "Zs"),
+            blacklist_characters="\r\n\x00",
+        ),
+        min_size=1,
+        max_size=24,
+    )
+    .map(lambda s: s.strip())
+    .filter(bool)
+)
 
 
 # ==============================================================================
-# GROUP 1: TOMBSTONE & CHILD REPARENTING LIFECYCLE
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Happy-path organization retirement with reparenting and restoration.
 # ==============================================================================
 
 
 @pytest.mark.unit
-def test_can_tombstone_and_tombstone_organization_guards(
+@pytest.mark.smoke
+def test_tombstone_and_undelete_organization_smoke(
     make_organization: Callable[..., Organization],
+    mock_locations_collection: MagicMock,
+    mock_sites_collection: MagicMock,
 ) -> None:
-    """Verify can_tombstone and tombstone_organization enforce all integrity and category rules."""
-    coll = Organizations()
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-
-    ok, err = can_tombstone(coll, "ORG-999999")
-    assert ok is False
-    assert "does not exist" in str(err)
-
-    with pytest.raises(OrganizationHierarchyError, match="does not exist"):
-        tombstone_organization(coll, "ORG-999999", reason="Missing")
-
+    """Verify tombstone_organization reparents active children and undelete_organization restores."""
     parent1 = make_organization(
         "ORG-000001", name="State Lodge", category=OrganizationCategory.FRATERNAL
     )
     parent2 = make_organization(
         "ORG-000002", name="New State Lodge", category=OrganizationCategory.FRATERNAL
     )
-    wrong_cat = make_organization(
-        "ORG-000003", name="Civic Body", category=OrganizationCategory.CIVIC_SERVICE
-    )
-    dead_org = make_organization(
-        "ORG-000004",
-        name="Dead Lodge",
-        category=OrganizationCategory.FRATERNAL,
-        tombstone=Tombstone[OrganizationID]().retire(timestamp=now),
-    )
-    for o in (parent1, parent2, wrong_cat, dead_org):
-        coll.add(o)
-
-    ok, err = can_tombstone(coll, dead_org.id)
-    assert ok is False
-    assert "already tombstoned" in str(err)
-
-    ok, err = can_tombstone(coll, parent1.id, superseded_by=parent1.id)
-    assert ok is False
-    assert "cannot be the entity itself" in str(err)
-
-    ok, err = can_tombstone(coll, parent1.id, superseded_by="ORG-888888")
-    assert ok is False
-    assert "does not exist" in str(err)
-
-    ok, err = can_tombstone(coll, parent1.id, superseded_by=dead_org.id)
-    assert ok is False
-    assert "itself tombstoned" in str(err)
-
-    ok, err = can_tombstone(coll, parent1.id, superseded_by=wrong_cat.id)
-    assert ok is False
-    assert "must match the organization category" in str(err)
-
-    # Add >3 active children to test overflow preview and atomic reparenting
-    for idx in range(10, 14):
-        coll.add(
-            make_organization(
-                f"ORG-0000{idx}",
-                name=f"Chapter {idx}",
-                category=OrganizationCategory.FRATERNAL,
-                parent_org_id=str(parent1.id),
-            )
-        )
-
-    ok, err = can_tombstone(coll, parent1.id)
-    assert ok is False
-    assert "total)" in str(err)
-
-    # Also test <=3 active children preview branch
-    small_coll = Organizations(
-        [
-            parent1,
-            make_organization(
-                "ORG-000020",
-                name="Single Child",
-                category=OrganizationCategory.FRATERNAL,
-                parent_org_id=str(parent1.id),
-            ),
-        ]
-    )
-    ok_small, err_small = can_tombstone(small_coll, parent1.id)
-    assert ok_small is False
-    assert "total)" not in str(err_small)
-
-    # Add a tombstoned child to parent1 so parent1's _parent_index bucket remains non-empty after active children reparent
-    dead_child = make_organization(
-        "ORG-000019",
-        name="Retired Chapter",
+    child = make_organization(
+        "ORG-000010",
+        name="Chapter 10",
         category=OrganizationCategory.FRATERNAL,
         parent_org_id=str(parent1.id),
-        tombstone=Tombstone[OrganizationID]().retire(timestamp=now),
     )
-    coll.add(dead_child)
+    coll = Organizations([parent1, parent2, child])
 
     retired = tombstone_organization(
         coll,
@@ -149,126 +99,71 @@ def test_can_tombstone_and_tombstone_organization_guards(
     )
     assert retired.tombstone.is_deprecated is True
     assert retired.tombstone.superseded_by == parent2.id
-    assert retired.is_dirty is True
-    assert len(coll.find_children(parent2.id)) == 4
-    assert parent1.id in coll._parent_index
+    assert len(coll.find_children(parent2.id)) == 1
+    assert parent1.id not in coll._parent_index
 
-    # Now retire parent2 into a 3rd fraternal parent when all children of parent2 are active (so _parent_index[parent2.id] is deleted)
-    parent3 = make_organization(
-        "ORG-000005", name="Supreme Lodge", category=OrganizationCategory.FRATERNAL
-    )
-    coll.add(parent3)
-    tombstone_organization(
-        coll,
-        org_id=parent2.id,
-        reason="Merged into Supreme Lodge",
-        superseded_by=parent3.id,
-    )
-    assert parent2.id not in coll._parent_index
-
-
-# ==============================================================================
-# GROUP 2: UNDELETE LIFECYCLE OPERATORS
-# ==============================================================================
-
-
-@pytest.mark.unit
-def test_can_undelete_and_undelete_organization_guards(
-    make_organization: Callable[..., Organization],
-    mock_locations_collection: MagicMock,
-    mock_sites_collection: MagicMock,
-) -> None:
-    """Verify can_undelete and undelete_organization check parent, location, and site FKs."""
-    coll = Organizations()
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-
-    ok, err = can_undelete(coll, "ORG-999999")
-    assert ok is False
-    assert "does not exist" in str(err)
-
-    active = make_organization("ORG-000001")
-    coll.add(active)
-    ok, err = can_undelete(coll, active.id)
-    assert ok is False
-    assert "is not tombstoned" in str(err)
-
-    with pytest.raises(OrganizationValidationError, match="is not tombstoned"):
-        undelete_organization(coll, active.id)
-
-    dead_with_missing_parent = make_organization(
-        "ORG-000002",
-        parent_org_id="ORG-000099",
-        tombstone=Tombstone[OrganizationID]().retire(timestamp=now),
-    )
-    coll.add(dead_with_missing_parent)
-    ok, err = can_undelete(coll, dead_with_missing_parent.id)
-    assert ok is False
-    assert "parent organization 'ORG-000099' is missing" in str(err)
-
-    dead_with_bad_loc = make_organization(
-        "ORG-000003",
-        parent_org_id="ORG-000001",
-        location_id="LOC-999999",
-        tombstone=Tombstone[OrganizationID]().retire(timestamp=now),
-    )
-    coll.add(dead_with_bad_loc)
-    ok, err = can_undelete(
-        coll,
-        dead_with_bad_loc.id,
-        locations_collection=mock_locations_collection,
-    )
-    assert ok is False
-    assert "governing location 'LOC-999999' is missing" in str(err)
-
-    dead_with_bad_site = make_organization(
-        "ORG-000004",
-        parent_org_id="ORG-000001",
-        location_id="LOC-000001",
-        meeting_site_id="SID-999999",
-        tombstone=Tombstone[OrganizationID]().retire(timestamp=now),
-    )
-    coll.add(dead_with_bad_site)
-    ok, err = can_undelete(
-        coll,
-        dead_with_bad_site.id,
-        locations_collection=mock_locations_collection,
-        sites_collection=mock_sites_collection,
-    )
-    assert ok is False
-    assert "meeting site 'SID-999999' is missing" in str(err)
-
-    valid_dead = make_organization(
-        "ORG-000005",
-        parent_org_id="ORG-000001",
-        location_id="LOC-000001",
-        meeting_site_id="SID-000001",
-        tombstone=Tombstone[OrganizationID]().retire(timestamp=now),
-    )
-    coll.add(valid_dead)
     restored = undelete_organization(
         coll,
-        valid_dead.id,
+        org_id=parent1.id,
         locations_collection=mock_locations_collection,
         sites_collection=mock_sites_collection,
     )
     assert restored.tombstone.is_deprecated is False
     assert restored.is_dirty is True
 
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Child reparenting with mixed dead/active children, standalone undelete, parsers.
+# ==============================================================================
+
+
+@pytest.mark.unit
+def test_tombstone_reparenting_retains_dead_child_bucket_and_standalone_undelete(
+    make_organization: Callable[..., Organization],
+    fixed_utc_timestamp: IsoTimestamp,
+) -> None:
+    """Verify _parent_index retains tombstoned children during reparenting and standalone undelete."""
+    parent1 = make_organization(
+        "ORG-000001", name="State Lodge", category=OrganizationCategory.FRATERNAL
+    )
+    parent2 = make_organization(
+        "ORG-000002", name="New State Lodge", category=OrganizationCategory.FRATERNAL
+    )
+    dead_child = make_organization(
+        "ORG-000019",
+        name="Retired Chapter",
+        category=OrganizationCategory.FRATERNAL,
+        parent_org_id=str(parent1.id),
+        tombstone=Tombstone[OrganizationID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    active_child = make_organization(
+        "ORG-000020",
+        name="Active Chapter",
+        category=OrganizationCategory.FRATERNAL,
+        parent_org_id=str(parent1.id),
+    )
+    coll = Organizations([parent1, parent2, dead_child, active_child])
+
+    tombstone_organization(
+        coll,
+        org_id=parent1.id,
+        reason="Merged",
+        superseded_by=parent2.id,
+    )
+    assert parent1.id in coll._parent_index
+    assert len(coll.find_children(parent2.id)) == 1
+
     standalone_dead = make_organization(
         "ORG-000006",
         parent_org_id=None,
         location_id=None,
         meeting_site_id=None,
-        tombstone=Tombstone[OrganizationID]().retire(timestamp=now),
+        tombstone=Tombstone[OrganizationID]().retire(timestamp=fixed_utc_timestamp),
     )
     coll.add(standalone_dead)
     restored_standalone = undelete_organization(coll, standalone_dead.id)
     assert restored_standalone.tombstone.is_deprecated is False
-
-
-# ==============================================================================
-# GROUP 3: TEMPORAL PARSING, FILE I/O & DATABASE PERSISTENCE
-# ==============================================================================
 
 
 @pytest.mark.unit
@@ -290,21 +185,168 @@ def test_parse_event_date_and_time_period_branches() -> None:
     assert str(parsed.start_date.date) == "1890"  # type: ignore[union-attr]
 
 
-@pytest.mark.integration
-def test_import_and_export_file_round_trip_and_branches(
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Parametrized tombstone and undelete guard rejections.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("target_id", "superseded_by", "child_count", "expected_msg", "unexpected_msg"),
+    [
+        ("ORG-999999", None, 0, "does not exist", None),
+        ("ORG-000004", None, 0, "already tombstoned", None),
+        ("ORG-000001", "ORG-000001", 0, "cannot be the entity itself", None),
+        ("ORG-000001", "ORG-888888", 0, "does not exist", None),
+        ("ORG-000001", "ORG-000004", 0, "itself tombstoned", None),
+        ("ORG-000001", "ORG-000003", 0, "must match the organization category", None),
+        ("ORG-000001", None, 1, "active child organizations", "total)"),
+        ("ORG-000001", None, 4, r"total\)", None),
+    ],
+    ids=[
+        "missing-target",
+        "already-tombstoned",
+        "self-supersession",
+        "missing-replacement",
+        "tombstoned-replacement",
+        "category-mismatch",
+        "single-active-child",
+        "four-active-children-overflow",
+    ],
+)
+def test_can_tombstone_guard_rejections(
     make_organization: Callable[..., Organization],
+    fixed_utc_timestamp: IsoTimestamp,
+    target_id: str,
+    superseded_by: str | None,
+    child_count: int,
+    expected_msg: str,
+    unexpected_msg: str | None,
+) -> None:
+    """Verify can_tombstone rejects all invalid retirement preconditions."""
+    parent1 = make_organization(
+        "ORG-000001", name="State Lodge", category=OrganizationCategory.FRATERNAL
+    )
+    wrong_cat = make_organization(
+        "ORG-000003", name="Civic Body", category=OrganizationCategory.CIVIC_SERVICE
+    )
+    dead_org = make_organization(
+        "ORG-000004",
+        name="Dead Lodge",
+        category=OrganizationCategory.FRATERNAL,
+        tombstone=Tombstone[OrganizationID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    coll = Organizations([parent1, wrong_cat, dead_org])
+    for idx in range(10, 10 + child_count):
+        coll.add(
+            make_organization(
+                f"ORG-0000{idx}",
+                name=f"Chapter {idx}",
+                category=OrganizationCategory.FRATERNAL,
+                parent_org_id=str(parent1.id),
+            )
+        )
+
+    ok, err = can_tombstone(coll, target_id, superseded_by=superseded_by)
+    assert ok is False
+    assert "total)" in str(err) if expected_msg == r"total\)" else expected_msg in str(err)
+    if unexpected_msg is not None:
+        assert unexpected_msg not in str(err)
+
+    with pytest.raises(OrganizationHierarchyError, match=expected_msg):
+        tombstone_organization(coll, target_id, reason="Invalid", superseded_by=superseded_by)
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("target_id", "expected_msg"),
+    [
+        ("ORG-999999", "does not exist"),
+        ("ORG-000001", "is not tombstoned"),
+        ("ORG-000002", "parent organization 'ORG-000099' is missing"),
+        ("ORG-000003", "governing location 'LOC-999999' is missing"),
+        ("ORG-000004", "meeting site 'SID-999999' is missing"),
+    ],
+    ids=[
+        "missing-target",
+        "not-tombstoned",
+        "missing-parent",
+        "missing-location",
+        "missing-site",
+    ],
+)
+def test_can_undelete_guard_rejections(
+    make_organization: Callable[..., Organization],
+    mock_locations_collection: MagicMock,
+    mock_sites_collection: MagicMock,
+    fixed_utc_timestamp: IsoTimestamp,
+    target_id: str,
+    expected_msg: str,
+) -> None:
+    """Verify can_undelete rejects missing, active, and FK-broken organizations."""
+    active = make_organization("ORG-000001")
+    dead_bad_parent = make_organization(
+        "ORG-000002",
+        parent_org_id="ORG-000099",
+        tombstone=Tombstone[OrganizationID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    dead_bad_loc = make_organization(
+        "ORG-000003",
+        parent_org_id="ORG-000001",
+        location_id="LOC-999999",
+        tombstone=Tombstone[OrganizationID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    dead_bad_site = make_organization(
+        "ORG-000004",
+        parent_org_id="ORG-000001",
+        location_id="LOC-000001",
+        meeting_site_id="SID-999999",
+        tombstone=Tombstone[OrganizationID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    coll = Organizations([active, dead_bad_parent, dead_bad_loc, dead_bad_site])
+
+    ok, err = can_undelete(
+        coll,
+        target_id,
+        locations_collection=mock_locations_collection,
+        sites_collection=mock_sites_collection,
+    )
+    assert ok is False
+    assert expected_msg in str(err)
+
+    with pytest.raises(OrganizationValidationError, match=expected_msg):
+        undelete_organization(
+            coll,
+            target_id,
+            locations_collection=mock_locations_collection,
+            sites_collection=mock_sites_collection,
+        )
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: JSON export/import round-trips (including Hypothesis & BOM/CRLF) and SQLite I/O.
+# ==============================================================================
+
+
+@pytest.mark.integration
+def test_import_and_export_file_round_trip_and_bom_crlf(
+    valid_audit: AuditStamp,
     tmp_path: Path,
 ) -> None:
-    """Verify import_file and export_file handle all historical names, notes, audit, and graveyard flags."""
+    """Verify import_file and export_file preserve audit, tombstone, notes, and BOM/CRLF JSON."""
     assert import_file(Organizations(), tmp_path / "nonexistent.json") == 0
 
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
     direct_note = Note.create(
         note_id=NoteID("NOT-000001"),
         note_type=NoteType.GENERAL,
         text="Direct note",
-        audit=AuditStamp(created_at=now, updated_at=now),
+        audit=valid_audit,
     )
+    now_str = str(valid_audit.created_at)
     payload = {
         "organizations": [
             {
@@ -337,7 +379,7 @@ def test_import_and_export_file_round_trip_and_branches(
                         "note_id": "NOT-000002",
                         "note_type": "RESEARCH",
                         "text": "With explicit audit",
-                        "audit": {"created_at": str(now), "updated_at": str(now)},
+                        "audit": {"created_at": now_str, "updated_at": now_str},
                     },
                     {
                         "note_id": "NOT-000003",
@@ -347,7 +389,7 @@ def test_import_and_export_file_round_trip_and_branches(
                     direct_note,
                     "ignored-non-dict-note",
                 ],
-                "audit": {"created_at": str(now), "updated_at": str(now)},
+                "audit": {"created_at": now_str, "updated_at": now_str},
                 "tombstone": {
                     "is_deprecated": False,
                     "deprecated_at": None,
@@ -376,17 +418,45 @@ def test_import_and_export_file_round_trip_and_branches(
     assert org1.predecessor_ids == [OrganizationID("ORG-000010")]
     assert org1.successor_ids == [OrganizationID("ORG-000011")]
 
-    # Retire ORG-000002 with replacement ORG-000001 and test export/re-import round-trip
     coll.soft_delete("ORG-000002", reason="Dissolved", superseded_by="ORG-000001")
     out_all = tmp_path / "export" / "all_orgs.json"
     out_active = tmp_path / "export" / "active_orgs.json"
     assert export_file(coll, out_all, include_graveyard=True) == 2
     assert export_file(coll, out_active, include_graveyard=False) == 1
 
+    # Write UTF-8 BOM + CRLF line endings to verify lossless import_file handling
+    bom_crlf_path = tmp_path / "export" / "bom_crlf_orgs.json"
+    raw_text = out_all.read_text(encoding="utf-8").replace("\n", "\r\n")
+    bom_crlf_path.write_bytes(b"\xef\xbb\xbf" + raw_text.encode("utf-8"))
+
     reimported = Organizations()
-    assert import_file(reimported, out_all) == 2
+    assert import_file(reimported, bom_crlf_path) == 2
     assert len(reimported) == 1
     assert len(reimported.find_tombstoned()) == 1
+
+
+@pytest.mark.integration
+@given(org_name=_ST_ORG_NAME, category=st.sampled_from(list(OrganizationCategory)))
+@settings(max_examples=25)
+def test_export_import_file_hypothesis_round_trip(
+    tmp_path_factory: pytest.TempPathFactory,
+    org_name: str,
+    category: OrganizationCategory,
+) -> None:
+    """Verify export_file -> import_file lossless round-trip across generated names/categories."""
+    work_dir = tmp_path_factory.mktemp("org_prop")
+    json_path = work_dir / "prop_orgs.json"
+
+    coll = Organizations()
+    created = coll.create(name=org_name, category=category)
+    assert export_file(coll, json_path) == 1
+
+    restored = Organizations()
+    assert import_file(restored, json_path) == 1
+    loaded = restored[created.id]
+    assert loaded.canonical_name == created.canonical_name
+    assert loaded.category == created.category
+    assert loaded.canonical_urn == created.canonical_urn
 
 
 @pytest.mark.unit

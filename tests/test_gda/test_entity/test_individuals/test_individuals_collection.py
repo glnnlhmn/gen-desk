@@ -1,6 +1,12 @@
 """Path: tests/test_gda/test_entity/test_individuals/test_individuals_collection.py
 
 Comprehensive unit and regression test suite for Individuals collection manager.
+
+Operational Role:
+    Verifies Individuals initialization, containment, graveyard isolation,
+    resolve_active, atomic evolve() and update() index synchronization,
+    multi-word/mononym creation modes, FK validation guards, and
+    persistence facade delegation.
 """
 
 from __future__ import annotations
@@ -23,11 +29,18 @@ from gda.model.base.name import NamePerson
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.individual import Individual
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Initialization, dirty tracking, and active/graveyard iteration smoke checks.
+# ==============================================================================
 
 
 @pytest.mark.unit
-def test_individuals_init_empty_and_with_list(
+@pytest.mark.smoke
+def test_individuals_init_and_dirty_tracking_smoke(
     make_individual: Callable[..., Individual],
 ) -> None:
     """Verify Individuals initialization with empty state and pre-populated list."""
@@ -46,30 +59,124 @@ def test_individuals_init_empty_and_with_list(
     assert populated.dirty_entities() == []
 
 
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Evolve/update index synchronization and multi-word/mononym creation.
+# ==============================================================================
+
+
 @pytest.mark.unit
-def test_individuals_contains_getitem_get_and_graveyard_helpers(
+def test_individuals_evolve_and_update_reindex_all_buckets(
+    make_individual: Callable[..., Individual],
+) -> None:
+    """Verify evolve() and update() synchronize URN, alias, surname, and vital place indexes."""
+    coll = Individuals()
+    name1 = (
+        NamePerson.create(raw="Abigail Smith", given="Abigail", surname="Smith")
+        .add_alias("Abby")
+        .add_married("Adams")
+    )
+    ind1 = make_individual(
+        "IND-000001",
+        name=name1,
+        canonical_urn="urn:gda:ind:smith_abigail",
+        birth_place_id="SID-000001",
+        death_place_id="LOC-000001",
+    )
+    coll.add(ind1)
+    assert coll.find_by_alias("Abby") == [ind1]
+    assert coll.find_by_alias(" ") == []
+    assert coll.find_by_surname(" ") == []
+
+    name2 = NamePerson.create(raw="Abigail Quincy", given="Abigail", surname="Quincy").add_alias(
+        "Nabby"
+    )
+    ind1_updated = coll.evolve(
+        "IND-000001",
+        name=name2,
+        canonical_urn="urn:gda:ind:quincy_abigail",
+        birth_place_id=LocationID("LOC-000002"),
+        death_place_id=SiteID("SID-000002"),
+    )
+
+    assert "abby" not in coll._alias_index
+    assert coll._alias_index["nabby"] == {ind1.id}
+    assert "urn:gda:ind:smith_abigail" not in coll._urn_index
+    assert coll["urn:gda:ind:quincy_abigail"] is ind1_updated
+    assert coll.find_by_surname("Smith") == []
+    assert coll.find_by_surname("Adams") == []
+    assert coll.find_by_surname("Quincy") == [ind1_updated]
+    assert coll.find_by_location("LOC-000001") == []
+    assert coll.find_by_location(LocationID("LOC-000002")) == [ind1_updated]
+    assert coll.find_by_site("SID-000001") == []
+    assert coll.find_by_site(SiteID("SID-000002")) == [ind1_updated]
+
+
+@pytest.mark.unit
+def test_individuals_create_variants(
+    mock_locations_collection: MagicMock,
+    mock_sites_collection: MagicMock,
+) -> None:
+    """Verify Individuals.create supports NamePerson/str, mononym, and auto/explicit URN modes."""
+    coll = Individuals()
+
+    i1 = coll.create(
+        name="Abigail Smith",
+        gender="F",
+        birth_date="1744-11-22",
+        alternate_names=["Abby", " "],
+        married_names=["Adams", " "],
+        birth_place_id="LOC-000001",
+        death_place_id="SID-000001",
+        locations_collection=mock_locations_collection,
+        sites_collection=mock_sites_collection,
+    )
+    assert i1.id == IndividualID("IND-000001")
+    assert i1.canonical_urn == "urn:gda:ind:abigail_smith_i000001"
+
+    np = NamePerson.create(raw="John Quincy Adams", given="John Quincy", surname="Adams")
+    i2 = coll.create(
+        name=np,
+        canonical_urn="urn:gda:ind:custom:jqa",
+        birth_date="1767-07-11",
+    )
+    assert i2.canonical_urn == "urn:gda:ind:custom:jqa"
+
+    i3 = coll.create(name="Pocahontas", gender="F")
+    assert i3.given == "Pocahontas"
+    assert i3.surname is None
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Graveyard isolation, resolve_active chains/cycles, and mononym/shared buckets.
+# ==============================================================================
+
+
+@pytest.mark.unit
+def test_individuals_containment_graveyard_and_resolve_active(
     make_individual: Callable[..., Individual],
     active_individual: Individual,
     tombstoned_individual: Individual,
+    fixed_utc_timestamp: IsoTimestamp,
 ) -> None:
-    """Verify __contains__, __getitem__, get(), get_any(), find_tombstoned(), and resolve_active()."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
+    """Verify containment, lookup, graveyard isolation, and resolve_active chains/cycles."""
     sup_ind = make_individual(
         "IND-000003",
         tombstone=Tombstone[IndividualID]().retire(
-            timestamp=now, superseded_by=active_individual.id
+            timestamp=fixed_utc_timestamp, superseded_by=active_individual.id
         ),
     )
     cyc1 = make_individual(
         "IND-000004",
         tombstone=Tombstone[IndividualID]().retire(
-            timestamp=now, superseded_by=IndividualID("IND-000005")
+            timestamp=fixed_utc_timestamp, superseded_by=IndividualID("IND-000005")
         ),
     )
     cyc2 = make_individual(
         "IND-000005",
         tombstone=Tombstone[IndividualID]().retire(
-            timestamp=now, superseded_by=IndividualID("IND-000004")
+            timestamp=fixed_utc_timestamp, superseded_by=IndividualID("IND-000004")
         ),
     )
     coll = Individuals([active_individual, tombstoned_individual, sup_ind, cyc1, cyc2])
@@ -100,88 +207,16 @@ def test_individuals_contains_getitem_get_and_graveyard_helpers(
     assert coll.resolve_active("IND-000004") is None
     assert coll.resolve_active("IND-999999") is None
 
-    with pytest.raises(IndividualNotFoundError, match="not found"):
-        _ = coll["IND-999999"]
-    with pytest.raises(IndividualNotFoundError, match="not found"):
-        _ = coll[12345]  # type: ignore[index]
-    with pytest.raises(IndividualNotFoundError, match="tombstoned"):
-        _ = coll[tombstoned_individual.id]
+    active_only = Individuals([active_individual, tombstoned_individual])
+    assert list(active_only) == [active_individual]
+    assert list(active_only.iter_all()) == [active_individual, tombstoned_individual]
 
 
 @pytest.mark.unit
-def test_individuals_iteration_excludes_tombstoned_and_iter_all_includes(
-    active_individual: Individual,
-    tombstoned_individual: Individual,
-) -> None:
-    """Verify __iter__ yields only active entities while iter_all yields all."""
-    coll = Individuals([active_individual, tombstoned_individual])
-    assert list(coll) == [active_individual]
-    assert list(coll.iter_all()) == [active_individual, tombstoned_individual]
-
-
-@pytest.mark.regression
-def test_individuals_add_and_update_type_guards_and_reindexing(
+def test_individuals_update_retains_shared_buckets_and_handles_mononym(
     make_individual: Callable[..., Individual],
 ) -> None:
-    """Verify add and update enforce Individual type and re-index all secondary buckets."""
-    coll = Individuals()
-    with pytest.raises(TypeError, match="Expected Individual instance"):
-        coll.add("not-an-ind")  # type: ignore[arg-type]
-
-    with pytest.raises(TypeError, match="Expected Individual instance"):
-        coll.update("not-an-ind")  # type: ignore[arg-type]
-
-    missing = make_individual("IND-000099")
-    with pytest.raises(IndividualNotFoundError, match="not found in registry"):
-        coll.update(missing)
-
-    name1 = (
-        NamePerson.create(raw="Abigail Smith", given="Abigail", surname="Smith")
-        .add_alias("Abby")
-        .add_married("Adams")
-    )
-    ind1 = make_individual(
-        "IND-000001",
-        name=name1,
-        canonical_urn="urn:gda:ind:smith_abigail",
-        birth_place_id="SID-000001",
-        death_place_id="LOC-000001",
-    )
-    coll.add(ind1)
-    assert coll.find_by_alias("Abby") == [ind1]
-    assert coll.find_by_alias("   ") == []
-    assert coll.find_by_surname("   ") == []
-
-    name2 = NamePerson.create(raw="Abigail Quincy", given="Abigail", surname="Quincy").add_alias(
-        "Nabby"
-    )
-    ind1_updated = make_individual(
-        "IND-000001",
-        name=name2,
-        canonical_urn="urn:gda:ind:quincy_abigail",
-        birth_place_id="LOC-000002",
-        death_place_id="SID-000002",
-    )
-    coll.update(ind1_updated)
-
-    assert "abby" not in coll._alias_index
-    assert coll._alias_index["nabby"] == {ind1.id}
-    assert "urn:gda:ind:smith_abigail" not in coll._urn_index
-    assert coll["urn:gda:ind:quincy_abigail"] is ind1_updated
-    assert coll.find_by_surname("Smith") == []
-    assert coll.find_by_surname("Adams") == []
-    assert coll.find_by_surname("Quincy") == [ind1_updated]
-    assert coll.find_by_location("LOC-000001") == []
-    assert coll.find_by_location(LocationID("LOC-000002")) == [ind1_updated]
-    assert coll.find_by_site("SID-000001") == []
-    assert coll.find_by_site(SiteID("SID-000002")) == [ind1_updated]
-
-
-@pytest.mark.unit
-def test_individuals_update_retains_non_empty_shared_buckets_and_mononym(
-    make_individual: Callable[..., Individual],
-) -> None:
-    """Verify update retains index buckets when other individuals share them and handles mononyms."""
+    """Verify update retains shared buckets when peers remain and handles mononym updates."""
     name1 = NamePerson.create(raw="John Adams", given="John", surname="Adams").add_alias(
         "Shared Alias"
     )
@@ -204,12 +239,9 @@ def test_individuals_update_retains_non_empty_shared_buckets_and_mononym(
     coll = Individuals([ind1, ind2])
     assert coll._alias_index["shared alias"] == {ind1.id, ind2.id}
 
-    # Update ind2 to a mononym (surname=None) with no birth/death places and same URN
     mono_name = NamePerson(raw="Madonna", canonical="Madonna", given="Madonna", surname=None)
-    ind2_updated = make_individual(
-        "IND-000002",
+    ind2_updated = ind2.evolve(
         name=mono_name,
-        canonical_urn="urn:gda:ind:adams_samuel",
         birth_place_id=None,
         death_place_id=None,
     )
@@ -220,27 +252,45 @@ def test_individuals_update_retains_non_empty_shared_buckets_and_mononym(
     assert LocationID("LOC-000001") in coll._location_index
     assert SiteID("SID-000001") in coll._site_index
 
-    # Clear _alias_index and update ind1 to exercise key not in _alias_index branch
     coll._alias_index.clear()
-    ind1_again = make_individual(
-        "IND-000001",
-        name="John Adams",
-        birth_place_id="LOC-000001",
-        death_place_id="SID-000001",
+    coll.update(
+        ind1.evolve(name=NamePerson.create(raw="John Adams", given="John", surname="Adams"))
     )
-    coll.update(ind1_again)
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Lookup errors, type guards, and invalid FK rejections in create().
+# ==============================================================================
 
 
 @pytest.mark.unit
-def test_individuals_create_variants_and_validation_guards(
+@pytest.mark.regression
+def test_individuals_lookup_type_and_create_error_guards(
+    make_individual: Callable[..., Individual],
+    tombstoned_individual: Individual,
     mock_locations_collection: MagicMock,
     mock_sites_collection: MagicMock,
 ) -> None:
-    """Verify Individuals.create supports NamePerson/str, mononym, auto/explicit URN, and FK validation."""
-    coll = Individuals()
+    """Verify error handling for missing/tombstoned keys, bad types, and invalid FKs."""
+    coll = Individuals([tombstoned_individual])
+
+    with pytest.raises(IndividualNotFoundError, match="not found"):
+        _ = coll["IND-999999"]
+    with pytest.raises(IndividualNotFoundError, match="not found"):
+        _ = coll[12345]  # type: ignore[index]
+    with pytest.raises(IndividualNotFoundError, match="tombstoned"):
+        _ = coll[tombstoned_individual.id]
+
+    with pytest.raises(TypeError, match="Expected Individual instance"):
+        coll.add("not-an-ind")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="Expected Individual instance"):
+        coll.update("not-an-ind")  # type: ignore[arg-type]
+    with pytest.raises(IndividualNotFoundError, match="not found in registry"):
+        coll.update(make_individual("IND-000099"))
 
     with pytest.raises(ModelFormatError, match="cannot be blank"):
-        coll.create(name="   ")
+        coll.create(name=" ")
 
     with pytest.raises(IndividualValidationError, match="Birth place location"):
         coll.create(
@@ -256,34 +306,11 @@ def test_individuals_create_variants_and_validation_guards(
             sites_collection=mock_sites_collection,
         )
 
-    # 1. Create with str name, alternate_names, married_names, and auto-URN
-    i1 = coll.create(
-        name="Abigail Smith",
-        gender="F",
-        birth_date="1744-11-22",
-        alternate_names=["Abby", "   "],
-        married_names=["Adams", "   "],
-        birth_place_id="LOC-000001",
-        death_place_id="SID-000001",
-        locations_collection=mock_locations_collection,
-        sites_collection=mock_sites_collection,
-    )
-    assert i1.id == IndividualID("IND-000001")
-    assert i1.canonical_urn == "urn:gda:ind:abigail_smith_i000001"
 
-    # 2. Create with NamePerson object and explicit canonical_urn
-    np = NamePerson.create(raw="John Quincy Adams", given="John Quincy", surname="Adams")
-    i2 = coll.create(
-        name=np,
-        canonical_urn="urn:gda:ind:custom:jqa",
-        birth_date="1767-07-11",
-    )
-    assert i2.canonical_urn == "urn:gda:ind:custom:jqa"
-
-    # 3. Create with single-word mononym string
-    i3 = coll.create(name="Pocahontas", gender="F")
-    assert i3.given == "Pocahontas"
-    assert i3.surname is None
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: Database and JSON file facade delegation.
+# ==============================================================================
 
 
 @pytest.mark.unit
@@ -291,7 +318,7 @@ def test_individuals_persistence_and_file_facades(
     active_individual: Individual,
     tmp_path: Path,
 ) -> None:
-    """Verify from_database, load_from_db, save_to_db, refresh, import_file, and export_file facades."""
+    """Verify from_database, load_from_db, save_to_db, refresh, import_file, and export_file."""
     with (
         patch("gda.entity.individuals.collection.load_from_db", return_value=1) as mock_load,
         patch("gda.entity.individuals.collection.save_to_db", return_value=1) as mock_save,

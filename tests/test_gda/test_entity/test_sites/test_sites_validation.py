@@ -1,14 +1,24 @@
 """Path: tests/test_gda/test_entity/test_sites/test_sites_validation.py
 
 Comprehensive test suite verifying Site validation, URN checks, and collection diagnostics.
+
+Operational Role:
+    Exercises valid_urn (with parametrized and Hypothesis property checks),
+    valid_site_address, valid_site, valid_collection_locations,
+    valid_collection_tombstones, valid_collection_indexes, and
+    valid_collection_all on real Sites() instances.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from unittest.mock import MagicMock
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
+from gda.entity.sites.collection import Sites
 from gda.entity.sites.errors import SiteValidationError
 from gda.entity.sites.validation import (
     valid_collection_all,
@@ -23,376 +33,199 @@ from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import SiteID
 from gda.model.base.address import Address
 from gda.model.base.tombstone import Tombstone
+from gda.model.entity.site import Site
 
-__version__ = "1.0.0+build.8"
+__version__ = "1.0.0+build.10"
+
+_ST_URN_SEGMENT = st.from_regex(r"[a-z0-9][a-z0-9_-]{0,12}", fullmatch=True)
 
 
 # ==============================================================================
-# GROUP 1: URN VALIDATION CONTRACTS
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Conforming Site entity, URN, and full collection validation smoke check.
 # ==============================================================================
 
 
-@pytest.mark.regression
-def test_valid_urn_conforming_urn_passes() -> None:
-    """Verify valid site URN with canonical tokens passes verification."""
+@pytest.mark.unit
+@pytest.mark.smoke
+def test_valid_site_and_collection_all_smoke(
+    make_site: Callable[..., Site],
+    mock_locations_collection: MagicMock,
+) -> None:
+    """Verify valid_urn, valid_site, and valid_collection_all pass on clean state."""
     assert valid_urn("urn:gda:site:us:nh:bow:center_cemetery_s000001") is True
-
-
-@pytest.mark.regression
-def test_valid_urn_missing_prefix_raises_validation_error() -> None:
-    """Verify URN without canonical prefix raises SiteValidationError."""
-    with pytest.raises(SiteValidationError, match="Invalid canonical_urn format"):
-        valid_urn("site:us:nh:bow:center_cemetery")
-
-
-@pytest.mark.regression
-def test_valid_urn_empty_segments_raises_validation_error() -> None:
-    """Verify URN with empty or adjacent colon delimiters raises SiteValidationError."""
-    with pytest.raises(SiteValidationError, match="Contains empty or adjacent delimiters"):
-        valid_urn("urn:gda:site:us::bow")
-
-
-@pytest.mark.regression
-def test_valid_urn_empty_string_raises_validation_error() -> None:
-    """Verify empty URN string raises SiteValidationError."""
-    with pytest.raises(SiteValidationError, match="Invalid canonical_urn format"):
-        valid_urn("")
-
-
-# ==============================================================================
-# GROUP 2: PHYSICAL ADDRESS BOUNDARIES
-# ==============================================================================
-
-
-@pytest.mark.regression
-def test_valid_site_address_populated_passes(make_site) -> None:
-    """Verify populated Address passes address validation."""
-    addr = Address.create(address_line_1="10 Branch Londonderry Turnpike")
-    site = make_site(address=addr)
-    assert valid_site_address(site) is True
-
-
-@pytest.mark.regression
-def test_valid_site_address_absent_passes(make_site) -> None:
-    """Verify absent Address passes address validation."""
-    site = make_site(address=None)
-    assert valid_site_address(site) is True
-
-
-@pytest.mark.regression
-def test_valid_site_address_empty_street_raises_validation_error() -> None:
-    """Verify address with whitespace line raises SiteValidationError."""
-    mock_site = MagicMock()
-    mock_site.id = SiteID("SID-000001")
-    mock_addr = MagicMock()
-    mock_addr.address_line_1 = "   "
-    mock_site.address = mock_addr
-
-    with pytest.raises(SiteValidationError, match="address must contain non-empty address_line_1"):
-        valid_site_address(mock_site)
-
-
-# ==============================================================================
-# GROUP 3: COMPOSITE SITE ENTITY VALIDATION
-# ==============================================================================
-
-
-@pytest.mark.regression
-def test_valid_site_conforming_entity_passes(make_site) -> None:
-    """Verify properly formed Site domain entity passes all validation checks."""
-    site = make_site()
+    site = make_site(site_id="SID-000001")
     assert valid_site(site) is True
 
-
-@pytest.mark.regression
-def test_valid_site_blank_canonical_name_raises_validation_error() -> None:
-    """Verify Site with blank canonical name raises SiteValidationError."""
-    mock_site = MagicMock()
-    mock_site.id = SiteID("SID-000001")
-    mock_site.canonical_urn = "urn:gda:site:us:nh:bow:church_s000001"
-    mock_site.address = None
-    mock_site.name.canonical = "   "
-
-    with pytest.raises(SiteValidationError, match="canonical name cannot be blank or whitespace"):
-        valid_site(mock_site)
-
-
-@pytest.mark.regression
-def test_valid_site_non_enum_category_raises_validation_error() -> None:
-    """Verify Site with non-SiteType category raises SiteValidationError."""
-    mock_site = MagicMock()
-    mock_site.id = SiteID("SID-000001")
-    mock_site.canonical_urn = "urn:gda:site:us:nh:bow:church_s000001"
-    mock_site.address = None
-    mock_site.name.canonical = "Old First Church"
-    mock_site.category = "NOT_A_SITETYPE_ENUM"
-
-    with pytest.raises(SiteValidationError, match="category must be a SiteType enum"):
-        valid_site(mock_site)
+    coll = Sites([site])
+    assert valid_collection_all(coll, mock_locations_collection) is True
 
 
 # ==============================================================================
-# GROUP 4: COLLECTION-LEVEL RELATIONAL & GRAVEYARD DIAGNOSTICS
+# GROUP 2: Core Logic & Happy Paths
+# Note: Hypothesis URN generation, address variants, and clean graveyard/indexes.
 # ==============================================================================
 
 
-@pytest.mark.regression
-def test_valid_collection_locations_valid_references_passes(
-    make_site, mock_locations_collection
+@pytest.mark.unit
+@given(segments=st.lists(_ST_URN_SEGMENT, min_size=1, max_size=4))
+def test_valid_urn_accepts_hypothesis_generated_site_urns(segments: list[str]) -> None:
+    """Verify valid_urn accepts any valid lowercase colon-delimited site URN."""
+    urn = "urn:gda:site:" + ":".join(segments)
+    assert valid_urn(urn) is True
+
+
+@pytest.mark.unit
+def test_valid_site_address_and_clean_tombstones_pass(
+    make_site: Callable[..., Site],
+    mock_locations_collection: MagicMock,
+    fixed_utc_timestamp: IsoTimestamp,
 ) -> None:
-    """Verify collection with valid LocationID references passes."""
-    site = make_site(location_id="LOC-000001")
-    mock_coll = MagicMock()
-    mock_coll.__iter__.return_value = [site]
+    """Verify populated/absent addresses, location checks, and clean tombstones pass."""
+    addr = Address.create(address_line_1="10 Branch Londonderry Turnpike")
+    assert valid_site_address(make_site(address=addr)) is True
+    assert valid_site_address(make_site(address=None)) is True
 
-    assert valid_collection_locations(mock_coll, mock_locations_collection) is True
-    assert valid_collection_locations(mock_coll, locations_collection=None) is True
+    s1 = make_site(
+        site_id="SID-000001",
+        urn="urn:gda:site:us:nh:bow:old_church_s000001",
+        tombstone=Tombstone[SiteID]().retire(
+            timestamp=fixed_utc_timestamp, superseded_by=SiteID("SID-000002")
+        ),
+    )
+    s2 = make_site(
+        site_id="SID-000002",
+        urn="urn:gda:site:us:nh:bow:first_parish_s000002",
+    ).add_alias("First Parish Church")
+    s3 = make_site(
+        site_id="SID-000003",
+        urn="urn:gda:site:us:nh:bow:retired_hall_s000003",
+        tombstone=Tombstone[SiteID]().retire(timestamp=fixed_utc_timestamp, superseded_by=None),
+    )
+    coll = Sites([s1, s2, s3])
+    assert valid_collection_locations(coll, mock_locations_collection) is True
+    assert valid_collection_locations(coll, locations_collection=None) is True
+    assert valid_collection_tombstones(coll) is True
+    assert valid_collection_indexes(coll) is True
 
 
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Malformed URNs, invalid Site fields, bad FKs, bad tombstones, and indexes.
+# ==============================================================================
+
+
+@pytest.mark.unit
 @pytest.mark.regression
-def test_valid_collection_locations_invalid_location_id_format_fails() -> None:
-    """Verify collection with invalid LocationID string fails verification."""
-    site = MagicMock()
-    site.id = SiteID("SID-000001")
-    site.location_id = "INVALID-ID"
+@pytest.mark.parametrize(
+    ("bad_urn", "match_pattern"),
+    [
+        ("", "Invalid canonical_urn format"),
+        ("site:us:nh:bow:center_cemetery", "Invalid canonical_urn format"),
+        ("urn:gda:site:us::bow", "Contains empty or adjacent delimiters"),
+    ],
+    ids=["empty", "missing-prefix", "adjacent-colons"],
+)
+def test_valid_urn_rejects_malformed_inputs(bad_urn: str, match_pattern: str) -> None:
+    """Verify malformed site URN strings raise SiteValidationError."""
+    with pytest.raises(SiteValidationError, match=match_pattern):
+        valid_urn(bad_urn)
 
-    mock_coll = MagicMock()
-    mock_coll.__iter__.return_value = [site]
 
-    assert valid_collection_locations(mock_coll) is False
-
-
+@pytest.mark.unit
 @pytest.mark.regression
-def test_valid_collection_locations_missing_from_locations_collection_fails(make_site) -> None:
-    """Verify collection referencing missing LocationID fails verification."""
-    site = make_site(location_id="LOC-000099")
-    mock_coll = MagicMock()
-    mock_coll.__iter__.return_value = [site]
+def test_valid_site_rejects_corrupt_address_name_and_category() -> None:
+    """Verify valid_site_address and valid_site reject whitespace/non-enum attributes."""
+    mock_addr = MagicMock()
+    mock_addr.address_line_1 = " "
+    mock_site_addr = MagicMock()
+    mock_site_addr.id = SiteID("SID-000001")
+    mock_site_addr.address = mock_addr
+    with pytest.raises(SiteValidationError, match="address must contain non-empty address_line_1"):
+        valid_site_address(mock_site_addr)
 
-    mock_loc_coll = MagicMock()
-    mock_loc_coll.__contains__.return_value = False
+    mock_site_name = MagicMock()
+    mock_site_name.id = SiteID("SID-000001")
+    mock_site_name.canonical_urn = "urn:gda:site:us:nh:bow:church_s000001"
+    mock_site_name.address = None
+    mock_site_name.name.canonical = " "
+    with pytest.raises(SiteValidationError, match="canonical name cannot be blank or whitespace"):
+        valid_site(mock_site_name)
 
-    assert valid_collection_locations(mock_coll, mock_loc_coll) is False
+    mock_site_cat = MagicMock()
+    mock_site_cat.id = SiteID("SID-000001")
+    mock_site_cat.canonical_urn = "urn:gda:site:us:nh:bow:church_s000001"
+    mock_site_cat.address = None
+    mock_site_cat.name.canonical = "Old First Church"
+    mock_site_cat.category = "NOT_A_SITETYPE_ENUM"
+    with pytest.raises(SiteValidationError, match="category must be a SiteType enum"):
+        valid_site(mock_site_cat)
 
 
+@pytest.mark.unit
 @pytest.mark.regression
-def test_valid_collection_tombstones_self_superseded_fails(make_site) -> None:
-    """Verify tombstoned site superseding itself fails verification."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-    site = make_site(site_id="SID-000001")
-    tombstone = Tombstone[SiteID]().retire(timestamp=now)
-    object.__setattr__(tombstone, "superseded_by", SiteID("SID-000001"))
-    object.__setattr__(site, "tombstone", tombstone)
+def test_valid_collection_locations_and_tombstones_failures(
+    make_site: Callable[..., Site],
+    fixed_utc_timestamp: IsoTimestamp,
+) -> None:
+    """Verify location FK and tombstone supersession checks fail on invalid links."""
+    missing_loc_site = make_site(location_id="LOC-000099")
+    loc_coll = MagicMock()
+    loc_coll.__contains__.return_value = False
+    assert valid_collection_locations(Sites([missing_loc_site]), loc_coll) is False
 
-    mock_coll = MagicMock()
-    mock_coll.iter_all.return_value = [site]
+    bad_loc_site = make_site(site_id="SID-000002")
+    object.__setattr__(bad_loc_site, "location_id", "INVALID-ID")
+    assert valid_collection_locations(Sites([bad_loc_site])) is False
 
-    assert valid_collection_tombstones(mock_coll) is False
+    self_site = make_site(site_id="SID-000001")
+    self_tomb = Tombstone[SiteID]().retire(timestamp=fixed_utc_timestamp)
+    object.__setattr__(self_tomb, "superseded_by", SiteID("SID-000001"))
+    object.__setattr__(self_site, "tombstone", self_tomb)
+    assert valid_collection_tombstones(Sites([self_site])) is False
+
+    missing_sup = make_site(
+        site_id="SID-000002",
+        tombstone=Tombstone[SiteID]().retire(
+            timestamp=fixed_utc_timestamp, superseded_by=SiteID("SID-000099")
+        ),
+    )
+    assert valid_collection_tombstones(Sites([missing_sup])) is False
+
+    dead_target = make_site(
+        site_id="SID-000003",
+        tombstone=Tombstone[SiteID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    dead_to_dead = make_site(
+        site_id="SID-000004",
+        tombstone=Tombstone[SiteID]().retire(
+            timestamp=fixed_utc_timestamp, superseded_by=SiteID("SID-000003")
+        ),
+    )
+    assert valid_collection_tombstones(Sites([dead_target, dead_to_dead])) is False
 
 
+@pytest.mark.unit
 @pytest.mark.regression
-def test_valid_collection_tombstones_missing_replacement_fails(make_site) -> None:
-    """Verify tombstoned site superseding non-existent site fails verification."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-    tombstone = Tombstone[SiteID]().retire(timestamp=now, superseded_by=SiteID("SID-000099"))
-    site = make_site(site_id="SID-000001", tombstone=tombstone)
+def test_valid_collection_indexes_detects_all_desynchronizations(
+    make_site: Callable[..., Site],
+) -> None:
+    """Verify valid_collection_indexes detects missing, mismatched, and dangling index entries."""
+    s1 = make_site(site_id="SID-000001").add_alias("Old Church")
+    s2 = make_site(site_id="SID-000002", urn="urn:gda:site:us:nh:bow:second_s000002")
 
-    mock_coll = MagicMock()
-    mock_coll.iter_all.return_value = [site]
+    coll1 = Sites([s1, s2])
+    del coll1._urn_index[s1.canonical_urn]
+    coll1._urn_index[s2.canonical_urn] = s1.id
+    coll1._urn_index["urn:gda:site:us:nh:bow:dangling"] = SiteID("SID-000099")
+    coll1._alias_index.clear()
+    coll1._location_index.clear()
+    coll1._category_index.clear()
+    assert valid_collection_indexes(coll1) is False
 
-    assert valid_collection_tombstones(mock_coll) is False
-
-
-@pytest.mark.regression
-def test_valid_collection_tombstones_superseded_by_tombstoned_site_fails(make_site) -> None:
-    """Verify tombstoned site superseded by another deprecated site fails verification."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-    tombstone_1 = Tombstone[SiteID]().retire(timestamp=now, superseded_by=SiteID("SID-000002"))
-    tombstone_2 = Tombstone[SiteID]().retire(timestamp=now)
-
-    site_1 = make_site(site_id="SID-000001", tombstone=tombstone_1)
-    site_2 = make_site(site_id="SID-000002", tombstone=tombstone_2)
-
-    mock_coll = MagicMock()
-    mock_coll.iter_all.return_value = [site_1, site_2]
-
-    assert valid_collection_tombstones(mock_coll) is False
-
-
-@pytest.mark.regression
-def test_valid_collection_tombstones_valid_active_supersession_passes(make_site) -> None:
-    """Verify tombstoned site superseded by active site passes verification."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-    tombstone_1 = Tombstone[SiteID]().retire(timestamp=now, superseded_by=SiteID("SID-000002"))
-    tombstone_none = Tombstone[SiteID]().retire(timestamp=now, superseded_by=None)
-
-    site_1 = make_site(site_id="SID-000001", tombstone=tombstone_1)
-    site_2 = make_site(site_id="SID-000002")
-    site_3 = make_site(site_id="SID-000003", tombstone=tombstone_none)
-
-    mock_coll = MagicMock()
-    mock_coll.iter_all.return_value = [site_1, site_2, site_3]
-
-    assert valid_collection_tombstones(mock_coll) is True
-
-
-@pytest.mark.regression
-def test_valid_collection_indexes_synchronized_passes(make_site) -> None:
-    """Verify perfectly synchronized lookup indexes pass verification."""
-    site = make_site(site_id="SID-000001")
-    site = site.add_alias("First Parish Church")
-
-    mock_coll = MagicMock()
-    mock_coll.__iter__.return_value = [site]
-    mock_coll._registry = {site.id: site}
-    mock_coll._urn_index = {site.canonical_urn: site.id}
-    mock_coll._alias_index = {"first parish church": {site.id}}
-    mock_coll._location_index = {site.location_id: {site.id}}
-    mock_coll._category_index = {site.category: {site.id}}
-
-    assert valid_collection_indexes(mock_coll) is True
-
-
-@pytest.mark.regression
-def test_valid_collection_indexes_missing_urn_fails(make_site) -> None:
-    """Verify index check fails when canonical URN is missing from index."""
-    site = make_site(site_id="SID-000001")
-
-    mock_coll = MagicMock()
-    mock_coll.__iter__.return_value = [site]
-    mock_coll._registry = {site.id: site}
-    mock_coll._urn_index = {}
-    mock_coll._alias_index = {}
-    mock_coll._location_index = {site.location_id: {site.id}}
-    mock_coll._category_index = {site.category: {site.id}}
-
-    assert valid_collection_indexes(mock_coll) is False
-
-
-@pytest.mark.regression
-def test_valid_collection_indexes_urn_mismatch_fails(make_site) -> None:
-    """Verify index check fails when URN index points to incorrect SiteID."""
-    site = make_site(site_id="SID-000001")
-
-    mock_coll = MagicMock()
-    mock_coll.__iter__.return_value = [site]
-    mock_coll._registry = {site.id: site}
-    mock_coll._urn_index = {site.canonical_urn: SiteID("SID-000099")}
-    mock_coll._alias_index = {}
-    mock_coll._location_index = {site.location_id: {site.id}}
-    mock_coll._category_index = {site.category: {site.id}}
-
-    assert valid_collection_indexes(mock_coll) is False
-
-
-@pytest.mark.regression
-def test_valid_collection_indexes_missing_alias_fails(make_site) -> None:
-    """Verify index check fails when site alias is absent or site ID missing from alias bucket."""
-    site = make_site(site_id="SID-000001")
-    site = site.add_alias("Old Church")
-
-    mock_coll = MagicMock()
-    mock_coll.__iter__.return_value = [site]
-    mock_coll._registry = {site.id: site}
-    mock_coll._urn_index = {site.canonical_urn: site.id}
-    mock_coll._alias_index = {}
-    mock_coll._location_index = {site.location_id: {site.id}}
-    mock_coll._category_index = {site.category: {site.id}}
-
-    assert valid_collection_indexes(mock_coll) is False
-
-    # Bucket exists but site.id missing from bucket
-    mock_coll._alias_index = {"old church": set()}
-    assert valid_collection_indexes(mock_coll) is False
-
-
-@pytest.mark.regression
-def test_valid_collection_indexes_missing_location_index_fails(make_site) -> None:
-    """Verify index check fails when LocationID is missing from location index."""
-    site = make_site(site_id="SID-000001")
-
-    mock_coll = MagicMock()
-    mock_coll.__iter__.return_value = [site]
-    mock_coll._registry = {site.id: site}
-    mock_coll._urn_index = {site.canonical_urn: site.id}
-    mock_coll._alias_index = {}
-    mock_coll._location_index = {}
-    mock_coll._category_index = {site.category: {site.id}}
-
-    assert valid_collection_indexes(mock_coll) is False
-
-
-@pytest.mark.regression
-def test_valid_collection_indexes_missing_site_in_location_bucket_fails(make_site) -> None:
-    """Verify index check fails when site is omitted from location bucket."""
-    site = make_site(site_id="SID-000001")
-
-    mock_coll = MagicMock()
-    mock_coll.__iter__.return_value = [site]
-    mock_coll._registry = {site.id: site}
-    mock_coll._urn_index = {site.canonical_urn: site.id}
-    mock_coll._alias_index = {}
-    mock_coll._location_index = {site.location_id: set()}
-    mock_coll._category_index = {site.category: {site.id}}
-
-    assert valid_collection_indexes(mock_coll) is False
-
-
-@pytest.mark.regression
-def test_valid_collection_indexes_missing_category_index_fails(make_site) -> None:
-    """Verify index check fails when category is missing from category index."""
-    site = make_site(site_id="SID-000001")
-
-    mock_coll = MagicMock()
-    mock_coll.__iter__.return_value = [site]
-    mock_coll._registry = {site.id: site}
-    mock_coll._urn_index = {site.canonical_urn: site.id}
-    mock_coll._alias_index = {}
-    mock_coll._location_index = {site.location_id: {site.id}}
-    mock_coll._category_index = {}
-
-    assert valid_collection_indexes(mock_coll) is False
-
-
-@pytest.mark.regression
-def test_valid_collection_indexes_missing_site_in_category_bucket_fails(make_site) -> None:
-    """Verify index check fails when site is omitted from category bucket."""
-    site = make_site(site_id="SID-000001")
-
-    mock_coll = MagicMock()
-    mock_coll.__iter__.return_value = [site]
-    mock_coll._registry = {site.id: site}
-    mock_coll._urn_index = {site.canonical_urn: site.id}
-    mock_coll._alias_index = {}
-    mock_coll._location_index = {site.location_id: {site.id}}
-    mock_coll._category_index = {site.category: set()}
-
-    assert valid_collection_indexes(mock_coll) is False
-
-
-@pytest.mark.regression
-def test_valid_collection_indexes_dangling_urn_pointer_fails() -> None:
-    """Verify index check fails when URN index points to unregistered SiteID."""
-    mock_coll = MagicMock()
-    mock_coll.__iter__.return_value = []
-    mock_coll._registry = {}
-    mock_coll._urn_index = {"urn:gda:site:us:nh:bow:dangling": SiteID("SID-000099")}
-
-    assert valid_collection_indexes(mock_coll) is False
-
-
-@pytest.mark.regression
-def test_valid_collection_all_comprehensive_passes(make_site, mock_locations_collection) -> None:
-    """Verify composite collection-wide validation passes on clean state."""
-    site = make_site(site_id="SID-000001")
-
-    mock_coll = MagicMock()
-    mock_coll.__iter__.return_value = [site]
-    mock_coll.iter_all.return_value = [site]
-    mock_coll._registry = {site.id: site}
-    mock_coll._urn_index = {site.canonical_urn: site.id}
-    mock_coll._alias_index = {}
-    mock_coll._location_index = {site.location_id: {site.id}}
-    mock_coll._category_index = {site.category: {site.id}}
-
-    assert valid_collection_all(mock_coll, mock_locations_collection) is True
+    coll2 = Sites([s1])
+    coll2._alias_index["old church"].discard(s1.id)
+    coll2._location_index[s1.location_id].discard(s1.id)
+    coll2._category_index[s1.category].discard(s1.id)
+    assert valid_collection_indexes(coll2) is False
+    assert valid_collection_all(coll2) is False

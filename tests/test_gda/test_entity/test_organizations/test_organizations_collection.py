@@ -1,6 +1,12 @@
 """Path: tests/test_gda/test_entity/test_organizations/test_organizations_collection.py
 
 Comprehensive unit and regression test suite for Organizations collection manager.
+
+Operational Role:
+    Verifies Organizations initialization, containment, graveyard isolation,
+    resolve_active, atomic evolve() and update() index synchronization,
+    standalone and hierarchical creation, refresh index clearing, and
+    persistence facade delegation.
 """
 
 from __future__ import annotations
@@ -24,11 +30,18 @@ from gda.model.base.name import NameThing
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.organization import Organization
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Initialization, dirty tracking, and active/graveyard iteration smoke checks.
+# ==============================================================================
 
 
 @pytest.mark.unit
-def test_organizations_init_empty_and_with_list(
+@pytest.mark.smoke
+def test_organizations_init_and_dirty_tracking_smoke(
     make_organization: Callable[..., Organization],
 ) -> None:
     """Verify Organizations initialization with empty state and pre-populated list."""
@@ -51,30 +64,154 @@ def test_organizations_init_empty_and_with_list(
     assert populated.dirty_entities() == []
 
 
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Evolve/update index synchronization, queries, and creation modes.
+# ==============================================================================
+
+
 @pytest.mark.unit
-def test_organizations_contains_getitem_get_and_graveyard_helpers(
+def test_organizations_evolve_and_update_reindex_all_buckets(
+    make_organization: Callable[..., Organization],
+) -> None:
+    """Verify evolve() and update() synchronize URN, alias, category, place, and parent indexes."""
+    coll = Organizations()
+    parent1 = make_organization("ORG-000001", name="State VFW")
+    parent2 = make_organization("ORG-000002", name="National VFW")
+    coll.add(parent1)
+    coll.add(parent2)
+
+    name_with_aliases = NameThing.create(raw="Post 411", canonical="Post 411").add_alias(
+        "Concord Post"
+    )
+    child = Organization.create(
+        org_id="ORG-000003",
+        name=name_with_aliases,
+        category=OrganizationCategory.VETERANS,
+        canonical_urn="urn:gda:org:post_411",
+        parent_org_id=parent1.id,
+        location_id=LocationID("LOC-000001"),
+        meeting_site_id=SiteID("SID-000001"),
+    )
+    coll.add(child)
+    assert coll.find_by_alias("Concord Post") == [child]
+    assert coll.find_by_alias(" ") == []
+
+    coll._category_index[OrganizationCategory.VETERANS].discard(parent1.id)
+    coll._category_index[OrganizationCategory.VETERANS].discard(parent2.id)
+    coll._location_index[LocationID("LOC-000001")].discard(parent1.id)
+    coll._location_index[LocationID("LOC-000001")].discard(parent2.id)
+    coll._site_index[SiteID("SID-000001")].discard(parent1.id)
+    coll._site_index[SiteID("SID-000001")].discard(parent2.id)
+
+    updated_name = NameThing.create(raw="Civic Club 411", canonical="Civic Club 411").add_alias(
+        "Bow Civic"
+    )
+    updated_child = coll.evolve(
+        "ORG-000003",
+        name=updated_name,
+        category=OrganizationCategory.CIVIC_SERVICE,
+        canonical_urn="urn:gda:org:civic_411",
+        parent_org_id=parent2.id,
+        location_id=LocationID("LOC-000002"),
+        meeting_site_id=SiteID("SID-000002"),
+    )
+
+    assert "concord post" not in coll._alias_index
+    assert coll._alias_index["bow civic"] == {child.id}
+    assert "urn:gda:org:post_411" not in coll._urn_index
+    assert coll["urn:gda:org:civic_411"] is updated_child
+    assert coll.find_by_category("CIVIC_SERVICE") == [updated_child]
+    assert coll.find_by_location("LOC-000002") == [updated_child]
+    assert coll.find_by_location(LocationID("LOC-000002")) == [updated_child]
+    assert coll.find_by_site("SID-000002") == [updated_child]
+    assert coll.find_by_site(SiteID("SID-000002")) == [updated_child]
+    assert coll.find_children(parent1.id) == []
+    assert coll.find_children(str(parent2.id)) == [updated_child]
+
+
+@pytest.mark.unit
+def test_organizations_create_variants_and_lifecycle_facades(
+    mock_locations_collection: MagicMock,
+    mock_sites_collection: MagicMock,
+) -> None:
+    """Verify Organizations.create supports standalone, location-anchored, parented, and URN modes."""
+    coll = Organizations()
+
+    standalone = coll.create(
+        name="Independent Choir",
+        category="CULTURAL_ARTS",
+        alternate_names=["Bow Singers", " "],
+    )
+    assert standalone.id == OrganizationID("ORG-000001")
+    assert standalone.canonical_urn == "urn:gda:org:independent_choir_o000001"
+    assert standalone.parent_org_id is None
+    assert standalone.location_id is None
+
+    with_loc = coll.create(
+        name="Bow Historical Society",
+        category=OrganizationCategory.EDUCATIONAL,
+        location_id=LocationID("LOC-000001"),
+        meeting_site_id=SiteID("SID-000001"),
+        locations_collection=mock_locations_collection,
+        sites_collection=mock_sites_collection,
+    )
+    assert with_loc.canonical_urn == "urn:gda:org:loc_000001:bow_historical_society_o000002"
+
+    child = coll.create(
+        name="Youth Chapter",
+        category=OrganizationCategory.EDUCATIONAL,
+        parent_org_id=with_loc.id,
+    )
+    assert child.parent_org_id == with_loc.id
+    assert child.canonical_urn == f"{with_loc.canonical_urn}:youth_chapter"
+
+    explicit = coll.create(
+        name="Custom Guild",
+        category=OrganizationCategory.LABOR_GUILD,
+        canonical_urn="urn:gda:org:custom:guild_1",
+    )
+    assert explicit.canonical_urn == "urn:gda:org:custom:guild_1"
+
+    retired = coll.soft_delete(explicit.id, reason="Merged guild")
+    assert retired.tombstone.is_deprecated is True
+    assert explicit.id not in coll
+
+    restored = coll.undelete(explicit.id)
+    assert restored.tombstone.is_deprecated is False
+    assert explicit.id in coll
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Graveyard isolation, resolve_active chains/cycles, and shared bucket retention.
+# ==============================================================================
+
+
+@pytest.mark.unit
+def test_organizations_containment_graveyard_and_resolve_active(
     make_organization: Callable[..., Organization],
     active_organization: Organization,
     tombstoned_organization: Organization,
+    fixed_utc_timestamp: IsoTimestamp,
 ) -> None:
-    """Verify __contains__, __getitem__, get(), get_any(), find_tombstoned(), and resolve_active()."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
+    """Verify containment, lookup, graveyard isolation, and resolve_active chains/cycles."""
     sup_org = make_organization(
         "ORG-000003",
         tombstone=Tombstone[OrganizationID]().retire(
-            timestamp=now, superseded_by=active_organization.id
+            timestamp=fixed_utc_timestamp, superseded_by=active_organization.id
         ),
     )
     cyc1 = make_organization(
         "ORG-000004",
         tombstone=Tombstone[OrganizationID]().retire(
-            timestamp=now, superseded_by=OrganizationID("ORG-000005")
+            timestamp=fixed_utc_timestamp, superseded_by=OrganizationID("ORG-000005")
         ),
     )
     cyc2 = make_organization(
         "ORG-000005",
         tombstone=Tombstone[OrganizationID]().retire(
-            timestamp=now, superseded_by=OrganizationID("ORG-000004")
+            timestamp=fixed_utc_timestamp, superseded_by=OrganizationID("ORG-000004")
         ),
     )
     coll = Organizations([active_organization, tombstoned_organization, sup_org, cyc1, cyc2])
@@ -105,102 +242,16 @@ def test_organizations_contains_getitem_get_and_graveyard_helpers(
     assert coll.resolve_active("ORG-000004") is None
     assert coll.resolve_active("ORG-999999") is None
 
-    with pytest.raises(OrganizationNotFoundError, match="not found"):
-        _ = coll["ORG-999999"]
-    with pytest.raises(OrganizationNotFoundError, match="not found"):
-        _ = coll[12345]  # type: ignore[index]
-    with pytest.raises(OrganizationNotFoundError, match="tombstoned"):
-        _ = coll[tombstoned_organization.id]
+    active_only = Organizations([active_organization, tombstoned_organization])
+    assert list(active_only) == [active_organization]
+    assert list(active_only.iter_all()) == [active_organization, tombstoned_organization]
 
 
 @pytest.mark.unit
-def test_organizations_iteration_excludes_tombstoned_and_iter_all_includes(
-    active_organization: Organization,
-    tombstoned_organization: Organization,
-) -> None:
-    """Verify __iter__ yields only active entities while iter_all yields all."""
-    coll = Organizations([active_organization, tombstoned_organization])
-    assert list(coll) == [active_organization]
-    assert list(coll.iter_all()) == [active_organization, tombstoned_organization]
-
-
-@pytest.mark.regression
-def test_organizations_add_and_update_type_guards_and_reindexing(
+def test_organizations_update_retains_shared_buckets_and_handles_cleared_alias(
     make_organization: Callable[..., Organization],
 ) -> None:
-    """Verify add and update enforce Organization type and re-index all secondary buckets."""
-    coll = Organizations()
-    with pytest.raises(TypeError, match="Expected Organization instance"):
-        coll.add("not-an-org")  # type: ignore[arg-type]
-
-    with pytest.raises(TypeError, match="Expected Organization instance"):
-        coll.update("not-an-org")  # type: ignore[arg-type]
-
-    missing = make_organization("ORG-000099")
-    with pytest.raises(OrganizationNotFoundError, match="not found in registry"):
-        coll.update(missing)
-
-    parent1 = make_organization("ORG-000001", name="State VFW")
-    parent2 = make_organization("ORG-000002", name="National VFW")
-    coll.add(parent1)
-    coll.add(parent2)
-
-    name_with_aliases = NameThing.create(raw="Post 411", canonical="Post 411").add_alias(
-        "Concord Post"
-    )
-    child = Organization.create(
-        org_id="ORG-000003",
-        name=name_with_aliases,
-        category=OrganizationCategory.VETERANS,
-        canonical_urn="urn:gda:org:post_411",
-        parent_org_id=parent1.id,
-        location_id=LocationID("LOC-000001"),
-        meeting_site_id=SiteID("SID-000001"),
-    )
-    coll.add(child)
-    assert coll.find_by_alias("Concord Post") == [child]
-    assert coll.find_by_alias("   ") == []
-
-    # Clear category/location/site buckets first to test empty-bucket deletion on update
-    coll._category_index[OrganizationCategory.VETERANS].discard(parent1.id)
-    coll._category_index[OrganizationCategory.VETERANS].discard(parent2.id)
-    coll._location_index[LocationID("LOC-000001")].discard(parent1.id)
-    coll._location_index[LocationID("LOC-000001")].discard(parent2.id)
-    coll._site_index[SiteID("SID-000001")].discard(parent1.id)
-    coll._site_index[SiteID("SID-000001")].discard(parent2.id)
-
-    updated_name = NameThing.create(raw="Civic Club 411", canonical="Civic Club 411").add_alias(
-        "Bow Civic"
-    )
-    updated_child = Organization.create(
-        org_id="ORG-000003",
-        name=updated_name,
-        category=OrganizationCategory.CIVIC_SERVICE,
-        canonical_urn="urn:gda:org:civic_411",
-        parent_org_id=parent2.id,
-        location_id=LocationID("LOC-000002"),
-        meeting_site_id=SiteID("SID-000002"),
-    )
-    coll.update(updated_child)
-
-    assert "concord post" not in coll._alias_index
-    assert coll._alias_index["bow civic"] == {child.id}
-    assert "urn:gda:org:post_411" not in coll._urn_index
-    assert coll["urn:gda:org:civic_411"] is updated_child
-    assert coll.find_by_category("CIVIC_SERVICE") == [updated_child]
-    assert coll.find_by_location("LOC-000002") == [updated_child]
-    assert coll.find_by_location(LocationID("LOC-000002")) == [updated_child]
-    assert coll.find_by_site("SID-000002") == [updated_child]
-    assert coll.find_by_site(SiteID("SID-000002")) == [updated_child]
-    assert coll.find_children(parent1.id) == []
-    assert coll.find_children(str(parent2.id)) == [updated_child]
-
-
-@pytest.mark.unit
-def test_organizations_update_retains_non_empty_shared_buckets_and_handles_missing_old_alias(
-    make_organization: Callable[..., Organization],
-) -> None:
-    """Verify update retains index buckets when other entities share the same bucket and handles unindexed aliases."""
+    """Verify update retains shared buckets when peers remain and handles cleared alias buckets."""
     coll = Organizations()
     p1 = make_organization("ORG-000001", category=OrganizationCategory.FRATERNAL)
     name_c1 = NameThing.create(raw="Lodge 1", canonical="Lodge 1").add_alias("Shared Alias")
@@ -228,11 +279,9 @@ def test_organizations_update_retains_non_empty_shared_buckets_and_handles_missi
     coll.add(c2)
     assert coll._alias_index["shared alias"] == {c1.id, c2.id}
 
-    c2_same = Organization.create(
-        org_id="ORG-000003",
+    c2_same = c2.evolve(
         name="Lodge 2 Updated",
         category=OrganizationCategory.RELIGIOUS,
-        canonical_urn="urn:gda:org:lodge_2",
         parent_org_id=None,
         location_id=None,
         meeting_site_id=None,
@@ -244,42 +293,45 @@ def test_organizations_update_retains_non_empty_shared_buckets_and_handles_missi
     assert SiteID("SID-000001") in coll._site_index
     assert OrganizationID("ORG-000001") in coll._parent_index
 
-    # Clear _alias_index and update c1 to exercise key not in _alias_index branch
     coll._alias_index.clear()
-    c1_again = Organization.create(
-        org_id="ORG-000002",
-        name="Lodge 1 Final",
-        category=OrganizationCategory.FRATERNAL,
-        canonical_urn="urn:gda:org:lodge_1",
-        parent_org_id="ORG-000001",
-        location_id="LOC-000001",
-        meeting_site_id="SID-000001",
-    )
-    coll.update(c1_again)
-
-    c2_again = Organization.create(
-        org_id="ORG-000003",
-        name="Lodge 2 Final",
-        category=OrganizationCategory.RELIGIOUS,
-        canonical_urn="urn:gda:org:lodge_2",
-        parent_org_id=None,
-        location_id=None,
-        meeting_site_id=None,
-    )
-    coll.update(c2_again)
+    coll.update(c1.evolve(name="Lodge 1 Final"))
+    coll.update(c2_same.evolve(name="Lodge 2 Final"))
     assert coll["ORG-000003"].canonical_name == "Lodge 2 Final"
 
 
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Lookup errors, type guards, and invalid FK rejections in create().
+# ==============================================================================
+
+
 @pytest.mark.unit
-def test_organizations_create_variants_and_validation_guards(
+@pytest.mark.regression
+def test_organizations_lookup_type_and_create_error_guards(
+    make_organization: Callable[..., Organization],
+    tombstoned_organization: Organization,
     mock_locations_collection: MagicMock,
     mock_sites_collection: MagicMock,
 ) -> None:
-    """Verify Organizations.create supports standalone, parented, location-only, and explicit URN modes."""
-    coll = Organizations()
+    """Verify error handling for missing/tombstoned keys, bad types, and invalid FKs."""
+    coll = Organizations([tombstoned_organization])
+
+    with pytest.raises(OrganizationNotFoundError, match="not found"):
+        _ = coll["ORG-999999"]
+    with pytest.raises(OrganizationNotFoundError, match="not found"):
+        _ = coll[12345]  # type: ignore[index]
+    with pytest.raises(OrganizationNotFoundError, match="tombstoned"):
+        _ = coll[tombstoned_organization.id]
+
+    with pytest.raises(TypeError, match="Expected Organization instance"):
+        coll.add("not-an-org")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="Expected Organization instance"):
+        coll.update("not-an-org")  # type: ignore[arg-type]
+    with pytest.raises(OrganizationNotFoundError, match="not found in registry"):
+        coll.update(make_organization("ORG-000099"))
 
     with pytest.raises(ModelFormatError, match="cannot be blank"):
-        coll.create(name="   ", category=OrganizationCategory.VETERANS)
+        coll.create(name=" ", category=OrganizationCategory.VETERANS)
 
     with pytest.raises(OrganizationValidationError, match="Governing location"):
         coll.create(
@@ -297,52 +349,19 @@ def test_organizations_create_variants_and_validation_guards(
             sites_collection=mock_sites_collection,
         )
 
-    # 1. Standalone with neither parent_org_id nor location_id
-    standalone = coll.create(
-        name="Independent Choir",
-        category="CULTURAL_ARTS",
-        alternate_names=["Bow Singers", "   "],
-    )
-    assert standalone.id == OrganizationID("ORG-000001")
-    assert standalone.canonical_urn == "urn:gda:org:independent_choir_o000001"
-    assert standalone.parent_org_id is None
-    assert standalone.location_id is None
 
-    # 2. Standalone with location_id
-    with_loc = coll.create(
-        name="Bow Historical Society",
-        category=OrganizationCategory.EDUCATIONAL,
-        location_id=LocationID("LOC-000001"),
-        meeting_site_id=SiteID("SID-000001"),
-        locations_collection=mock_locations_collection,
-        sites_collection=mock_sites_collection,
-    )
-    assert with_loc.canonical_urn == "urn:gda:org:loc_000001:bow_historical_society_o000002"
-
-    # 3. Child with parent_org_id (auto-prefixes parent's canonical_urn)
-    child = coll.create(
-        name="Youth Chapter",
-        category=OrganizationCategory.EDUCATIONAL,
-        parent_org_id=with_loc.id,
-    )
-    assert child.parent_org_id == with_loc.id
-    assert child.canonical_urn == f"{with_loc.canonical_urn}:youth_chapter"
-
-    # 4. Explicit canonical_urn
-    explicit = coll.create(
-        name="Custom Guild",
-        category=OrganizationCategory.LABOR_GUILD,
-        canonical_urn="urn:gda:org:custom:guild_1",
-    )
-    assert explicit.canonical_urn == "urn:gda:org:custom:guild_1"
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: Database/file facade delegation and dirty-state refresh clearing.
+# ==============================================================================
 
 
 @pytest.mark.unit
-def test_organizations_persistence_and_file_facades(
+def test_organizations_persistence_refresh_and_file_facades(
     active_organization: Organization,
     tmp_path: Path,
 ) -> None:
-    """Verify from_database, load_from_db, save_to_db, refresh, import_file, and export_file facades."""
+    """Verify from_database, load_from_db, save_to_db, refresh, import_file, and export_file."""
     with (
         patch("gda.entity.organizations.collection.load_from_db", return_value=1) as mock_load,
         patch("gda.entity.organizations.collection.save_to_db", return_value=1) as mock_save,
@@ -356,8 +375,11 @@ def test_organizations_persistence_and_file_facades(
         mock_save.assert_called_once_with(db_coll)
 
         assert db_coll.load_from_db() == 1
+        db_coll.add(active_organization.mark_dirty())
         assert db_coll.refresh() == 1
         assert len(db_coll) == 0
+        assert db_coll.is_dirty is False
+        assert db_coll._category_index == {}
 
     out_file = tmp_path / "orgs.json"
     coll = Organizations([active_organization])

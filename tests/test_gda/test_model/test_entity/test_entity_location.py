@@ -5,8 +5,8 @@ Unit and regression test suite verifying Location and jurisdictional primitives.
 Operational Role:
     Exercises Location creation, factory coercion, jurisdictional hierarchy and
     self-referential guards, URN formatting, embedded Note container operations,
-    copy-on-write mutators, serialization round-trips, and frozen immutability
-    with 100% statement and branch coverage.
+    copy-on-write evolve() mutations, serialization round-trips, and frozen
+    immutability with 100% statement and branch coverage.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.location import Location
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 
 # ==============================================================================
@@ -97,7 +97,7 @@ def test_location_factory_string_and_namething_inputs(golden_audit: AuditStamp) 
         location_id="LOC-000010",
         name="Concord",
         category=JurisdictionCategory.MUNICIPALITY,
-        canonical_urn="  urn:gda:loc:us:nh:concord  ",
+        canonical_urn=" urn:gda:loc:us:nh:concord ",
         audit=golden_audit,
     )
     assert loc.id == LocationID("LOC-000010")
@@ -108,13 +108,12 @@ def test_location_factory_string_and_namething_inputs(golden_audit: AuditStamp) 
     assert loc.historical_names == []
     assert loc.is_dirty is False
 
-    # Direct init with untrimmed URN triggers __post_init__ normalization
     direct = Location(
         id=LocationID("LOC-000012"),
         audit=golden_audit,
         name=NameThing.create(raw="Hooksett"),
         category=JurisdictionCategory.CIVIL_TOWNSHIP,
-        canonical_urn="  urn:gda:loc:us:nh:merrimack:hooksett  ",
+        canonical_urn=" urn:gda:loc:us:nh:merrimack:hooksett ",
     )
     assert direct.canonical_urn == "urn:gda:loc:us:nh:merrimack:hooksett"
 
@@ -141,8 +140,7 @@ def test_location_factory_string_and_namething_inputs(golden_audit: AuditStamp) 
 
 @pytest.mark.unit
 def test_location_name_alias_historic_and_category_mutators(sample_location: Location) -> None:
-    """Verify copy-on-write name, alias, historic variant, category, and flag mutators."""
-    # mark_clean / mark_dirty idempotence
+    """Verify copy-on-write name, alias, historic variant, category, and flag mutations."""
     assert sample_location.mark_clean() is sample_location
     dirty = sample_location.mark_dirty()
     assert dirty.mark_dirty() is dirty
@@ -159,13 +157,12 @@ def test_location_name_alias_historic_and_category_mutators(sample_location: Loc
     )
     updated_name = assert_frozen_and_dirty_cycle(
         sample_location,
-        lambda loc: loc.update_name(next_name),
+        lambda loc: loc.evolve(name=next_name),
     )
     assert updated_name.canonical_name == "Town of Bow"
     assert updated_name.historical_names == [hv]
-    assert updated_name.update_name(next_name) is updated_name
+    assert updated_name.evolve(name=next_name) is updated_name
 
-    # Alias add/remove + no-op
     with_alias = sample_location.add_alias("Bow Landing")
     assert "Bow Landing" in with_alias.aliases
     assert with_alias.add_alias("Bow Landing") is with_alias
@@ -173,7 +170,6 @@ def test_location_name_alias_historic_and_category_mutators(sample_location: Loc
     assert "Bow Landing" not in without_alias.aliases
     assert without_alias.remove_alias("Missing Alias") is without_alias
 
-    # Historic variant add/remove + no-op
     with_hist = sample_location.add_historic_variant(
         raw="Bow Plantation",
         name="Bow Plantation",
@@ -184,27 +180,26 @@ def test_location_name_alias_historic_and_category_mutators(sample_location: Loc
     assert len(without_hist.historical_names) == 1
     assert without_hist.remove_historic_variant("Absent Variant") is without_hist
 
-    # Category, authority, and unincorporated flags + no-ops
-    re_cat = sample_location.update_category("MUNICIPALITY")
+    re_cat = sample_location.evolve(category="MUNICIPALITY")
     assert re_cat.category == JurisdictionCategory.MUNICIPALITY
-    assert re_cat.update_category(JurisdictionCategory.MUNICIPALITY) is re_cat
+    assert re_cat.evolve(category=JurisdictionCategory.MUNICIPALITY) is re_cat
 
-    auth_off = sample_location.update_authority(False)
+    auth_off = sample_location.evolve(is_primary_local_authority=False)
     assert auth_off.is_primary_local_authority is False
-    assert auth_off.update_authority(False) is auth_off
+    assert auth_off.evolve(is_primary_local_authority=False) is auth_off
 
-    uninc_on = sample_location.update_unincorporated(True)
+    uninc_on = sample_location.evolve(is_unincorporated=True)
     assert uninc_on.is_unincorporated is True
-    assert uninc_on.update_unincorporated(True) is uninc_on
+    assert uninc_on.evolve(is_unincorporated=True) is uninc_on
 
 
 @pytest.mark.unit
 def test_location_hierarchy_and_lineage_mutators(sample_location: Location) -> None:
-    """Verify parent, predecessor, and successor mutators and no-ops."""
-    reparented = sample_location.update_parent(LocationID("LOC-000002"))
+    """Verify parent, predecessor, and successor mutations and no-ops."""
+    reparented = sample_location.evolve(parent_id=LocationID("LOC-000002"))
     assert reparented.parent_id == LocationID("LOC-000002")
-    assert reparented.update_parent("LOC-000002") is reparented
-    assert reparented.update_parent(None).parent_id is None
+    assert reparented.evolve(parent_id="LOC-000002") is reparented
+    assert reparented.evolve(parent_id=None).parent_id is None
 
     with_pred = sample_location.add_predecessor("LOC-000020")
     assert with_pred.predecessor_ids == [LocationID("LOC-000020")]
@@ -228,16 +223,16 @@ def test_location_period_coordinates_urn_and_lifecycle_mutators(
 ) -> None:
     """Verify period, coordinates, URN, and tombstone/audit lifecycle mutators."""
     new_period = TimePeriod.create("1727", "2026")
-    with_period = sample_location.update_period(new_period)
+    with_period = sample_location.evolve(period=new_period)
     assert with_period.period == new_period
-    assert with_period.update_period(new_period) is with_period
-    assert with_period.update_period(None).period is None
+    assert with_period.evolve(period=new_period) is with_period
+    assert with_period.evolve(period=None).period is None
 
     new_coords = Coordinates.create(43.2000, -71.5000)
-    with_coords = sample_location.update_coordinates(new_coords)
+    with_coords = sample_location.evolve(coordinates=new_coords)
     assert with_coords.coordinates == new_coords
-    assert with_coords.update_coordinates(new_coords) is with_coords
-    assert with_coords.update_coordinates(None).coordinates is None
+    assert with_coords.evolve(coordinates=new_coords) is with_coords
+    assert with_coords.evolve(coordinates=None).coordinates is None
 
     with_urn = sample_location.update_urn("urn:gda:loc:us:nh:merrimack:bow_updated")
     assert with_urn.canonical_urn == "urn:gda:loc:us:nh:merrimack:bow_updated"
@@ -283,14 +278,14 @@ def test_location_embedded_notes_crud_and_search(
     updated_note = updated.get_note(sample_note_id)
     assert updated_note is not None
     assert updated_note.text == "Updated town note"
-    assert loc.update_note(NoteID("NOT-000999"), text="No-op") is loc
+    assert loc.update_note(NoteID("NOT-999999"), text="No-op") is loc
 
     matches = loc.find_notes(note_type=NoteType.RESEARCH, tag="census", sort_by="title")
     assert len(matches) == 2
 
     deleted = loc.delete_note(sample_note_id)
     assert deleted.note_count == 5
-    assert deleted.delete_note(NoteID("NOT-000999")) is deleted
+    assert deleted.delete_note(NoteID("NOT-999999")) is deleted
 
 
 @pytest.mark.unit
@@ -307,7 +302,6 @@ def test_location_dict_and_json_serialization_round_trip(
     json_str = sample_location.to_json()
     assert Location.from_json(json_str) == sample_location
 
-    # Minimal Location without optional parent_id, period, or coordinates
     minimal = Location.create(
         location_id="LOC-000001",
         name="United States",
@@ -321,7 +315,6 @@ def test_location_dict_and_json_serialization_round_trip(
     assert "coordinates" not in min_dict
     assert Location.from_dict(min_dict) == minimal
 
-    # Pre-typed TimePeriod / Coordinates and empty period dict in from_dict
     pretyped_payload: dict[str, Any] = {
         **min_dict,
         "period": sample_period,
@@ -448,7 +441,6 @@ def test_location_validation_and_relational_errors(
             tombstone=Tombstone[LocationID](),
         )
 
-    # Bypassed 7-digit ID guard
     bypassed_id = LocationID("LOC-000004")
     object.__setattr__(bypassed_id, "value", "LOC-1234567")
     with pytest.raises(ModelFormatError, match="Invalid LocationID format"):
@@ -460,9 +452,8 @@ def test_location_validation_and_relational_errors(
             canonical_urn="urn:gda:loc:us:nh:merrimack:bow",
         )
 
-    # Mutator self-reference guards
     with pytest.raises(ModelFormatError, match="own parent"):
-        sample_location.update_parent(sample_location.id)
+        sample_location.evolve(parent_id=sample_location.id)
     with pytest.raises(ModelFormatError, match="predecessor_ids"):
         sample_location.add_predecessor(sample_location.id)
     with pytest.raises(ModelFormatError, match="successor_ids"):
@@ -479,7 +470,7 @@ def test_location_mutator_and_deserializer_errors(
         sample_location.add_alias(failure_note_blank_text)
 
     with pytest.raises(ModelFormatError):
-        sample_location.update_urn(" ")
+        sample_location.update_urn("   ")
 
     with pytest.raises(ModelFormatError):
         Location.from_dict("not-a-dict")  # type: ignore[arg-type]

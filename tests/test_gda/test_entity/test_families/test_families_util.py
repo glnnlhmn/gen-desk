@@ -1,6 +1,11 @@
 """Path: tests/test_gda/test_entity/test_families/test_families_util.py
 
 Comprehensive test suite verifying Family lifecycle, JSON I/O, and SQLite persistence.
+
+Operational Role:
+    Exercises can_tombstone, tombstone_family, can_undelete, undelete_family,
+    JSON export/import round-trips (including Hypothesis property tests),
+    and SQLite database persistence routines.
 """
 
 from __future__ import annotations
@@ -10,6 +15,8 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from gda.core.enums.archival import NoteType
 from gda.core.enums.vital import PedigreeType
@@ -33,146 +40,189 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.family import Family
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
+
+_ST_IND_ID = st.integers(min_value=1, max_value=999999).map(lambda n: f"IND-{n:06d}")
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Happy-path family retirement with supersession and FK-verified restoration.
+# ==============================================================================
 
 
 @pytest.mark.unit
-def test_can_tombstone_and_tombstone_family_guards(
+@pytest.mark.smoke
+def test_tombstone_and_undelete_family_smoke(
     make_family: Callable[..., Family],
+    mock_individuals_collection: MagicMock,
 ) -> None:
-    """Verify can_tombstone and tombstone_family enforce all integrity rules."""
-    coll = Families()
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-
-    ok, err = can_tombstone(coll, "FAM-999999")
-    assert ok is False
-    assert "does not exist" in str(err)
-
-    with pytest.raises(FamilyValidationError, match="does not exist"):
-        tombstone_family(coll, "FAM-999999", reason="Missing")
-
+    """Verify tombstone_family and undelete_family succeed on valid active and retired families."""
     f1 = make_family("FAM-000001")
     f2 = make_family("FAM-000002")
-    dead = make_family(
-        "FAM-000003",
-        tombstone=Tombstone[FamilyID]().retire(timestamp=now),
-    )
-    for fam in (f1, f2, dead):
-        coll.add(fam)
-
-    ok, err = can_tombstone(coll, dead.id)
-    assert ok is False
-    assert "already tombstoned" in str(err)
-
-    ok, err = can_tombstone(coll, f1.id, superseded_by=f1.id)
-    assert ok is False
-    assert "cannot be the entity itself" in str(err)
-
-    ok, err = can_tombstone(coll, f1.id, superseded_by="FAM-888888")
-    assert ok is False
-    assert "does not exist" in str(err)
-
-    ok, err = can_tombstone(coll, f1.id, superseded_by=dead.id)
-    assert ok is False
-    assert "itself tombstoned" in str(err)
+    coll = Families([f1, f2])
 
     retired = tombstone_family(coll, f1.id, reason="Merged", superseded_by=f2.id)
     assert retired.tombstone.is_deprecated is True
     assert retired.tombstone.superseded_by == f2.id
     assert retired.is_dirty is True
 
-
-@pytest.mark.unit
-def test_can_undelete_and_undelete_family_guards(
-    make_family: Callable[..., Family],
-    mock_individuals_collection: MagicMock,
-) -> None:
-    """Verify can_undelete and undelete_family check partner and child Individual FKs."""
-    coll = Families()
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-
-    ok, err = can_undelete(coll, "FAM-999999")
-    assert ok is False
-    assert "does not exist" in str(err)
-
-    active = make_family("FAM-000001")
-    coll.add(active)
-    ok, err = can_undelete(coll, active.id)
-    assert ok is False
-    assert "is not tombstoned" in str(err)
-
-    with pytest.raises(FamilyValidationError, match="is not tombstoned"):
-        undelete_family(coll, active.id)
-
-    dead_bad_partner = make_family(
-        "FAM-000002",
-        partner_ids=["IND-999999"],
-        children=[],
-        tombstone=Tombstone[FamilyID]().retire(timestamp=now),
-    )
-    coll.add(dead_bad_partner)
-    ok, err = can_undelete(
-        coll,
-        dead_bad_partner.id,
-        individuals_collection=mock_individuals_collection,
-    )
-    assert ok is False
-    assert "partner individual 'IND-999999' is missing" in str(err)
-
-    dead_bad_child = make_family(
-        "FAM-000003",
-        partner_ids=["IND-000001"],
-        children=[("IND-999999", PedigreeType.BIRTH)],
-        tombstone=Tombstone[FamilyID]().retire(timestamp=now),
-    )
-    coll.add(dead_bad_child)
-    ok, err = can_undelete(
-        coll,
-        dead_bad_child.id,
-        individuals_collection=mock_individuals_collection,
-    )
-    assert ok is False
-    assert "child individual 'IND-999999' is missing" in str(err)
-
-    valid_dead = make_family(
-        "FAM-000004",
-        partner_ids=["IND-000001", "IND-000002"],
-        children=[("IND-000003", PedigreeType.BIRTH)],
-        tombstone=Tombstone[FamilyID]().retire(timestamp=now),
-    )
-    coll.add(valid_dead)
     restored = undelete_family(
         coll,
-        valid_dead.id,
+        f1.id,
         individuals_collection=mock_individuals_collection,
     )
     assert restored.tombstone.is_deprecated is False
     assert restored.is_dirty is True
 
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Standalone family undelete branch without partner/child FKs.
+# ==============================================================================
+
+
+@pytest.mark.unit
+def test_undelete_family_standalone_branch(
+    make_family: Callable[..., Family],
+    fixed_utc_timestamp: IsoTimestamp,
+) -> None:
+    """Verify undelete_family restores standalone families without individuals_collection."""
     standalone_dead = make_family(
         "FAM-000005",
-        tombstone=Tombstone[FamilyID]().retire(timestamp=now),
+        tombstone=Tombstone[FamilyID]().retire(timestamp=fixed_utc_timestamp),
     )
-    coll.add(standalone_dead)
-    restored_standalone = undelete_family(coll, standalone_dead.id)
-    assert restored_standalone.tombstone.is_deprecated is False
+    coll = Families([standalone_dead])
+    restored = undelete_family(coll, standalone_dead.id)
+    assert restored.tombstone.is_deprecated is False
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Parametrized tombstone and undelete guard rejections.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("target_id", "superseded_by", "expected_msg"),
+    [
+        ("FAM-999999", None, "does not exist"),
+        ("FAM-000003", None, "already tombstoned"),
+        ("FAM-000001", "FAM-000001", "cannot be the entity itself"),
+        ("FAM-000001", "FAM-888888", "does not exist"),
+        ("FAM-000001", "FAM-000003", "itself tombstoned"),
+    ],
+    ids=[
+        "missing-target",
+        "already-tombstoned",
+        "self-supersession",
+        "missing-replacement",
+        "tombstoned-replacement",
+    ],
+)
+def test_can_tombstone_guard_rejections(
+    make_family: Callable[..., Family],
+    fixed_utc_timestamp: IsoTimestamp,
+    target_id: str,
+    superseded_by: str | None,
+    expected_msg: str,
+) -> None:
+    """Verify can_tombstone rejects all invalid retirement preconditions."""
+    f1 = make_family("FAM-000001")
+    dead = make_family(
+        "FAM-000003",
+        tombstone=Tombstone[FamilyID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    coll = Families([f1, dead])
+
+    ok, err = can_tombstone(coll, target_id, superseded_by=superseded_by)
+    assert ok is False
+    assert expected_msg in str(err)
+
+    with pytest.raises(FamilyValidationError, match=expected_msg):
+        tombstone_family(coll, target_id, reason="Invalid", superseded_by=superseded_by)
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("target_id", "expected_msg"),
+    [
+        ("FAM-999999", "does not exist"),
+        ("FAM-000001", "is not tombstoned"),
+        ("FAM-000002", "partner individual 'IND-999999' is missing"),
+        ("FAM-000003", "child individual 'IND-999999' is missing"),
+    ],
+    ids=[
+        "missing-target",
+        "not-tombstoned",
+        "missing-partner",
+        "missing-child",
+    ],
+)
+def test_can_undelete_guard_rejections(
+    make_family: Callable[..., Family],
+    mock_individuals_collection: MagicMock,
+    fixed_utc_timestamp: IsoTimestamp,
+    target_id: str,
+    expected_msg: str,
+) -> None:
+    """Verify can_undelete rejects missing, active, and FK-broken families."""
+    active = make_family("FAM-000001")
+    dead_bad_partner = make_family(
+        "FAM-000002",
+        partner_ids=["IND-999999"],
+        children=[],
+        tombstone=Tombstone[FamilyID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    dead_bad_child = make_family(
+        "FAM-000003",
+        partner_ids=["IND-000001"],
+        children=[("IND-999999", PedigreeType.BIRTH)],
+        tombstone=Tombstone[FamilyID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    coll = Families([active, dead_bad_partner, dead_bad_child])
+
+    ok, err = can_undelete(
+        coll,
+        target_id,
+        individuals_collection=mock_individuals_collection,
+    )
+    assert ok is False
+    assert expected_msg in str(err)
+
+    with pytest.raises(FamilyValidationError, match=expected_msg):
+        undelete_family(
+            coll,
+            target_id,
+            individuals_collection=mock_individuals_collection,
+        )
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: JSON export/import round-trips (including Hypothesis) and SQLite persistence.
+# ==============================================================================
 
 
 @pytest.mark.integration
 def test_import_and_export_file_round_trip_and_branches(
+    valid_audit: AuditStamp,
     tmp_path: Path,
 ) -> None:
     """Verify import_file and export_file handle partners, children, union, notes, audit, and graveyard."""
     assert import_file(Families(), tmp_path / "nonexistent.json") == 0
 
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
     direct_note = Note.create(
         note_id=NoteID("NOT-000001"),
         note_type=NoteType.GENERAL,
         text="Direct note",
-        audit=AuditStamp(created_at=now, updated_at=now),
+        audit=valid_audit,
     )
     direct_child = ChildLink.create("IND-000004", PedigreeType.ADOPTED)
+    now_str = str(valid_audit.created_at)
 
     payload = {
         "families": [
@@ -192,7 +242,7 @@ def test_import_and_export_file_round_trip_and_branches(
                         "note_id": "NOT-000002",
                         "note_type": "RESEARCH",
                         "text": "With explicit audit",
-                        "audit": {"created_at": str(now), "updated_at": str(now)},
+                        "audit": {"created_at": now_str, "updated_at": now_str},
                     },
                     {
                         "note_id": "NOT-000003",
@@ -202,7 +252,7 @@ def test_import_and_export_file_round_trip_and_branches(
                     direct_note,
                     "ignored-non-dict-note",
                 ],
-                "audit": {"created_at": str(now), "updated_at": str(now)},
+                "audit": {"created_at": now_str, "updated_at": now_str},
                 "tombstone": {
                     "is_deprecated": False,
                     "deprecated_at": None,
@@ -236,6 +286,36 @@ def test_import_and_export_file_round_trip_and_branches(
     assert import_file(reimported, out_all) == 2
     assert len(reimported) == 1
     assert len(reimported.find_tombstoned()) == 1
+
+
+@pytest.mark.integration
+@given(
+    partners=st.lists(_ST_IND_ID, min_size=0, max_size=2, unique=True),
+    pedigree=st.sampled_from(list(PedigreeType)),
+)
+@settings(max_examples=25)
+def test_export_import_file_hypothesis_round_trip(
+    tmp_path_factory: pytest.TempPathFactory,
+    partners: list[str],
+    pedigree: PedigreeType,
+) -> None:
+    """Verify export_file -> import_file lossless round-trip across generated partner/child setups."""
+    work_dir = tmp_path_factory.mktemp("fam_prop")
+    json_path = work_dir / "prop_fams.json"
+
+    coll = Families()
+    created = coll.create(
+        partner_ids=partners,
+        children=[("IND-000999", pedigree)],
+    )
+    assert export_file(coll, json_path) == 1
+
+    restored = Families()
+    assert import_file(restored, json_path) == 1
+    loaded = restored[created.id]
+    assert loaded.partner_ids == created.partner_ids
+    assert loaded.children == created.children
+    assert loaded.canonical_urn == created.canonical_urn
 
 
 @pytest.mark.unit

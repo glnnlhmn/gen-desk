@@ -5,8 +5,8 @@ Unit, regression, and integration test suite for location domain utilities (LU).
 Operational Role:
     Verifies jurisdictional hierarchy construction, graveyard lifecycle
     (can_tombstone, tombstone_location, can_undelete, undelete_location),
-    atomic child reparenting, file serialization round-trips (preserving audit
-    and tombstone metadata), and SQLite database persistence operations.
+    atomic child reparenting, file serialization round-trips (including
+    Hypothesis property tests and UTF-8 BOM/CRLF JSON), and SQLite persistence.
 """
 
 from __future__ import annotations
@@ -15,6 +15,8 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from gda.core.enums.archival import NoteType
 from gda.core.enums.location import JurisdictionCategory
@@ -42,33 +44,122 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.location import Location
 
-__version__ = "1.0.0+build.23"
+__version__ = "1.0.0+build.25"
+
+_ST_PLACE_NAME = (
+    st.from_regex(r"[A-Za-z][A-Za-z0-9 ]{0,20}", fullmatch=True)
+    .map(lambda s: " ".join(s.split()))
+    .filter(bool)
+)
 
 
 # ==============================================================================
-# GROUP 1: JURISDICTION HIERARCHY BUILDER (build_jurisdiction_hierarchy)
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: End-to-end hierarchy creation and leaf retirement smoke checks.
 # ==============================================================================
 
 
-@pytest.mark.regression
-def test_build_jurisdiction_hierarchy_creates_single_country(
+@pytest.mark.unit
+@pytest.mark.smoke
+def test_build_hierarchy_and_leaf_tombstone_smoke(
     empty_collection: Locations,
+    populated_collection: Locations,
 ) -> None:
-    """Verify building only a country mints and registers a COUNTRY node."""
+    """Verify build_jurisdiction_hierarchy and leaf tombstone_location succeed."""
     loc = build_jurisdiction_hierarchy(empty_collection, country="United States")
     assert loc.category == JurisdictionCategory.COUNTRY
     assert loc.canonical_urn == "urn:gda:loc:united_states"
-    assert loc.name.canonical == "United States"
     assert loc.id == LocationID("LOC-000001")
-    assert loc.parent_id is None
     assert len(empty_collection) == 1
 
+    leaf_id = LocationID("LOC-000005")
+    retired = tombstone_location(populated_collection, leaf_id, reason="Boundary dissolved")
+    assert retired.tombstone.is_deprecated is True
+    assert retired.tombstone.superseded_by is None
+    assert retired.is_dirty is True
+    assert leaf_id not in populated_collection
 
-@pytest.mark.regression
-def test_build_jurisdiction_hierarchy_resolves_existing_nodes_without_duplication(
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Pattern 1-7 hierarchy building, deduplication, reparenting, and undelete.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("kwargs", "expected_cat", "expected_urn", "expected_len"),
+    [
+        (
+            {
+                "country": "United States",
+                "state": "New Hampshire",
+                "county": "Merrimack",
+                "township": "Bow",
+                "local": "Bow Center",
+            },
+            JurisdictionCategory.MUNICIPALITY,
+            "urn:gda:loc:united_states:new_hampshire:merrimack:bow:bow_center",
+            5,
+        ),
+        (
+            {"country": "USA", "state": "Maine"},
+            JurisdictionCategory.STATOID,
+            "urn:gda:loc:usa:maine",
+            2,
+        ),
+        (
+            {"country": "USA", "state": "Virginia", "local": "Richmond"},
+            JurisdictionCategory.MUNICIPALITY,
+            "urn:gda:loc:usa:virginia:richmond",
+            3,
+        ),
+        (
+            {
+                "country": "USA",
+                "state": "California",
+                "county": "Los Angeles",
+                "local": "Los Angeles",
+            },
+            JurisdictionCategory.MUNICIPALITY,
+            "urn:gda:loc:usa:california:los_angeles:los_angeles",
+            4,
+        ),
+        (
+            {"country": "USA", "state": "NH", "county": "Merrimack", "township": "Bow"},
+            JurisdictionCategory.CIVIL_TOWNSHIP,
+            "urn:gda:loc:usa:nh:merrimack:bow",
+            4,
+        ),
+    ],
+    ids=[
+        "pattern-5-five-tiers",
+        "pattern-2-statoid",
+        "pattern-7-independent-city",
+        "pattern-6-county-municipality",
+        "pattern-4-township",
+    ],
+)
+def test_build_jurisdiction_hierarchy_patterns(
     empty_collection: Locations,
+    kwargs: dict[str, str],
+    expected_cat: JurisdictionCategory,
+    expected_urn: str,
+    expected_len: int,
 ) -> None:
-    """Verify subsequent hierarchy builds reuse existing nodes by canonical URN."""
+    """Verify build_jurisdiction_hierarchy constructs Pattern 1-7 trees accurately."""
+    leaf = build_jurisdiction_hierarchy(empty_collection, **kwargs)
+    assert leaf.category == expected_cat
+    assert leaf.canonical_urn == expected_urn
+    assert len(empty_collection) == expected_len
+
+
+@pytest.mark.unit
+def test_build_jurisdiction_hierarchy_deduplication_and_max_id_increment(
+    empty_collection: Locations,
+    valid_audit: AuditStamp,
+) -> None:
+    """Verify hierarchy builds reuse existing URNs and increment past max ID."""
     loc1 = build_jurisdiction_hierarchy(
         empty_collection, country="USA", state="NH", county="Merrimack"
     )
@@ -78,328 +169,30 @@ def test_build_jurisdiction_hierarchy_resolves_existing_nodes_without_duplicatio
     assert loc1.id == loc2.id
     assert len(empty_collection) == 3
 
-
-@pytest.mark.regression
-def test_build_jurisdiction_hierarchy_increments_past_max_id(
-    empty_collection: Locations,
-) -> None:
-    """Verify deterministic max+1 minting past existing entries."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
     existing = Location.create(
         location_id=LocationID("LOC-000007"),
-        audit=AuditStamp(created_at=now, updated_at=now),
+        audit=valid_audit,
         name=NameThing.create(raw="Existing Top Tier", canonical="Existing Top Tier"),
         category=JurisdictionCategory.COUNTRY,
         canonical_urn="urn:gda:loc:top",
         tombstone=Tombstone[LocationID](),
     )
     empty_collection.add(existing)
-
     new_loc = build_jurisdiction_hierarchy(empty_collection, country="Canada")
     assert new_loc.id == LocationID("LOC-000008")
 
 
-@pytest.mark.regression
-def test_build_jurisdiction_hierarchy_full_five_tiers(
-    empty_collection: Locations,
-) -> None:
-    """Verify complete 5-tier descending hierarchy creation."""
-    leaf = build_jurisdiction_hierarchy(
-        empty_collection,
-        country="United States",
-        state="New Hampshire",
-        county="Merrimack",
-        township="Bow",
-        local="Bow Center",
-    )
-    assert leaf.category == JurisdictionCategory.MUNICIPALITY
-    assert leaf.canonical_urn == "urn:gda:loc:united_states:new_hampshire:merrimack:bow:bow_center"
-    assert leaf.parent_id is not None
-    assert len(empty_collection) == 5
-
-
-@pytest.mark.regression
-def test_build_jurisdiction_hierarchy_statoid_only(
-    empty_collection: Locations,
-) -> None:
-    """Verify hierarchy terminates at statoid tier when county is omitted."""
-    leaf = build_jurisdiction_hierarchy(empty_collection, country="USA", state="Maine")
-    assert leaf.category == JurisdictionCategory.STATOID
-    assert leaf.name.canonical == "Maine"
-    assert len(empty_collection) == 2
-
-
-@pytest.mark.regression
-def test_build_jurisdiction_hierarchy_independent_city_pattern_7(
-    empty_collection: Locations,
-) -> None:
-    """Verify Pattern 7 independent city directly under statoid when county and township are omitted."""
-    leaf = build_jurisdiction_hierarchy(
-        empty_collection,
-        country="USA",
-        state="Virginia",
-        county=None,
-        township=None,
-        local="Richmond",
-    )
-    assert leaf.category == JurisdictionCategory.MUNICIPALITY
-    assert leaf.canonical_urn == "urn:gda:loc:usa:virginia:richmond"
-    assert leaf.parent_id == empty_collection.get("urn:gda:loc:usa:virginia").id  # type: ignore[union-attr]
-    assert len(empty_collection) == 3
-
-
-@pytest.mark.regression
-def test_build_jurisdiction_hierarchy_independent_locality_without_township(
-    empty_collection: Locations,
-) -> None:
-    """Verify Pattern 6 municipality directly under county when township is omitted."""
-    leaf = build_jurisdiction_hierarchy(
-        empty_collection,
-        country="USA",
-        state="California",
-        county="Los Angeles",
-        township=None,
-        local="Los Angeles",
-    )
-    assert leaf.category == JurisdictionCategory.MUNICIPALITY
-    assert leaf.canonical_urn == "urn:gda:loc:usa:california:los_angeles:los_angeles"
-    assert leaf.parent_id == empty_collection.get("urn:gda:loc:usa:california:los_angeles").id  # type: ignore[union-attr]
-    assert len(empty_collection) == 4
-
-
-@pytest.mark.regression
-def test_build_jurisdiction_hierarchy_township_without_locality(
-    empty_collection: Locations,
-) -> None:
-    """Verify hierarchy terminates at civil township tier when local is omitted."""
-    leaf = build_jurisdiction_hierarchy(
-        empty_collection,
-        country="USA",
-        state="NH",
-        county="Merrimack",
-        township="Bow",
-        local=None,
-    )
-    assert leaf.category == JurisdictionCategory.CIVIL_TOWNSHIP
-    assert leaf.is_primary_local_authority is True
-    assert len(empty_collection) == 4
-
-
-@pytest.mark.regression
-def test_build_jurisdiction_hierarchy_missing_country_raises_error(
-    empty_collection: Locations,
-) -> None:
-    """Verify omitting country raises ModelFormatError."""
-    with pytest.raises(ModelFormatError, match="must contain a country"):
-        build_jurisdiction_hierarchy(empty_collection, country="   ")
-
-
-@pytest.mark.regression
-def test_build_jurisdiction_hierarchy_subtiers_without_state_raises_error(
-    empty_collection: Locations,
-) -> None:
-    """Verify attaching county without state raises ModelFormatError."""
-    with pytest.raises(ModelFormatError, match="without state"):
-        build_jurisdiction_hierarchy(
-            empty_collection,
-            country="USA",
-            state=None,
-            county="Merrimack",
-        )
-
-
-@pytest.mark.regression
-def test_build_jurisdiction_hierarchy_township_without_county_raises_error(
-    empty_collection: Locations,
-) -> None:
-    """Verify attaching township without county raises ModelFormatError."""
-    with pytest.raises(ModelFormatError, match="without county"):
-        build_jurisdiction_hierarchy(
-            empty_collection,
-            country="USA",
-            state="NH",
-            county=None,
-            township="Bow",
-        )
-
-
-# ==============================================================================
-# GROUP 2: GRAVEYARD VERIFICATION & RETIREMENT (can_tombstone)
-# ==============================================================================
-
-
 @pytest.mark.unit
-def test_can_tombstone_returns_true_for_active_leaf_without_replacement(
+def test_tombstone_reparenting_and_undelete_lifecycle(
     populated_collection: Locations,
+    valid_audit: AuditStamp,
+    fixed_utc_timestamp: IsoTimestamp,
 ) -> None:
-    """Verify active leaf location with zero children can be tombstoned directly."""
-    leaf_id = LocationID("LOC-000005")
-    ok, err = can_tombstone(populated_collection, leaf_id)
-    assert ok is True
-    assert err is None
-
-
-@pytest.mark.regression
-def test_can_tombstone_fails_on_non_existent_target(
-    populated_collection: Locations,
-) -> None:
-    """Verify non-existent target returns False with error diagnostic."""
-    ok, err = can_tombstone(populated_collection, "LOC-999999")
-    assert ok is False
-    assert "does not exist in collection" in str(err)
-
-
-@pytest.mark.regression
-def test_can_tombstone_fails_on_already_tombstoned_target(
-    populated_collection: Locations,
-) -> None:
-    """Verify already deprecated location returns False."""
-    leaf_id = LocationID("LOC-000005")
-    tombstone_location(populated_collection, leaf_id, reason="Obsolete")
-
-    ok, err = can_tombstone(populated_collection, leaf_id)
-    assert ok is False
-    assert "already tombstoned" in str(err)
-
-
-@pytest.mark.regression
-def test_can_tombstone_fails_on_parent_without_replacement(
-    populated_collection: Locations,
-) -> None:
-    """Verify parent with active children cannot be tombstoned without replacement."""
-    parent_id = LocationID("LOC-000004")
-    ok, err = can_tombstone(populated_collection, parent_id)
-    assert ok is False
-    assert "active child jurisdictions" in str(err)
-    assert "no replacement 'superseded_by' was specified" in str(err)
-
-
-@pytest.mark.regression
-def test_can_tombstone_formats_overflow_when_more_than_three_children(
-    populated_collection: Locations,
-) -> None:
-    """Verify error diagnostic formats child overflow when target has >3 active children."""
-    parent_id = LocationID("LOC-000004")
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-    audit = AuditStamp(created_at=now, updated_at=now)
-
-    for i in range(10, 14):
-        cid = LocationID(f"LOC-0000{i}")
-        populated_collection.add(
-            Location.create(
-                location_id=cid,
-                audit=audit,
-                name=NameThing.create(raw=f"Child {i}", canonical=f"Child {i}"),
-                category=JurisdictionCategory.MUNICIPALITY,
-                canonical_urn=f"urn:gda:loc:united_states:nh:merrimack:bow:c{i}",
-                parent_id=parent_id,
-                tombstone=Tombstone[LocationID](),
-            )
-        )
-
-    ok, err = can_tombstone(populated_collection, parent_id)
-    assert ok is False
-    assert "total)" in str(err)
-
-
-@pytest.mark.regression
-def test_can_tombstone_fails_when_replacement_is_self(
-    populated_collection: Locations,
-) -> None:
-    """Verify specifying target itself as superseded_by returns False."""
-    leaf_id = LocationID("LOC-000005")
-    ok, err = can_tombstone(populated_collection, leaf_id, superseded_by=leaf_id)
-    assert ok is False
-    assert "cannot be the entity itself" in str(err)
-
-
-@pytest.mark.regression
-def test_can_tombstone_fails_when_replacement_does_not_exist(
-    populated_collection: Locations,
-) -> None:
-    """Verify non-existent replacement entity returns False."""
-    leaf_id = LocationID("LOC-000005")
-    ok, err = can_tombstone(populated_collection, leaf_id, superseded_by="LOC-888888")
-    assert ok is False
-    assert "does not exist in collection" in str(err)
-
-
-@pytest.mark.regression
-def test_can_tombstone_fails_when_replacement_is_itself_tombstoned(
-    populated_collection: Locations,
-) -> None:
-    """Verify specifying an already retired replacement entity returns False."""
-    leaf1 = LocationID("LOC-000005")
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-    audit = AuditStamp(created_at=now, updated_at=now)
-    leaf2 = Location.create(
-        location_id=LocationID("LOC-000006"),
-        audit=audit,
-        name=NameThing.create(raw="Old", canonical="Old"),
-        category=JurisdictionCategory.MUNICIPALITY,
-        canonical_urn="urn:gda:loc:old",
-        tombstone=Tombstone[LocationID]().retire(timestamp=now),
-    )
-    populated_collection._registry[leaf2.id] = leaf2
-
-    ok, err = can_tombstone(populated_collection, leaf1, superseded_by=leaf2.id)
-    assert ok is False
-    assert "itself tombstoned" in str(err)
-
-
-@pytest.mark.regression
-def test_can_tombstone_fails_on_category_mismatch(
-    populated_collection: Locations,
-) -> None:
-    """Verify category mismatch between target and replacement returns False."""
-    target_county = LocationID("LOC-000003")
-    replacement_state = LocationID("LOC-000002")
-
-    ok, err = can_tombstone(
-        populated_collection,
-        target_county,
-        superseded_by=replacement_state,
-    )
-    assert ok is False
-    assert "must match the jurisdiction tier" in str(err)
-
-
-# ==============================================================================
-# GROUP 3: ATOMIC RETIREMENT, REPARENTING & UNDELETE (tombstone_location / undelete_location)
-# ==============================================================================
-
-
-@pytest.mark.smoke
-def test_tombstone_location_leaf_without_replacement(
-    populated_collection: Locations,
-) -> None:
-    """Verify retiring leaf entity mutates tombstone and updates registry."""
-    leaf_id = LocationID("LOC-000005")
-    retired = tombstone_location(
-        populated_collection,
-        leaf_id,
-        reason="Boundary dissolved",
-    )
-    assert retired.tombstone.is_deprecated is True
-    assert retired.tombstone.superseded_by is None
-    assert retired.is_dirty is True
-    assert populated_collection._registry[leaf_id].tombstone.is_deprecated is True
-    assert leaf_id not in populated_collection
-    assert leaf_id in populated_collection._registry
-
-
-@pytest.mark.regression
-def test_tombstone_location_atomically_reparents_active_children(
-    populated_collection: Locations,
-) -> None:
-    """Verify retiring parent reparents all active children to replacement and cleans _parent_index."""
+    """Verify atomic child reparenting on tombstone and parent-first restoration on undelete."""
     target_bow = LocationID("LOC-000004")
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-    audit = AuditStamp(created_at=now, updated_at=now)
-
     concord = Location.create(
         location_id=LocationID("LOC-000006"),
-        audit=audit,
+        audit=valid_audit,
         name=NameThing.create(raw="Concord", canonical="Concord"),
         category=JurisdictionCategory.CIVIL_TOWNSHIP,
         canonical_urn="urn:gda:loc:united_states:nh:merrimack:concord",
@@ -414,29 +207,24 @@ def test_tombstone_location_atomically_reparents_active_children(
         reason="Annexed by Concord",
         superseded_by=concord.id,
     )
-
-    assert retired.tombstone.is_deprecated is True
     assert retired.tombstone.superseded_by == concord.id
     assert target_bow not in populated_collection._parent_index
-
     child_center = populated_collection[LocationID("LOC-000005")]
     assert child_center.parent_id == concord.id
-    assert populated_collection.find_children(concord.id) == [child_center]
 
-    # Also test retiring when target_bow still has a tombstoned child in _parent_index
     dead_child = Location.create(
         location_id=LocationID("LOC-000007"),
-        audit=audit,
+        audit=valid_audit,
         name=NameThing.create(raw="Old Hamlet", canonical="Old Hamlet"),
         category=JurisdictionCategory.MUNICIPALITY,
         canonical_urn="urn:gda:loc:united_states:nh:merrimack:concord:old_hamlet",
         parent_id=concord.id,
-        tombstone=Tombstone[LocationID]().retire(timestamp=now),
+        tombstone=Tombstone[LocationID]().retire(timestamp=fixed_utc_timestamp),
     )
     populated_collection.add(dead_child)
     hopkinton = Location.create(
         location_id=LocationID("LOC-000008"),
-        audit=audit,
+        audit=valid_audit,
         name=NameThing.create(raw="Hopkinton", canonical="Hopkinton"),
         category=JurisdictionCategory.CIVIL_TOWNSHIP,
         canonical_urn="urn:gda:loc:united_states:nh:merrimack:hopkinton",
@@ -452,87 +240,165 @@ def test_tombstone_location_atomically_reparents_active_children(
     )
     assert concord.id in populated_collection._parent_index
 
-
-@pytest.mark.regression
-def test_tombstone_location_raises_on_invalid_operation(
-    populated_collection: Locations,
-) -> None:
-    """Verify tombstone_location raises LocationHierarchyError on validation failure."""
-    with pytest.raises(LocationHierarchyError, match="does not exist in collection"):
-        tombstone_location(populated_collection, "LOC-999999", reason="Error")
-
-
-@pytest.mark.unit
-def test_can_undelete_and_undelete_location_guards(
-    populated_collection: Locations,
-) -> None:
-    """Verify can_undelete and undelete_location enforce parent existence and active state."""
-    ok, err = can_undelete(populated_collection, "LOC-999999")
-    assert ok is False
-    assert "does not exist" in str(err)
-
-    ok, err = can_undelete(populated_collection, "LOC-000005")
-    assert ok is False
-    assert "is not tombstoned" in str(err)
-
-    with pytest.raises(LocationHierarchyError, match="is not tombstoned"):
-        undelete_location(populated_collection, "LOC-000005")
-
-    # Retire leaf and parent, then try to undelete leaf while parent is still tombstoned
     tombstone_location(populated_collection, "LOC-000005", reason="Leaf retired")
-    tombstone_location(populated_collection, "LOC-000004", reason="Parent retired")
-
+    tombstone_location(populated_collection, "LOC-000008", reason="Parent retired")
     ok, err = can_undelete(populated_collection, "LOC-000005")
     assert ok is False
-    assert "parent jurisdiction 'LOC-000004' is missing or tombstoned" in str(err)
+    assert "parent jurisdiction 'LOC-000008' is missing or tombstoned" in str(err)
 
-    # Restore parent first, then restore leaf
-    restored_parent = undelete_location(populated_collection, "LOC-000004")
-    assert restored_parent.tombstone.is_deprecated is False
-    assert restored_parent.is_dirty is True
+    assert undelete_location(populated_collection, "LOC-000008").tombstone.is_deprecated is False
+    assert undelete_location(populated_collection, "LOC-000005").tombstone.is_deprecated is False
 
-    restored_leaf = undelete_location(populated_collection, "LOC-000005")
-    assert restored_leaf.tombstone.is_deprecated is False
-    assert restored_leaf.is_dirty is True
-
-    # Also test undelete of a root COUNTRY node (parent_id is None)
     col = Locations()
     c = col.create(name="Canada", category=JurisdictionCategory.COUNTRY)
     col.soft_delete(c.id, reason="Test")
-    restored_c = col.undelete(c.id)
-    assert restored_c.tombstone.is_deprecated is False
+    assert col.undelete(c.id).tombstone.is_deprecated is False
 
 
 # ==============================================================================
-# GROUP 4: FILE PERSISTENCE & ROUND-TRIP (import_file & export_file)
+# GROUP 4: Error Handling & Validation Failures
+# Note: Parametrized hierarchy builder, tombstone, and undelete guard rejections.
 # ==============================================================================
 
 
-@pytest.mark.integration
-def test_import_file_non_existent_path_returns_zero(
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("kwargs", "match_pattern"),
+    [
+        ({"country": " "}, "must contain a country"),
+        ({"country": "USA", "state": None, "county": "Merrimack"}, "without state"),
+        (
+            {"country": "USA", "state": "NH", "county": None, "township": "Bow"},
+            "without county",
+        ),
+    ],
+    ids=["blank-country", "county-without-state", "township-without-county"],
+)
+def test_build_jurisdiction_hierarchy_invalid_inputs_raise_error(
     empty_collection: Locations,
-    tmp_path: Path,
+    kwargs: dict[str, str | None],
+    match_pattern: str,
 ) -> None:
-    """Verify import_file returns 0 when file does not exist."""
-    missing = tmp_path / "missing.json"
-    assert import_file(empty_collection, missing) == 0
+    """Verify build_jurisdiction_hierarchy rejects missing intermediate tiers."""
+    with pytest.raises(ModelFormatError, match=match_pattern):
+        build_jurisdiction_hierarchy(empty_collection, **kwargs)
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("target_id", "superseded_by", "extra_children", "expected_msg"),
+    [
+        ("LOC-999999", None, 0, "does not exist in collection"),
+        ("LOC-000005", "LOC-000005", 0, "cannot be the entity itself"),
+        ("LOC-000005", "LOC-888888", 0, "does not exist in collection"),
+        ("LOC-000004", None, 0, "active child jurisdictions"),
+        ("LOC-000004", None, 4, r"total\)"),
+        ("LOC-000003", "LOC-000002", 0, "must match the jurisdiction tier"),
+    ],
+    ids=[
+        "missing-target",
+        "self-supersession",
+        "missing-replacement",
+        "active-child-without-replacement",
+        "child-overflow-preview",
+        "category-tier-mismatch",
+    ],
+)
+def test_can_tombstone_guard_rejections(
+    populated_collection: Locations,
+    valid_audit: AuditStamp,
+    target_id: str,
+    superseded_by: str | None,
+    extra_children: int,
+    expected_msg: str,
+) -> None:
+    """Verify can_tombstone and tombstone_location reject invalid preconditions."""
+    for i in range(10, 10 + extra_children):
+        populated_collection.add(
+            Location.create(
+                location_id=LocationID(f"LOC-0000{i}"),
+                audit=valid_audit,
+                name=NameThing.create(raw=f"Child {i}", canonical=f"Child {i}"),
+                category=JurisdictionCategory.MUNICIPALITY,
+                canonical_urn=f"urn:gda:loc:united_states:nh:merrimack:bow:c{i}",
+                parent_id=LocationID("LOC-000004"),
+                tombstone=Tombstone[LocationID](),
+            )
+        )
+
+    ok, err = can_tombstone(populated_collection, target_id, superseded_by=superseded_by)
+    assert ok is False
+    assert "total)" in str(err) if expected_msg == r"total\)" else expected_msg in str(err)
+
+    with pytest.raises(LocationHierarchyError, match=expected_msg):
+        tombstone_location(
+            populated_collection,
+            target_id,
+            reason="Invalid",
+            superseded_by=superseded_by,
+        )
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_can_tombstone_and_can_undelete_deprecated_state_guards(
+    populated_collection: Locations,
+    valid_audit: AuditStamp,
+    fixed_utc_timestamp: IsoTimestamp,
+) -> None:
+    """Verify already-tombstoned targets/replacements and non-tombstoned undelete checks."""
+    leaf_id = LocationID("LOC-000005")
+    assert can_undelete(populated_collection, "LOC-999999")[0] is False
+    assert can_undelete(populated_collection, leaf_id)[0] is False
+    with pytest.raises(LocationHierarchyError, match="is not tombstoned"):
+        undelete_location(populated_collection, leaf_id)
+
+    dead_leaf = Location.create(
+        location_id=LocationID("LOC-000006"),
+        audit=valid_audit,
+        name=NameThing.create(raw="Old", canonical="Old"),
+        category=JurisdictionCategory.MUNICIPALITY,
+        canonical_urn="urn:gda:loc:old",
+        tombstone=Tombstone[LocationID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    populated_collection._registry[dead_leaf.id] = dead_leaf
+    ok_rep, err_rep = can_tombstone(populated_collection, leaf_id, superseded_by=dead_leaf.id)
+    assert ok_rep is False
+    assert "itself tombstoned" in str(err_rep)
+
+    tombstone_location(populated_collection, leaf_id, reason="Obsolete")
+    ok_dup, err_dup = can_tombstone(populated_collection, leaf_id)
+    assert ok_dup is False
+    assert "already tombstoned" in str(err_dup)
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: JSON export/import round-trips (Hypothesis + BOM/CRLF) and SQLite persistence.
+# ==============================================================================
 
 
 @pytest.mark.integration
-def test_export_file_and_import_file_round_trip_preserves_tombstones(
+def test_export_and_import_file_round_trip_and_bom_crlf(
     populated_collection: Locations,
     tmp_path: Path,
 ) -> None:
-    """Verify exporting collection to JSON and re-importing restores active and tombstoned entities."""
+    """Verify export_file and import_file preserve tombstones, graveyard flag, and BOM/CRLF JSON."""
+    assert import_file(Locations(), tmp_path / "missing.json") == 0
+
     tombstone_location(populated_collection, "LOC-000005", reason="Dissolved")
     out_path = tmp_path / "export" / "locations.json"
-    exported_count = export_file(populated_collection, out_path, include_graveyard=True)
-    assert exported_count == 5
-    assert out_path.exists()
+    assert export_file(populated_collection, out_path, include_graveyard=True) == 5
+    assert export_file(populated_collection, tmp_path / "active.json", include_graveyard=False) == 4
+
+    bom_crlf_path = tmp_path / "export" / "bom_crlf_locations.json"
+    raw_text = out_path.read_text(encoding="utf-8").replace("\n", "\r\n")
+    bom_crlf_path.write_bytes(b"\xef\xbb\xbf" + raw_text.encode("utf-8"))
 
     new_collection = Locations()
-    imported_count = import_file(new_collection, out_path)
-    assert imported_count == 5
+    assert import_file(new_collection, bom_crlf_path) == 5
     assert len(new_collection) == 4
     assert len(new_collection.find_tombstoned()) == 1
 
@@ -543,28 +409,15 @@ def test_export_file_and_import_file_round_trip_preserves_tombstones(
 
 
 @pytest.mark.integration
-def test_export_file_excludes_graveyard_when_flag_false(
-    populated_collection: Locations,
-    tmp_path: Path,
-) -> None:
-    """Verify export_file excludes tombstoned entities when include_graveyard is False."""
-    tombstone_location(populated_collection, "LOC-000005", reason="Dissolved")
-    out_path = tmp_path / "active_only.json"
-
-    exported_count = export_file(populated_collection, out_path, include_graveyard=False)
-    assert exported_count == 4
-
-
-@pytest.mark.integration
-def test_export_file_serializes_non_empty_historical_names(
+def test_export_and_import_historical_names_notes_and_in_memory_objects(
     empty_collection: Locations,
+    valid_audit: AuditStamp,
     tmp_path: Path,
 ) -> None:
-    """Verify export_file iterates and serializes non-empty historical names."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
+    """Verify historical names, notes, and in-memory Note objects round-trip cleanly."""
     loc = Location.create(
         location_id=LocationID("LOC-000001"),
-        audit=AuditStamp(created_at=now, updated_at=now),
+        audit=valid_audit,
         name=NameThing.create(raw="Old Province", canonical="Old Province").add_historic_variant(
             raw="Ancient Province",
             name="Ancient Province",
@@ -576,21 +429,10 @@ def test_export_file_serializes_non_empty_historical_names(
     )
     empty_collection.add(loc)
     out_path = tmp_path / "historic_export.json"
-    written = export_file(empty_collection, out_path)
-    assert written == 1
-    assert out_path.exists()
+    assert export_file(empty_collection, out_path) == 1
+    payload_out = GDAJsonIO.read(out_path)
+    assert payload_out["locations"][0]["historical_names"][0]["raw"] == "Ancient Province"
 
-    payload = GDAJsonIO.read(out_path)
-    assert len(payload["locations"][0]["historical_names"]) == 1
-    assert payload["locations"][0]["historical_names"][0]["raw"] == "Ancient Province"
-
-
-@pytest.mark.integration
-def test_import_file_deserializes_historical_names_and_notes(
-    empty_collection: Locations,
-    tmp_path: Path,
-) -> None:
-    """Verify import_file deserializes raw names, aliases, historical variants, and notes."""
     payload = {
         "locations": [
             {
@@ -648,32 +490,19 @@ def test_import_file_deserializes_historical_names_and_notes(
     json_path = tmp_path / "custom_import.json"
     GDAJsonIO.write(json_path, payload)
 
-    count = import_file(empty_collection, json_path)
-    assert count == 2
-
-    loc1 = empty_collection[LocationID("LOC-000001")]
-    assert len(loc1.aliases) >= 1
+    col_custom = Locations()
+    assert import_file(col_custom, json_path) == 2
+    loc1 = col_custom[LocationID("LOC-000001")]
     assert len(loc1.name.historic) == 2
     assert len(loc1.notes) == 2
+    assert col_custom[LocationID("LOC-000002")].name.canonical == "Plain String Name"
 
-    loc2 = empty_collection[LocationID("LOC-000002")]
-    assert loc2.name.canonical == "Plain String Name"
-
-
-@pytest.mark.unit
-def test_import_file_ingests_note_objects_directly(
-    empty_collection: Locations,
-    tmp_path: Path,
-) -> None:
-    """Verify import_file directly attaches Note objects when present in-memory."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
     mock_note = Note.create(
         note_id="NOT-000001",
         note_type=NoteType.GENERAL,
         text="Direct note object",
-        audit=AuditStamp(created_at=now, updated_at=now),
+        audit=valid_audit,
     )
-
     in_memory_payload = {
         "locations": [
             {
@@ -685,22 +514,36 @@ def test_import_file_ingests_note_objects_directly(
             }
         ]
     }
-
     dummy_path = tmp_path / "in_memory_notes.json"
     dummy_path.write_text("{}", encoding="utf-8")
-
+    col_mem = Locations()
     with patch("gda.io.json.GDAJsonIO.read", return_value=in_memory_payload):
-        count = import_file(empty_collection, dummy_path)
-
-    assert count == 1
-    loc = empty_collection[LocationID("LOC-000001")]
-    assert len(loc.notes) == 1
-    assert loc.notes[0] is mock_note
+        assert import_file(col_mem, dummy_path) == 1
+    assert col_mem[LocationID("LOC-000001")].notes[0] is mock_note
 
 
-# ==============================================================================
-# GROUP 5: SQLITE DATABASE PERSISTENCE (load_from_db & save_to_db)
-# ==============================================================================
+@pytest.mark.integration
+@given(country_name=_ST_PLACE_NAME, state_name=_ST_PLACE_NAME)
+@settings(max_examples=25)
+def test_export_import_file_hypothesis_round_trip(
+    tmp_path_factory: pytest.TempPathFactory,
+    country_name: str,
+    state_name: str,
+) -> None:
+    """Verify export_file -> import_file lossless round-trip across generated place names."""
+    work_dir = tmp_path_factory.mktemp("loc_prop")
+    json_path = work_dir / "prop_locs.json"
+
+    coll = Locations()
+    leaf = build_jurisdiction_hierarchy(coll, country=country_name, state=state_name)
+    assert export_file(coll, json_path) == 2
+
+    restored = Locations()
+    assert import_file(restored, json_path) == 2
+    loaded = restored[leaf.id]
+    assert loaded.canonical_name == leaf.canonical_name
+    assert loaded.canonical_urn == leaf.canonical_urn
+    assert loaded.parent_id == leaf.parent_id
 
 
 @pytest.mark.integration

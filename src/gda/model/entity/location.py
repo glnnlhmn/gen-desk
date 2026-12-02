@@ -7,8 +7,7 @@ Operational Role:
     (countries, statoids, counties, civil townships, municipalities, unincorporated
     places). Inherits lifecycle management, dirty tracking, guarded evolve(),
     audit timestamps, soft-deprecation tombstones, and embedded Note collections
-    from BaseEntity[LocationID], while temporarily mixing in
-    LocationLegacyMutatorsMixin for backward-compatible scalar update_* methods.
+    from BaseEntity[LocationID].
 
 Classes:
     Location: Administrative jurisdiction entity model.
@@ -42,9 +41,8 @@ from gda.model.base.geo import Coordinates
 from gda.model.base.name import HistoricVariant, NameThing
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
-from gda.model.entity._compat.location import LocationLegacyMutatorsMixin
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 __all__ = ["Location"]
 
@@ -133,7 +131,7 @@ _LOCATION_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
     config=ConfigDict(frozen=True, extra="forbid", strict=True),
     kw_only=True,
 )
-class Location(BaseEntity[LocationID], LocationLegacyMutatorsMixin):
+class Location(BaseEntity[LocationID]):
     """Administrative jurisdiction entity representing a civil territory or government body."""
 
     name: NameThing = Field(

@@ -3,13 +3,12 @@
 Authoritative public interface and contract verification suite for gda.model.entity.
 
 Operational Role:
-    Freezes and validates the submodule topology (including the temporary
-    _compat legacy mutator package scheduled for B5-SUNSET-1 deletion),
-    9-symbol __all__ facade, submodule __all__ exports, centralized
-    ENTITY_ID_REGEXES and ENTITY_URN_REGEXES integration from gda.core.types,
-    BaseEntity and IntrospectableMixin inheritance, strict frozen Pydantic
-    dataclass configuration, mandatory lifecycle/evolve/dirty-tracking/
-    serialization method contracts, and zero upward dependency leaks.
+    Freezes and validates the 7-module topology, 9-symbol __all__ facade,
+    submodule __all__ exports, centralized ENTITY_ID_REGEXES and
+    ENTITY_URN_REGEXES integration from gda.core.types, BaseEntity and
+    IntrospectableMixin inheritance, strict frozen Pydantic dataclass
+    configuration, mandatory lifecycle/evolve/dirty-tracking/serialization
+    method contracts, and zero upward dependency leaks.
 """
 
 from __future__ import annotations
@@ -33,10 +32,9 @@ from gda.core.introspectable import IntrospectableMixin
 from gda.core.types import ENTITY_ID_REGEXES, ENTITY_URN_REGEXES
 from gda.model.base.entity import BaseEntity
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 _EXPECTED_SUBMODULES = {
-    "_compat",  # Temporary legacy update_* mixins; delete in B5-SUNSET-1.
     "fact",
     "fact_participant",
     "family",

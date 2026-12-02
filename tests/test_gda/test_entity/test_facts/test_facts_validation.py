@@ -1,6 +1,11 @@
 """Path: tests/test_gda/test_entity/test_facts/test_facts_validation.py
 
 Comprehensive test suite for gda.entity.facts.validation.
+
+Operational Role:
+    Exercises valid_urn (with parametrized and Hypothesis property checks),
+    valid_fact, valid_collection_references, valid_collection_tombstones,
+    valid_collection_indexes, and valid_collection_all.
 """
 
 from __future__ import annotations
@@ -9,6 +14,8 @@ from collections.abc import Callable
 from unittest.mock import MagicMock
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from gda.core.enums.core import AssociatedRole, FactType
 from gda.entity.facts.collection import Facts
@@ -26,51 +33,50 @@ from gda.model.atom.id import FactID, IndividualID, LocationID, SiteID
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.fact import Fact, FactParticipant
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
+
+_ST_URN_SEGMENT = st.from_regex(r"[a-z0-9][a-z0-9_-]{0,12}", fullmatch=True)
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Conforming Fact URN, entity, and full collection validation smoke check.
+# ==============================================================================
 
 
 @pytest.mark.unit
-def test_valid_urn_and_valid_fact_checks(
-    make_fact: Callable[..., Fact],
-) -> None:
-    """Verify valid_urn and valid_fact enforce URN, title, fact_type, and subject invariants."""
+@pytest.mark.smoke
+def test_valid_fact_and_collection_all_smoke(make_fact: Callable[..., Fact]) -> None:
+    """Verify valid_urn, valid_fact, and valid_collection_all pass on clean state."""
     assert valid_urn("urn:gda:fact:ind_000001:birth_f000001") is True
-
-    with pytest.raises(FactValidationError, match="Invalid canonical_urn format"):
-        valid_urn("")
-    with pytest.raises(FactValidationError, match="Invalid canonical_urn format"):
-        valid_urn("urn:gda:site:wrong_prefix")
-    with pytest.raises(FactValidationError, match="Contains empty or adjacent delimiters"):
-        valid_urn("urn:gda:fact:ind_000001::birth")
-
     fact = make_fact("FID-000001")
     assert valid_fact(fact) is True
+    assert valid_collection_all(Facts([fact])) is True
 
-    blank_title_fact = make_fact("FID-000002")
-    object.__setattr__(blank_title_fact, "title", "   ")
-    with pytest.raises(FactValidationError, match="title cannot be blank"):
-        valid_fact(blank_title_fact)
 
-    bad_type_fact = make_fact("FID-000003")
-    object.__setattr__(bad_type_fact, "fact_type", "NOT_AN_ENUM")
-    with pytest.raises(FactValidationError, match="must be a FactType enum"):
-        valid_fact(bad_type_fact)
-
-    bad_subj_fact = make_fact("FID-000004")
-    object.__setattr__(bad_subj_fact, "primary_subject_id", "NOT_AN_ID")
-    with pytest.raises(FactValidationError, match="must be IndividualID or FamilyID"):
-        valid_fact(bad_subj_fact)
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Hypothesis URN generation and optional FK reference verification.
+# ==============================================================================
 
 
 @pytest.mark.unit
-def test_valid_collection_references_checks_optional_fks(
+@given(segments=st.lists(_ST_URN_SEGMENT, min_size=1, max_size=4))
+def test_valid_urn_accepts_hypothesis_generated_fact_urns(segments: list[str]) -> None:
+    """Verify valid_urn accepts any valid lowercase colon-delimited fact URN."""
+    urn = "urn:gda:fact:" + ":".join(segments)
+    assert valid_urn(urn) is True
+
+
+@pytest.mark.unit
+def test_valid_collection_references_passes_for_none_and_valid_fks(
     make_fact: Callable[..., Fact],
     mock_locations_collection: MagicMock,
     mock_sites_collection: MagicMock,
     mock_individuals_collection: MagicMock,
     mock_families_collection: MagicMock,
 ) -> None:
-    """Verify valid_collection_references passes when FKs are None or valid, and fails when invalid."""
+    """Verify valid_collection_references passes when FKs are None or active."""
     f_none = make_fact("FID-000001", location_id=None, site_id=None)
     f_valid = make_fact("FID-000002", location_id="LOC-000001", site_id="SID-000001")
     f_fam = make_fact(
@@ -93,6 +99,62 @@ def test_valid_collection_references_checks_optional_fks(
     )
     assert valid_collection_references(coll) is True
 
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Malformed URNs, corrupt Fact attributes, broken FKs, tombstones, indexes.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("bad_urn", "match_pattern"),
+    [
+        ("", "Invalid canonical_urn format"),
+        ("urn:gda:site:wrong_prefix", "Invalid canonical_urn format"),
+        ("urn:gda:fact:ind_000001::birth", "Contains empty or adjacent delimiters"),
+    ],
+    ids=["empty", "wrong-prefix", "adjacent-colons"],
+)
+def test_valid_urn_rejects_malformed_inputs(bad_urn: str, match_pattern: str) -> None:
+    """Verify valid_urn raises FactValidationError on invalid URN strings."""
+    with pytest.raises(FactValidationError, match=match_pattern):
+        valid_urn(bad_urn)
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_valid_fact_rejects_corrupt_title_type_and_subject(
+    make_fact: Callable[..., Fact],
+) -> None:
+    """Verify valid_fact enforces non-blank title, FactType enum, and subject ID type."""
+    blank_title_fact = make_fact("FID-000002")
+    object.__setattr__(blank_title_fact, "title", " ")
+    with pytest.raises(FactValidationError, match="title cannot be blank"):
+        valid_fact(blank_title_fact)
+
+    bad_type_fact = make_fact("FID-000003")
+    object.__setattr__(bad_type_fact, "fact_type", "NOT_AN_ENUM")
+    with pytest.raises(FactValidationError, match="must be a FactType enum"):
+        valid_fact(bad_type_fact)
+
+    bad_subj_fact = make_fact("FID-000004")
+    object.__setattr__(bad_subj_fact, "primary_subject_id", "NOT_AN_ID")
+    with pytest.raises(FactValidationError, match="must be IndividualID or FamilyID"):
+        valid_fact(bad_subj_fact)
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_valid_collection_references_detects_missing_and_malformed_fks(
+    make_fact: Callable[..., Fact],
+    mock_locations_collection: MagicMock,
+    mock_sites_collection: MagicMock,
+    mock_individuals_collection: MagicMock,
+    mock_families_collection: MagicMock,
+) -> None:
+    """Verify valid_collection_references flags missing and malformed subject/participant/place FKs."""
     f_bad_missing = make_fact(
         "FID-000003",
         primary_subject_id="IND-000099",
@@ -123,43 +185,50 @@ def test_valid_collection_references_checks_optional_fks(
 
 
 @pytest.mark.unit
+@pytest.mark.regression
 def test_valid_collection_tombstones_checks_all_supersession_branches(
     make_fact: Callable[..., Fact],
+    fixed_utc_timestamp: IsoTimestamp,
 ) -> None:
     """Verify valid_collection_tombstones validates self, missing, and deprecated replacements."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
     active = make_fact("FID-000001")
     dead_no_sup = make_fact(
         "FID-000002",
-        tombstone=Tombstone[FactID]().retire(timestamp=now),
+        tombstone=Tombstone[FactID]().retire(timestamp=fixed_utc_timestamp),
     )
     dead_valid_sup = make_fact(
         "FID-000003",
-        tombstone=Tombstone[FactID]().retire(timestamp=now, superseded_by=FactID("FID-000001")),
+        tombstone=Tombstone[FactID]().retire(
+            timestamp=fixed_utc_timestamp, superseded_by=FactID("FID-000001")
+        ),
     )
-    clean_coll = Facts([active, dead_no_sup, dead_valid_sup])
-    assert valid_collection_tombstones(clean_coll) is True
+    assert valid_collection_tombstones(Facts([active, dead_no_sup, dead_valid_sup])) is True
 
     dead_self = make_fact(
         "FID-000004",
-        tombstone=Tombstone[FactID]().retire(timestamp=now),
+        tombstone=Tombstone[FactID]().retire(timestamp=fixed_utc_timestamp),
     )
     object.__setattr__(dead_self.tombstone, "superseded_by", FactID("FID-000004"))
 
     dead_missing = make_fact(
         "FID-000005",
-        tombstone=Tombstone[FactID]().retire(timestamp=now, superseded_by=FactID("FID-000099")),
+        tombstone=Tombstone[FactID]().retire(
+            timestamp=fixed_utc_timestamp, superseded_by=FactID("FID-000099")
+        ),
     )
     dead_to_dead = make_fact(
         "FID-000006",
-        tombstone=Tombstone[FactID]().retire(timestamp=now, superseded_by=FactID("FID-000002")),
+        tombstone=Tombstone[FactID]().retire(
+            timestamp=fixed_utc_timestamp, superseded_by=FactID("FID-000002")
+        ),
     )
     bad_coll = Facts([active, dead_no_sup, dead_self, dead_missing, dead_to_dead])
     assert valid_collection_tombstones(bad_coll) is False
 
 
 @pytest.mark.unit
-def test_valid_collection_indexes_and_valid_collection_all(
+@pytest.mark.regression
+def test_valid_collection_indexes_and_valid_collection_all_detect_corruption(
     make_fact: Callable[..., Fact],
 ) -> None:
     """Verify valid_collection_indexes detects desynchronization across all secondary indexes."""
@@ -172,9 +241,7 @@ def test_valid_collection_indexes_and_valid_collection_all(
     )
     coll = Facts([f1, f2])
     assert valid_collection_indexes(coll) is True
-    assert valid_collection_all(coll) is True
 
-    # 1. URN mismatch, missing URN, dangling URN, and cleared buckets
     coll._urn_index["urn:gda:fact:event_2"] = f1.id
     coll._urn_index.pop(f1.canonical_urn, None)
     coll._urn_index["urn:gda:fact:dangling"] = FactID("FID-999999")
@@ -185,7 +252,6 @@ def test_valid_collection_indexes_and_valid_collection_all(
     coll._participant_index.clear()
     assert valid_collection_indexes(coll) is False
 
-    # 2. Bucket exists but entity ID missing from each bucket
     coll2 = Facts([f1, f2])
     coll2._subject_index[f2.primary_subject_id].discard(f2.id)
     coll2._type_index[f2.fact_type].discard(f2.id)

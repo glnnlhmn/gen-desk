@@ -1,6 +1,11 @@
 """Path: tests/test_gda/test_entity/test_facts/test_facts_util.py
 
 Comprehensive test suite verifying Fact lifecycle, JSON I/O, and SQLite persistence.
+
+Operational Role:
+    Exercises can_tombstone, tombstone_fact, can_undelete, undelete_fact,
+    JSON export/import round-trips (including Hypothesis property tests),
+    and SQLite database persistence routines.
 """
 
 from __future__ import annotations
@@ -10,6 +15,8 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from gda.core.enums.archival import NoteType
 from gda.core.enums.core import AssociatedRole, FactType
@@ -33,164 +40,50 @@ from gda.model.base.source import SourceReference
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.fact import Fact, FactParticipant
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
-
-@pytest.mark.unit
-def test_can_tombstone_and_tombstone_fact_guards(
-    make_fact: Callable[..., Fact],
-) -> None:
-    """Verify can_tombstone and tombstone_fact enforce all integrity rules."""
-    coll = Facts()
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-
-    ok, err = can_tombstone(coll, "FID-999999")
-    assert ok is False
-    assert "does not exist" in str(err)
-
-    with pytest.raises(FactValidationError, match="does not exist"):
-        tombstone_fact(coll, "FID-999999", reason="Missing")
-
-    f1 = make_fact("FID-000001")
-    f2 = make_fact("FID-000002")
-    dead = make_fact(
-        "FID-000003",
-        tombstone=Tombstone[FactID]().retire(timestamp=now),
+_ST_FACT_TITLE = (
+    st.text(
+        alphabet=st.characters(
+            whitelist_categories=("L", "N", "Zs"),
+            blacklist_characters="\r\n\x00",
+        ),
+        min_size=1,
+        max_size=28,
     )
-    for f in (f1, f2, dead):
-        coll.add(f)
+    .map(lambda s: s.strip())
+    .filter(bool)
+)
 
-    ok, err = can_tombstone(coll, dead.id)
-    assert ok is False
-    assert "already tombstoned" in str(err)
 
-    ok, err = can_tombstone(coll, f1.id, superseded_by=f1.id)
-    assert ok is False
-    assert "cannot be the entity itself" in str(err)
-
-    ok, err = can_tombstone(coll, f1.id, superseded_by="FID-888888")
-    assert ok is False
-    assert "does not exist" in str(err)
-
-    ok, err = can_tombstone(coll, f1.id, superseded_by=dead.id)
-    assert ok is False
-    assert "itself tombstoned" in str(err)
-
-    retired = tombstone_fact(coll, f1.id, reason="Merged", superseded_by=f2.id)
-    assert retired.tombstone.is_deprecated is True
-    assert retired.tombstone.superseded_by == f2.id
-    assert retired.is_dirty is True
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Happy-path fact retirement with supersession and FK-verified restoration.
+# ==============================================================================
 
 
 @pytest.mark.unit
-def test_can_undelete_and_undelete_fact_guards(
+@pytest.mark.smoke
+def test_tombstone_and_undelete_fact_smoke(
     make_fact: Callable[..., Fact],
     mock_locations_collection: MagicMock,
     mock_sites_collection: MagicMock,
     mock_individuals_collection: MagicMock,
     mock_families_collection: MagicMock,
 ) -> None:
-    """Verify can_undelete and undelete_fact check subject, participant, location, and site FKs."""
-    coll = Facts()
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
+    """Verify tombstone_fact and undelete_fact succeed on valid active and retired facts."""
+    f1 = make_fact("FID-000001")
+    f2 = make_fact("FID-000002")
+    coll = Facts([f1, f2])
 
-    ok, err = can_undelete(coll, "FID-999999")
-    assert ok is False
-    assert "does not exist" in str(err)
+    retired = tombstone_fact(coll, f1.id, reason="Merged", superseded_by=f2.id)
+    assert retired.tombstone.is_deprecated is True
+    assert retired.tombstone.superseded_by == f2.id
+    assert retired.is_dirty is True
 
-    active = make_fact("FID-000001")
-    coll.add(active)
-    ok, err = can_undelete(coll, active.id)
-    assert ok is False
-    assert "is not tombstoned" in str(err)
-
-    with pytest.raises(FactValidationError, match="is not tombstoned"):
-        undelete_fact(coll, active.id)
-
-    dead_bad_ind_subj = make_fact(
-        "FID-000010",
-        primary_subject_id="IND-999999",
-        tombstone=Tombstone[FactID]().retire(timestamp=now),
-    )
-    coll.add(dead_bad_ind_subj)
-    ok, err = can_undelete(
-        coll,
-        dead_bad_ind_subj.id,
-        individuals_collection=mock_individuals_collection,
-    )
-    assert ok is False
-    assert "primary subject individual 'IND-999999' is missing" in str(err)
-
-    dead_bad_fam_subj = make_fact(
-        "FID-000011",
-        fact_type=FactType.MARRIAGE,
-        primary_subject_id="FAM-999999",
-        tombstone=Tombstone[FactID]().retire(timestamp=now),
-    )
-    coll.add(dead_bad_fam_subj)
-    ok, err = can_undelete(
-        coll,
-        dead_bad_fam_subj.id,
-        families_collection=mock_families_collection,
-    )
-    assert ok is False
-    assert "primary subject family 'FAM-999999' is missing" in str(err)
-
-    dead_bad_part = make_fact(
-        "FID-000012",
-        primary_subject_id="IND-000001",
-        participants=[FactParticipant.create("IND-999999", AssociatedRole.WITNESS)],
-        tombstone=Tombstone[FactID]().retire(timestamp=now),
-    )
-    coll.add(dead_bad_part)
-    ok, err = can_undelete(
-        coll,
-        dead_bad_part.id,
-        individuals_collection=mock_individuals_collection,
-    )
-    assert ok is False
-    assert "participant individual 'IND-999999' is missing" in str(err)
-
-    dead_bad_loc = make_fact(
-        "FID-000002",
-        location_id="LOC-999999",
-        tombstone=Tombstone[FactID]().retire(timestamp=now),
-    )
-    coll.add(dead_bad_loc)
-    ok, err = can_undelete(
-        coll,
-        dead_bad_loc.id,
-        locations_collection=mock_locations_collection,
-    )
-    assert ok is False
-    assert "governing location 'LOC-999999' is missing" in str(err)
-
-    dead_bad_site = make_fact(
-        "FID-000003",
-        location_id="LOC-000001",
-        site_id="SID-999999",
-        tombstone=Tombstone[FactID]().retire(timestamp=now),
-    )
-    coll.add(dead_bad_site)
-    ok, err = can_undelete(
-        coll,
-        dead_bad_site.id,
-        locations_collection=mock_locations_collection,
-        sites_collection=mock_sites_collection,
-    )
-    assert ok is False
-    assert "venue site 'SID-999999' is missing" in str(err)
-
-    valid_dead = make_fact(
-        "FID-000004",
-        location_id="LOC-000001",
-        site_id="SID-000001",
-        tombstone=Tombstone[FactID]().retire(timestamp=now),
-    )
-    coll.add(valid_dead)
     restored = undelete_fact(
         coll,
-        valid_dead.id,
+        f1.id,
         locations_collection=mock_locations_collection,
         sites_collection=mock_sites_collection,
         individuals_collection=mock_individuals_collection,
@@ -199,6 +92,20 @@ def test_can_undelete_and_undelete_fact_guards(
     assert restored.tombstone.is_deprecated is False
     assert restored.is_dirty is True
 
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Family-subject and standalone fact undelete branches.
+# ==============================================================================
+
+
+@pytest.mark.unit
+def test_undelete_fact_family_subject_and_standalone_branches(
+    make_fact: Callable[..., Fact],
+    mock_families_collection: MagicMock,
+    fixed_utc_timestamp: IsoTimestamp,
+) -> None:
+    """Verify undelete_fact restores family-subject and FK-less standalone facts."""
     valid_fam_dead = make_fact(
         "FID-000006",
         fact_type=FactType.MARRIAGE,
@@ -206,9 +113,16 @@ def test_can_undelete_and_undelete_fact_guards(
         location_id=None,
         site_id=None,
         participants=[],
-        tombstone=Tombstone[FactID]().retire(timestamp=now),
+        tombstone=Tombstone[FactID]().retire(timestamp=fixed_utc_timestamp),
     )
-    coll.add(valid_fam_dead)
+    standalone_dead = make_fact(
+        "FID-000005",
+        location_id=None,
+        site_id=None,
+        tombstone=Tombstone[FactID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    coll = Facts([valid_fam_dead, standalone_dead])
+
     restored_fam = undelete_fact(
         coll,
         valid_fam_dead.id,
@@ -216,36 +130,180 @@ def test_can_undelete_and_undelete_fact_guards(
     )
     assert restored_fam.tombstone.is_deprecated is False
 
-    standalone_dead = make_fact(
-        "FID-000005",
-        location_id=None,
-        site_id=None,
-        tombstone=Tombstone[FactID]().retire(timestamp=now),
-    )
-    coll.add(standalone_dead)
     restored_standalone = undelete_fact(coll, standalone_dead.id)
     assert restored_standalone.tombstone.is_deprecated is False
 
 
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Parametrized tombstone and undelete guard rejections.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("target_id", "superseded_by", "expected_msg"),
+    [
+        ("FID-999999", None, "does not exist"),
+        ("FID-000003", None, "already tombstoned"),
+        ("FID-000001", "FID-000001", "cannot be the entity itself"),
+        ("FID-000001", "FID-888888", "does not exist"),
+        ("FID-000001", "FID-000003", "itself tombstoned"),
+    ],
+    ids=[
+        "missing-target",
+        "already-tombstoned",
+        "self-supersession",
+        "missing-replacement",
+        "tombstoned-replacement",
+    ],
+)
+def test_can_tombstone_guard_rejections(
+    make_fact: Callable[..., Fact],
+    fixed_utc_timestamp: IsoTimestamp,
+    target_id: str,
+    superseded_by: str | None,
+    expected_msg: str,
+) -> None:
+    """Verify can_tombstone rejects all invalid retirement preconditions."""
+    f1 = make_fact("FID-000001")
+    dead = make_fact(
+        "FID-000003",
+        tombstone=Tombstone[FactID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    coll = Facts([f1, dead])
+
+    ok, err = can_tombstone(coll, target_id, superseded_by=superseded_by)
+    assert ok is False
+    assert expected_msg in str(err)
+
+    with pytest.raises(FactValidationError, match=expected_msg):
+        tombstone_fact(coll, target_id, reason="Invalid", superseded_by=superseded_by)
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("target_id", "expected_msg"),
+    [
+        ("FID-999999", "does not exist"),
+        ("FID-000001", "is not tombstoned"),
+        ("FID-000010", "primary subject individual 'IND-999999' is missing"),
+        ("FID-000011", "primary subject family 'FAM-999999' is missing"),
+        ("FID-000012", "participant individual 'IND-999999' is missing"),
+        ("FID-000002", "governing location 'LOC-999999' is missing"),
+        ("FID-000003", "venue site 'SID-999999' is missing"),
+    ],
+    ids=[
+        "missing-target",
+        "not-tombstoned",
+        "missing-individual-subject",
+        "missing-family-subject",
+        "missing-participant",
+        "missing-location",
+        "missing-site",
+    ],
+)
+def test_can_undelete_guard_rejections(
+    make_fact: Callable[..., Fact],
+    mock_locations_collection: MagicMock,
+    mock_sites_collection: MagicMock,
+    mock_individuals_collection: MagicMock,
+    mock_families_collection: MagicMock,
+    fixed_utc_timestamp: IsoTimestamp,
+    target_id: str,
+    expected_msg: str,
+) -> None:
+    """Verify can_undelete rejects missing, active, and FK-broken facts."""
+    active = make_fact("FID-000001")
+    dead_bad_ind_subj = make_fact(
+        "FID-000010",
+        primary_subject_id="IND-999999",
+        tombstone=Tombstone[FactID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    dead_bad_fam_subj = make_fact(
+        "FID-000011",
+        fact_type=FactType.MARRIAGE,
+        primary_subject_id="FAM-999999",
+        tombstone=Tombstone[FactID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    dead_bad_part = make_fact(
+        "FID-000012",
+        primary_subject_id="IND-000001",
+        participants=[FactParticipant.create("IND-999999", AssociatedRole.WITNESS)],
+        tombstone=Tombstone[FactID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    dead_bad_loc = make_fact(
+        "FID-000002",
+        location_id="LOC-999999",
+        tombstone=Tombstone[FactID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    dead_bad_site = make_fact(
+        "FID-000003",
+        location_id="LOC-000001",
+        site_id="SID-999999",
+        tombstone=Tombstone[FactID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    coll = Facts(
+        [
+            active,
+            dead_bad_ind_subj,
+            dead_bad_fam_subj,
+            dead_bad_part,
+            dead_bad_loc,
+            dead_bad_site,
+        ]
+    )
+
+    ok, err = can_undelete(
+        coll,
+        target_id,
+        locations_collection=mock_locations_collection,
+        sites_collection=mock_sites_collection,
+        individuals_collection=mock_individuals_collection,
+        families_collection=mock_families_collection,
+    )
+    assert ok is False
+    assert expected_msg in str(err)
+
+    with pytest.raises(FactValidationError, match=expected_msg):
+        undelete_fact(
+            coll,
+            target_id,
+            locations_collection=mock_locations_collection,
+            sites_collection=mock_sites_collection,
+            individuals_collection=mock_individuals_collection,
+            families_collection=mock_families_collection,
+        )
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: JSON export/import round-trips (including Hypothesis) and SQLite persistence.
+# ==============================================================================
+
+
 @pytest.mark.integration
 def test_import_and_export_file_round_trip_and_branches(
+    valid_audit: AuditStamp,
     tmp_path: Path,
 ) -> None:
-    """Verify import_file and export_file handle notes, participants, citations, audit, and graveyard flags."""
+    """Verify import_file and export_file handle notes, participants, citations, audit, and graveyard."""
     assert import_file(Facts(), tmp_path / "nonexistent.json") == 0
 
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
     direct_note = Note.create(
         note_id=NoteID("NOT-000001"),
         note_type=NoteType.GENERAL,
         text="Direct note",
-        audit=AuditStamp(created_at=now, updated_at=now),
+        audit=valid_audit,
     )
     direct_part = FactParticipant.create("IND-000020", AssociatedRole.CLERGY)
     direct_cit = SourceReference.create(
         citation_text="1880 Federal Census, p. 12",
         source_id="a1b2c3d4-e5f6-4a1b-8c2d-3e4f5a6b7c8d",
     )
+    now_str = str(valid_audit.created_at)
 
     payload = {
         "facts": [
@@ -276,7 +334,7 @@ def test_import_and_export_file_round_trip_and_branches(
                         "note_id": "NOT-000002",
                         "note_type": "RESEARCH",
                         "text": "With explicit audit",
-                        "audit": {"created_at": str(now), "updated_at": str(now)},
+                        "audit": {"created_at": now_str, "updated_at": now_str},
                     },
                     {
                         "note_id": "NOT-000003",
@@ -286,7 +344,7 @@ def test_import_and_export_file_round_trip_and_branches(
                     direct_note,
                     "ignored-non-dict-note",
                 ],
-                "audit": {"created_at": str(now), "updated_at": str(now)},
+                "audit": {"created_at": now_str, "updated_at": now_str},
                 "tombstone": {
                     "is_deprecated": False,
                     "deprecated_at": None,
@@ -324,6 +382,34 @@ def test_import_and_export_file_round_trip_and_branches(
     assert import_file(reimported, out_all) == 2
     assert len(reimported) == 1
     assert len(reimported.find_tombstoned()) == 1
+
+
+@pytest.mark.integration
+@given(fact_title=_ST_FACT_TITLE, fact_type=st.sampled_from(list(FactType)))
+@settings(max_examples=25)
+def test_export_import_file_hypothesis_round_trip(
+    tmp_path_factory: pytest.TempPathFactory,
+    fact_title: str,
+    fact_type: FactType,
+) -> None:
+    """Verify export_file -> import_file lossless round-trip across generated titles and types."""
+    work_dir = tmp_path_factory.mktemp("fact_prop")
+    json_path = work_dir / "prop_facts.json"
+
+    coll = Facts()
+    created = coll.create(
+        fact_type=fact_type,
+        title=fact_title,
+        primary_subject_id="IND-000001",
+    )
+    assert export_file(coll, json_path) == 1
+
+    restored = Facts()
+    assert import_file(restored, json_path) == 1
+    loaded = restored[created.id]
+    assert loaded.title == created.title
+    assert loaded.fact_type == created.fact_type
+    assert loaded.canonical_urn == created.canonical_urn
 
 
 @pytest.mark.unit

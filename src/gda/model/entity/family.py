@@ -7,8 +7,7 @@ Operational Role:
     partnerships, and child lineage attachments across the digital archive.
     Inherits lifecycle management, dirty tracking, guarded evolve(), audit
     stamps, soft-deprecation tombstones, and embedded Note collections from
-    BaseEntity[FamilyID], while temporarily mixing in FamilyLegacyMutatorsMixin
-    for backward-compatible union update_* methods through Batch 5.
+    BaseEntity[FamilyID].
 
 Classes:
     Family: Genealogical family nexus entity model.
@@ -41,9 +40,8 @@ from gda.model.base.entity import (
 from gda.model.base.family import ChildLink, FamilyUnion
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
-from gda.model.entity._compat.family import FamilyLegacyMutatorsMixin
 
-__version__ = "1.0.0+build.8"
+__version__ = "1.0.0+build.9"
 
 __all__ = ["Family"]
 
@@ -140,7 +138,7 @@ _FAMILY_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
     config=ConfigDict(frozen=True, extra="forbid", strict=True),
     kw_only=True,
 )
-class Family(BaseEntity[FamilyID], FamilyLegacyMutatorsMixin):
+class Family(BaseEntity[FamilyID]):
     """Genealogical family nexus binding partners, children, and union state."""
 
     canonical_urn: str = Field(

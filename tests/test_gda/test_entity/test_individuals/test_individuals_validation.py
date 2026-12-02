@@ -1,6 +1,11 @@
 """Path: tests/test_gda/test_entity/test_individuals/test_individuals_validation.py
 
 Comprehensive test suite for gda.entity.individuals.validation.
+
+Operational Role:
+    Exercises valid_urn (with parametrized and Hypothesis property checks),
+    valid_individual, valid_collection_references, valid_collection_tombstones,
+    valid_collection_indexes, and valid_collection_all.
 """
 
 from __future__ import annotations
@@ -9,6 +14,8 @@ from collections.abc import Callable
 from unittest.mock import MagicMock
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from gda.entity.individuals.collection import Individuals
 from gda.entity.individuals.errors import IndividualValidationError
@@ -26,44 +33,50 @@ from gda.model.base.name import NamePerson
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.individual import Individual
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
+
+_ST_URN_SEGMENT = st.from_regex(r"[a-z0-9][a-z0-9_-]{0,12}", fullmatch=True)
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Conforming Individual URN, entity, and full collection validation smoke check.
+# ==============================================================================
 
 
 @pytest.mark.unit
-def test_valid_urn_and_valid_individual_checks(
+@pytest.mark.smoke
+def test_valid_individual_and_collection_all_smoke(
     make_individual: Callable[..., Individual],
 ) -> None:
-    """Verify valid_urn and valid_individual enforce URN, name, and gender invariants."""
+    """Verify valid_urn, valid_individual, and valid_collection_all pass on clean state."""
     assert valid_urn("urn:gda:ind:smith_john_1842") is True
-
-    with pytest.raises(IndividualValidationError, match="Invalid canonical_urn format"):
-        valid_urn("")
-    with pytest.raises(IndividualValidationError, match="Invalid canonical_urn format"):
-        valid_urn("urn:gda:site:wrong_prefix")
-    with pytest.raises(IndividualValidationError, match="Contains empty or adjacent delimiters"):
-        valid_urn("urn:gda:ind:smith::john")
-
     ind = make_individual("IND-000001")
     assert valid_individual(ind) is True
+    assert valid_collection_all(Individuals([ind])) is True
 
-    blank_name_ind = make_individual("IND-000002")
-    object.__setattr__(blank_name_ind.name, "canonical", "   ")
-    with pytest.raises(IndividualValidationError, match="canonical name cannot be blank"):
-        valid_individual(blank_name_ind)
 
-    bad_gender_ind = make_individual("IND-000003")
-    object.__setattr__(bad_gender_ind, "gender", "NOT_A_GENDER_ATOM")
-    with pytest.raises(IndividualValidationError, match="must be a GenderAtom instance"):
-        valid_individual(bad_gender_ind)
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Hypothesis URN generation and vital place FK reference verification.
+# ==============================================================================
 
 
 @pytest.mark.unit
-def test_valid_collection_references_checks_optional_birth_and_death_place_fks(
+@given(segments=st.lists(_ST_URN_SEGMENT, min_size=1, max_size=4))
+def test_valid_urn_accepts_hypothesis_generated_individual_urns(segments: list[str]) -> None:
+    """Verify valid_urn accepts any valid lowercase colon-delimited individual URN."""
+    urn = "urn:gda:ind:" + ":".join(segments)
+    assert valid_urn(urn) is True
+
+
+@pytest.mark.unit
+def test_valid_collection_references_passes_for_none_and_valid_place_fks(
     make_individual: Callable[..., Individual],
     mock_locations_collection: MagicMock,
     mock_sites_collection: MagicMock,
 ) -> None:
-    """Verify valid_collection_references passes when FKs are None or valid, and fails when invalid."""
+    """Verify valid_collection_references passes when place FKs are None or active."""
     i_none = make_individual("IND-000001", birth_place_id=None, death_place_id=None)
     i_valid = make_individual(
         "IND-000002",
@@ -81,6 +94,55 @@ def test_valid_collection_references_checks_optional_birth_and_death_place_fks(
     )
     assert valid_collection_references(coll) is True
 
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Malformed URNs, corrupt Individual attributes, broken FKs, tombstones, indexes.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("bad_urn", "match_pattern"),
+    [
+        ("", "Invalid canonical_urn format"),
+        ("urn:gda:site:wrong_prefix", "Invalid canonical_urn format"),
+        ("urn:gda:ind:smith::john", "Contains empty or adjacent delimiters"),
+    ],
+    ids=["empty", "wrong-prefix", "adjacent-colons"],
+)
+def test_valid_urn_rejects_malformed_inputs(bad_urn: str, match_pattern: str) -> None:
+    """Verify valid_urn raises IndividualValidationError on invalid URN strings."""
+    with pytest.raises(IndividualValidationError, match=match_pattern):
+        valid_urn(bad_urn)
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_valid_individual_rejects_blank_name_and_non_enum_gender(
+    make_individual: Callable[..., Individual],
+) -> None:
+    """Verify valid_individual enforces non-blank canonical name and GenderAtom type."""
+    blank_name_ind = make_individual("IND-000002")
+    object.__setattr__(blank_name_ind.name, "canonical", " ")
+    with pytest.raises(IndividualValidationError, match="canonical name cannot be blank"):
+        valid_individual(blank_name_ind)
+
+    bad_gender_ind = make_individual("IND-000003")
+    object.__setattr__(bad_gender_ind, "gender", "NOT_A_GENDER_ATOM")
+    with pytest.raises(IndividualValidationError, match="must be a GenderAtom instance"):
+        valid_individual(bad_gender_ind)
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_valid_collection_references_detects_missing_and_malformed_place_fks(
+    make_individual: Callable[..., Individual],
+    mock_locations_collection: MagicMock,
+    mock_sites_collection: MagicMock,
+) -> None:
+    """Verify valid_collection_references flags missing and malformed birth/death place FKs."""
     i_bad_missing = make_individual(
         "IND-000003",
         birth_place_id="LOC-000099",
@@ -101,41 +163,41 @@ def test_valid_collection_references_checks_optional_birth_and_death_place_fks(
 
 
 @pytest.mark.unit
+@pytest.mark.regression
 def test_valid_collection_tombstones_checks_all_supersession_branches(
     make_individual: Callable[..., Individual],
+    fixed_utc_timestamp: IsoTimestamp,
 ) -> None:
     """Verify valid_collection_tombstones validates self, missing, and deprecated replacements."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
     active = make_individual("IND-000001")
     dead_no_sup = make_individual(
         "IND-000002",
-        tombstone=Tombstone[IndividualID]().retire(timestamp=now),
+        tombstone=Tombstone[IndividualID]().retire(timestamp=fixed_utc_timestamp),
     )
     dead_valid_sup = make_individual(
         "IND-000003",
         tombstone=Tombstone[IndividualID]().retire(
-            timestamp=now, superseded_by=IndividualID("IND-000001")
+            timestamp=fixed_utc_timestamp, superseded_by=IndividualID("IND-000001")
         ),
     )
-    clean_coll = Individuals([active, dead_no_sup, dead_valid_sup])
-    assert valid_collection_tombstones(clean_coll) is True
+    assert valid_collection_tombstones(Individuals([active, dead_no_sup, dead_valid_sup])) is True
 
     dead_self = make_individual(
         "IND-000004",
-        tombstone=Tombstone[IndividualID]().retire(timestamp=now),
+        tombstone=Tombstone[IndividualID]().retire(timestamp=fixed_utc_timestamp),
     )
     object.__setattr__(dead_self.tombstone, "superseded_by", IndividualID("IND-000004"))
 
     dead_missing = make_individual(
         "IND-000005",
         tombstone=Tombstone[IndividualID]().retire(
-            timestamp=now, superseded_by=IndividualID("IND-000099")
+            timestamp=fixed_utc_timestamp, superseded_by=IndividualID("IND-000099")
         ),
     )
     dead_to_dead = make_individual(
         "IND-000006",
         tombstone=Tombstone[IndividualID]().retire(
-            timestamp=now, superseded_by=IndividualID("IND-000002")
+            timestamp=fixed_utc_timestamp, superseded_by=IndividualID("IND-000002")
         ),
     )
     bad_coll = Individuals([active, dead_no_sup, dead_self, dead_missing, dead_to_dead])
@@ -143,7 +205,8 @@ def test_valid_collection_tombstones_checks_all_supersession_branches(
 
 
 @pytest.mark.unit
-def test_valid_collection_indexes_and_valid_collection_all(
+@pytest.mark.regression
+def test_valid_collection_indexes_and_valid_collection_all_detect_corruption(
     make_individual: Callable[..., Individual],
 ) -> None:
     """Verify valid_collection_indexes detects desynchronization across all secondary indexes."""
@@ -160,9 +223,7 @@ def test_valid_collection_indexes_and_valid_collection_all(
     )
     coll = Individuals([i1, i2])
     assert valid_collection_indexes(coll) is True
-    assert valid_collection_all(coll) is True
 
-    # 1. URN mismatch, missing URN, dangling URN, and cleared buckets
     coll._urn_index["urn:gda:ind:smith_abigail"] = i1.id
     coll._urn_index.pop(i1.canonical_urn, None)
     coll._urn_index["urn:gda:ind:dangling"] = IndividualID("IND-999999")
@@ -172,7 +233,6 @@ def test_valid_collection_indexes_and_valid_collection_all(
     coll._site_index.clear()
     assert valid_collection_indexes(coll) is False
 
-    # 2. Bucket exists but entity ID missing from each bucket
     coll2 = Individuals([i1, i2])
     coll2._alias_index["abby"].discard(i2.id)
     coll2._surname_index["smith"].discard(i2.id)

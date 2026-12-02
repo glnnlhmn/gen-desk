@@ -4,7 +4,7 @@ Comprehensive test suite verifying Family entity model contracts and mutators.
 
 Operational Role:
     Verifies Family behavioral contracts, BaseEntity inheritance, partner count constraints,
-    generational recursion checks, ChildLink management, FamilyUnion lifecycle mutators,
+    generational recursion checks, ChildLink management, FamilyUnion evolve() mutations,
     embedded note operations, dictionary/JSON serialization round trips, dirty tracking
     (_dirty, is_dirty, mark_clean, mark_dirty), and immutability invariants with 100%
     statement and branch coverage.
@@ -28,12 +28,7 @@ from gda.model.base.family import ChildLink, FamilyUnion
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.family import Family
 
-__version__ = "1.0.0+build.2"
-
-
-# ==============================================================================
-# FIXTURES
-# ==============================================================================
+__version__ = "1.0.0+build.3"
 
 
 # ==============================================================================
@@ -221,42 +216,38 @@ def test_family_child_mutators(valid_family: Family) -> None:
 
 @pytest.mark.regression
 def test_family_union_mutators(valid_family: Family) -> None:
-    """Verify union state and date copy-on-write mutators."""
+    """Verify union evolution and update_urn copy-on-write transitions."""
     fam = valid_family
     assert fam.union_type == UnionType.MARRIED
 
-    with_type = fam.update_union_type("Civil_Union")
+    with_type = fam.evolve(union=fam.union.update_type("Civil_Union"))
     assert with_type is not fam
     assert with_type.union_type == UnionType.CIVIL_UNION
     assert with_type.is_dirty is True
-    assert with_type.update_union_type(UnionType.CIVIL_UNION) is with_type
+    assert with_type.evolve(union=with_type.union) is with_type
 
-    with_diss = fam.update_dissolution("Annulment")
+    with_diss = fam.evolve(union=fam.union.update_dissolution("Annulment"))
     assert with_diss is not fam
     assert with_diss.dissolution_type == UnionDissolutionType.ANNULMENT
-    assert with_diss.update_dissolution(UnionDissolutionType.ANNULMENT) is with_diss
 
     new_period = TimePeriod(start_date=EventDate.create("1870-01-01"))
-    with_period = fam.update_period(new_period)
+    with_period = fam.evolve(union=fam.union.update_period(new_period))
     assert with_period is not fam
     assert with_period.period == new_period
-    assert with_period.update_period(new_period) is with_period
 
-    with_marr = fam.update_marriage_date("1866-06-01")
+    with_marr = fam.evolve(union=fam.union.update_marriage_date("1866-06-01"))
     assert with_marr is not fam
     assert str(with_marr.marriage_date) == "1866-06-01"
-    assert with_marr.update_marriage_date(with_marr.marriage_date) is with_marr
 
-    with_diss_date = with_marr.update_dissolution_date("1885-12-31")
+    with_diss_date = with_marr.evolve(union=with_marr.union.update_dissolution_date("1885-12-31"))
     assert with_diss_date is not with_marr
     assert str(with_diss_date.dissolution_date) == "1885-12-31"
-    assert with_diss_date.update_dissolution_date(with_diss_date.dissolution_date) is with_diss_date
 
     new_union = FamilyUnion.create(UnionType.INFORMAL)
-    with_whole = fam.update_union(new_union)
+    with_whole = fam.evolve(union=new_union)
     assert with_whole is not fam
     assert with_whole.union == new_union
-    assert with_whole.update_union(new_union) is with_whole
+    assert with_whole.evolve(union=new_union) is with_whole
 
     with_urn = fam.update_urn("urn:gda:fam:updated_urn")
     assert with_urn is not fam
@@ -438,7 +429,7 @@ def test_family_conflicting_atom_id_type_raises_error(golden_audit: AuditStamp) 
 @pytest.mark.regression
 def test_family_post_init_defensive_branches(valid_family: Family) -> None:
     """Verify __post_init__ defensive checks for id type, pattern, and untrimmed URN."""
-    object.__setattr__(valid_family, "canonical_urn", "  urn:gda:fam:smith_jones_1865  ")
+    object.__setattr__(valid_family, "canonical_urn", " urn:gda:fam:smith_jones_1865 ")
     valid_family.__post_init__()
     assert valid_family.canonical_urn == "urn:gda:fam:smith_jones_1865"
 
@@ -463,7 +454,7 @@ def test_family_post_init_defensive_branches(valid_family: Family) -> None:
     "invalid_urn",
     [
         "",
-        "   ",
+        " ",
         "urn:gda:ind:smith_john",
         "urn:fam:smith_jones",
         "URN:GDA:FAM:SMITH",
@@ -626,12 +617,7 @@ def test_family_introspection(valid_family: Family) -> None:
     assert "add_child" in help_text
     assert "remove_child" in help_text
     assert "update_child_pedigree" in help_text
-    assert "update_union" in help_text
-    assert "update_union_type" in help_text
-    assert "update_dissolution" in help_text
-    assert "update_period" in help_text
-    assert "update_marriage_date" in help_text
-    assert "update_dissolution_date" in help_text
+    assert "evolve" in help_text
     assert "update_urn" in help_text
     assert "update_note" in help_text
     assert "to_dict" in help_text

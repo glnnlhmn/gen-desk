@@ -5,8 +5,8 @@ Focused unit, regression, and integrity test suite for entity evolve() contracts
 Operational Role:
     Verifies guarded copy-on-write multi-field atomic evolution (evolve()),
     field coercion hooks, no-op identity preservation, defensive list copying,
-    read-only/unknown key rejection, cross-field invariant checks, and legacy
-    _compat update_* parity across all 6 gda.model.entity classes.
+    read-only/unknown key rejection, and cross-field invariant checks across
+    all 6 gda.model.entity classes.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ from gda.model.entity.location import Location
 from gda.model.entity.organization import Organization
 from gda.model.entity.site import Site
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
 
 
 # ==============================================================================
@@ -67,7 +67,7 @@ def test_site_evolve_atomic_multi_field_coercion_and_dirty_flag(golden_site: Sit
 
 # ==============================================================================
 # GROUP 2: Core Logic & Happy Paths
-# Note: Per-entity atomic evolve() coercions and legacy _compat wrapper parity.
+# Note: Per-entity atomic evolve() coercions across all 6 domain entities.
 # ==============================================================================
 
 
@@ -85,7 +85,6 @@ def test_location_evolve_atomic_coercion_and_lineage_lists(sample_location: Loca
         successor_ids=succs,
         is_unincorporated=True,
     )
-    # Mutating caller lists after evolve() must not leak into frozen entity state.
     preds.append("LOC-000099")
     succs.clear()
 
@@ -99,10 +98,10 @@ def test_location_evolve_atomic_coercion_and_lineage_lists(sample_location: Loca
 
 
 @pytest.mark.unit
-def test_organization_evolve_atomic_coercion_and_compat_parity(
+def test_organization_evolve_atomic_coercion(
     valid_organization: Organization,
 ) -> None:
-    """Verify Organization.evolve() coerces hierarchy/place fields and matches update_* parity."""
+    """Verify Organization.evolve() coerces hierarchy, place, and status fields atomically."""
     evolved = valid_organization.evolve(
         name="Eureka Lodge No. 70",
         category="fraternal",
@@ -119,11 +118,6 @@ def test_organization_evolve_atomic_coercion_and_compat_parity(
     assert evolved.meeting_site_id == SiteID("SID-000020")
     assert evolved.is_active is False
     assert evolved.is_dirty is True
-
-    # Legacy _compat wrapper delegates identically to evolve().
-    via_legacy = valid_organization.update_category("fraternal")
-    assert via_legacy.category is OrganizationCategory.FRATERNAL
-    assert via_legacy.is_dirty is True
 
 
 @pytest.mark.unit
@@ -171,14 +165,14 @@ def test_family_evolve_atomic_union_partners_and_children(valid_family: Family) 
 def test_fact_evolve_atomic_fields_participants_and_citations(valid_fact: Fact) -> None:
     """Verify Fact.evolve() coerces scalar fields, participants, and citations atomically."""
     evolved = valid_fact.evolve(
-        title="  Baptism of John Smith  ",
+        title=" Baptism of John Smith ",
         fact_type="baptism",
         date="1842-06-01",
         location_id="LOC-000011",
         site_id="SID-000021",
-        value="  First Parish  ",
-        description="  Parish register p. 12  ",
-        narrative="  Recorded by pastor.  ",
+        value=" First Parish ",
+        description=" Parish register p. 12 ",
+        narrative=" Recorded by pastor. ",
         participants=[{"individual_id": "IND-000009", "role": "CLERGY"}],
         citations=[{"citation_text": "Parish Register Vol. 1, p. 12"}],
     )
@@ -211,7 +205,7 @@ def test_fact_evolve_atomic_fields_participants_and_citations(valid_fact: Fact) 
         ("valid_organization", {"is_active": True, "category": "VETERANS"}),
         ("valid_individual", {"gender": "M", "is_deceased": True}),
         ("valid_family", {"partner_ids": ["IND-000101", "IND-000102"]}),
-        ("valid_fact", {"title": "  Birth of John Smith  ", "fact_type": "birth"}),
+        ("valid_fact", {"title": " Birth of John Smith ", "fact_type": "birth"}),
     ],
     ids=["site", "location", "organization", "individual", "family", "fact"],
 )
@@ -290,4 +284,4 @@ def test_entity_evolve_enforces_domain_and_cross_field_invariants(
         valid_family.evolve(partner_ids=["IND-000101", "IND-000102", "IND-000103"])
 
     with pytest.raises(ModelFormatError, match="Fact 'title' cannot be empty or whitespace"):
-        valid_fact.evolve(title="   ")
+        valid_fact.evolve(title=" ")

@@ -1,6 +1,11 @@
 """Path: tests/test_gda/test_entity/test_individuals/test_individuals_util.py
 
 Comprehensive test suite verifying Individual lifecycle, JSON I/O, and SQLite persistence.
+
+Operational Role:
+    Exercises can_tombstone, tombstone_individual, can_undelete, undelete_individual,
+    JSON export/import round-trips (including Hypothesis property tests),
+    and SQLite database persistence routines.
 """
 
 from __future__ import annotations
@@ -10,6 +15,8 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from gda.core.enums.archival import NoteType
 from gda.entity.individuals.collection import Individuals
@@ -32,65 +39,69 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.individual import Individual
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
+
+_ST_PERSON_NAME = (
+    st.text(
+        alphabet=st.characters(
+            whitelist_categories=("L", "Zs"),
+            blacklist_characters="\r\n\x00",
+        ),
+        min_size=1,
+        max_size=24,
+    )
+    .map(lambda s: s.strip())
+    .filter(bool)
+)
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Happy-path individual retirement with supersession and FK-verified restoration.
+# ==============================================================================
 
 
 @pytest.mark.unit
-def test_can_tombstone_and_tombstone_individual_guards(
+@pytest.mark.smoke
+def test_tombstone_and_undelete_individual_smoke(
     make_individual: Callable[..., Individual],
+    mock_locations_collection: MagicMock,
+    mock_sites_collection: MagicMock,
 ) -> None:
-    """Verify can_tombstone and tombstone_individual enforce all integrity rules."""
-    coll = Individuals()
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-
-    ok, err = can_tombstone(coll, "IND-999999")
-    assert ok is False
-    assert "does not exist" in str(err)
-
-    with pytest.raises(IndividualValidationError, match="does not exist"):
-        tombstone_individual(coll, "IND-999999", reason="Missing")
-
+    """Verify tombstone_individual and undelete_individual succeed on valid active/retired personas."""
     i1 = make_individual("IND-000001")
     i2 = make_individual("IND-000002")
-    dead = make_individual(
-        "IND-000003",
-        tombstone=Tombstone[IndividualID]().retire(timestamp=now),
-    )
-    for ind in (i1, i2, dead):
-        coll.add(ind)
-
-    ok, err = can_tombstone(coll, dead.id)
-    assert ok is False
-    assert "already tombstoned" in str(err)
-
-    ok, err = can_tombstone(coll, i1.id, superseded_by=i1.id)
-    assert ok is False
-    assert "cannot be the entity itself" in str(err)
-
-    ok, err = can_tombstone(coll, i1.id, superseded_by="IND-888888")
-    assert ok is False
-    assert "does not exist" in str(err)
-
-    ok, err = can_tombstone(coll, i1.id, superseded_by=dead.id)
-    assert ok is False
-    assert "itself tombstoned" in str(err)
+    coll = Individuals([i1, i2])
 
     retired = tombstone_individual(coll, i1.id, reason="Merged", superseded_by=i2.id)
     assert retired.tombstone.is_deprecated is True
     assert retired.tombstone.superseded_by == i2.id
     assert retired.is_dirty is True
 
+    restored = undelete_individual(
+        coll,
+        i1.id,
+        locations_collection=mock_locations_collection,
+        sites_collection=mock_sites_collection,
+    )
+    assert restored.tombstone.is_deprecated is False
+    assert restored.is_dirty is True
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Standalone individual undelete branch and _check_place_ref non-ID fallback.
+# ==============================================================================
+
 
 @pytest.mark.unit
-def test_can_undelete_and_undelete_individual_guards(
+def test_undelete_individual_standalone_and_place_ref_fallback(
     make_individual: Callable[..., Individual],
     mock_locations_collection: MagicMock,
     mock_sites_collection: MagicMock,
+    fixed_utc_timestamp: IsoTimestamp,
 ) -> None:
-    """Verify can_undelete and undelete_individual check birth and death Location/Site FKs."""
-    coll = Individuals()
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-
+    """Verify standalone undelete without vital place FKs and _check_place_ref fallback."""
     assert (
         _check_place_ref(
             "unexpected-type",  # type: ignore[arg-type]
@@ -102,91 +113,145 @@ def test_can_undelete_and_undelete_individual_guards(
         is None
     )
 
-    ok, err = can_undelete(coll, "IND-999999")
-    assert ok is False
-    assert "does not exist" in str(err)
-
-    active = make_individual("IND-000001")
-    coll.add(active)
-    ok, err = can_undelete(coll, active.id)
-    assert ok is False
-    assert "is not tombstoned" in str(err)
-
-    with pytest.raises(IndividualValidationError, match="is not tombstoned"):
-        undelete_individual(coll, active.id)
-
-    dead_bad_birth_loc = make_individual(
-        "IND-000002",
-        birth_place_id="LOC-999999",
-        death_place_id=None,
-        tombstone=Tombstone[IndividualID]().retire(timestamp=now),
-    )
-    coll.add(dead_bad_birth_loc)
-    ok, err = can_undelete(
-        coll,
-        dead_bad_birth_loc.id,
-        locations_collection=mock_locations_collection,
-    )
-    assert ok is False
-    assert "birth place location 'LOC-999999' is missing" in str(err)
-
-    dead_bad_death_site = make_individual(
-        "IND-000003",
-        birth_place_id="LOC-000001",
-        death_place_id="SID-999999",
-        tombstone=Tombstone[IndividualID]().retire(timestamp=now),
-    )
-    coll.add(dead_bad_death_site)
-    ok, err = can_undelete(
-        coll,
-        dead_bad_death_site.id,
-        locations_collection=mock_locations_collection,
-        sites_collection=mock_sites_collection,
-    )
-    assert ok is False
-    assert "death place site 'SID-999999' is missing" in str(err)
-
-    valid_dead = make_individual(
-        "IND-000004",
-        birth_place_id="LOC-000001",
-        death_place_id="SID-000001",
-        tombstone=Tombstone[IndividualID]().retire(timestamp=now),
-    )
-    coll.add(valid_dead)
-    restored = undelete_individual(
-        coll,
-        valid_dead.id,
-        locations_collection=mock_locations_collection,
-        sites_collection=mock_sites_collection,
-    )
-    assert restored.tombstone.is_deprecated is False
-    assert restored.is_dirty is True
-
     standalone_dead = make_individual(
         "IND-000005",
         birth_place_id=None,
         death_place_id=None,
-        tombstone=Tombstone[IndividualID]().retire(timestamp=now),
+        tombstone=Tombstone[IndividualID]().retire(timestamp=fixed_utc_timestamp),
     )
-    coll.add(standalone_dead)
-    restored_standalone = undelete_individual(coll, standalone_dead.id)
-    assert restored_standalone.tombstone.is_deprecated is False
+    coll = Individuals([standalone_dead])
+    restored = undelete_individual(coll, standalone_dead.id)
+    assert restored.tombstone.is_deprecated is False
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Parametrized tombstone and undelete guard rejections.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("target_id", "superseded_by", "expected_msg"),
+    [
+        ("IND-999999", None, "does not exist"),
+        ("IND-000003", None, "already tombstoned"),
+        ("IND-000001", "IND-000001", "cannot be the entity itself"),
+        ("IND-000001", "IND-888888", "does not exist"),
+        ("IND-000001", "IND-000003", "itself tombstoned"),
+    ],
+    ids=[
+        "missing-target",
+        "already-tombstoned",
+        "self-supersession",
+        "missing-replacement",
+        "tombstoned-replacement",
+    ],
+)
+def test_can_tombstone_guard_rejections(
+    make_individual: Callable[..., Individual],
+    fixed_utc_timestamp: IsoTimestamp,
+    target_id: str,
+    superseded_by: str | None,
+    expected_msg: str,
+) -> None:
+    """Verify can_tombstone rejects all invalid retirement preconditions."""
+    i1 = make_individual("IND-000001")
+    dead = make_individual(
+        "IND-000003",
+        tombstone=Tombstone[IndividualID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    coll = Individuals([i1, dead])
+
+    ok, err = can_tombstone(coll, target_id, superseded_by=superseded_by)
+    assert ok is False
+    assert expected_msg in str(err)
+
+    with pytest.raises(IndividualValidationError, match=expected_msg):
+        tombstone_individual(coll, target_id, reason="Invalid", superseded_by=superseded_by)
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("target_id", "expected_msg"),
+    [
+        ("IND-999999", "does not exist"),
+        ("IND-000001", "is not tombstoned"),
+        ("IND-000002", "birth place location 'LOC-999999' is missing"),
+        ("IND-000003", "death place site 'SID-999999' is missing"),
+    ],
+    ids=[
+        "missing-target",
+        "not-tombstoned",
+        "missing-birth-location",
+        "missing-death-site",
+    ],
+)
+def test_can_undelete_guard_rejections(
+    make_individual: Callable[..., Individual],
+    mock_locations_collection: MagicMock,
+    mock_sites_collection: MagicMock,
+    fixed_utc_timestamp: IsoTimestamp,
+    target_id: str,
+    expected_msg: str,
+) -> None:
+    """Verify can_undelete rejects missing, active, and FK-broken individuals."""
+    active = make_individual("IND-000001")
+    dead_bad_birth_loc = make_individual(
+        "IND-000002",
+        birth_place_id="LOC-999999",
+        death_place_id=None,
+        tombstone=Tombstone[IndividualID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    dead_bad_death_site = make_individual(
+        "IND-000003",
+        birth_place_id="LOC-000001",
+        death_place_id="SID-999999",
+        tombstone=Tombstone[IndividualID]().retire(timestamp=fixed_utc_timestamp),
+    )
+    coll = Individuals([active, dead_bad_birth_loc, dead_bad_death_site])
+
+    ok, err = can_undelete(
+        coll,
+        target_id,
+        locations_collection=mock_locations_collection,
+        sites_collection=mock_sites_collection,
+    )
+    assert ok is False
+    assert expected_msg in str(err)
+
+    with pytest.raises(IndividualValidationError, match=expected_msg):
+        undelete_individual(
+            coll,
+            target_id,
+            locations_collection=mock_locations_collection,
+            sites_collection=mock_sites_collection,
+        )
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: JSON export/import round-trips (including Hypothesis) and SQLite persistence.
+# ==============================================================================
 
 
 @pytest.mark.integration
 def test_import_and_export_file_round_trip_and_branches(
+    valid_audit: AuditStamp,
     tmp_path: Path,
 ) -> None:
     """Verify import_file and export_file handle NamePerson dicts/strings, mononyms, audit, and graveyard."""
     assert import_file(Individuals(), tmp_path / "nonexistent.json") == 0
 
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
     direct_note = Note.create(
         note_id=NoteID("NOT-000001"),
         note_type=NoteType.GENERAL,
         text="Direct note",
-        audit=AuditStamp(created_at=now, updated_at=now),
+        audit=valid_audit,
     )
+    now_str = str(valid_audit.created_at)
 
     payload = {
         "individuals": [
@@ -213,7 +278,7 @@ def test_import_and_export_file_round_trip_and_branches(
                         "note_id": "NOT-000002",
                         "note_type": "RESEARCH",
                         "text": "With explicit audit",
-                        "audit": {"created_at": str(now), "updated_at": str(now)},
+                        "audit": {"created_at": now_str, "updated_at": now_str},
                     },
                     {
                         "note_id": "NOT-000003",
@@ -223,7 +288,7 @@ def test_import_and_export_file_round_trip_and_branches(
                     direct_note,
                     "ignored-non-dict-note",
                 ],
-                "audit": {"created_at": str(now), "updated_at": str(now)},
+                "audit": {"created_at": now_str, "updated_at": now_str},
                 "tombstone": {
                     "is_deprecated": False,
                     "deprecated_at": None,
@@ -266,6 +331,30 @@ def test_import_and_export_file_round_trip_and_branches(
     assert import_file(reimported, out_all) == 3
     assert len(reimported) == 2
     assert len(reimported.find_tombstoned()) == 1
+
+
+@pytest.mark.integration
+@given(person_name=_ST_PERSON_NAME, gender=st.sampled_from(["M", "F", "U"]))
+@settings(max_examples=25)
+def test_export_import_file_hypothesis_round_trip(
+    tmp_path_factory: pytest.TempPathFactory,
+    person_name: str,
+    gender: str,
+) -> None:
+    """Verify export_file -> import_file lossless round-trip across generated person names."""
+    work_dir = tmp_path_factory.mktemp("ind_prop")
+    json_path = work_dir / "prop_inds.json"
+
+    coll = Individuals()
+    created = coll.create(name=person_name, gender=gender)
+    assert export_file(coll, json_path) == 1
+
+    restored = Individuals()
+    assert import_file(restored, json_path) == 1
+    loaded = restored[created.id]
+    assert loaded.canonical_name == created.canonical_name
+    assert loaded.gender == created.gender
+    assert loaded.canonical_urn == created.canonical_urn
 
 
 @pytest.mark.unit
