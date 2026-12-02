@@ -6,7 +6,7 @@ Operational Role:
     Provides collection-level organization persistence routines using
     OrganizationRowMapper, import/export routines operating on formatted JSON
     payloads (preserving audit and tombstone state), and safe tombstone/undelete
-    lifecycle operators on Organizations collection instances.
+    lifecycle operators delegating baseline checks to gda.entity._lifecycle.
 """
 
 from __future__ import annotations
@@ -18,6 +18,13 @@ from typing import TYPE_CHECKING, Any
 from gda.core.dates import utc_now_iso
 from gda.core.enums.orgs import OrganizationCategory
 from gda.core.enums.vital import HistoricNameType
+from gda.entity._base import discard_from_bucket
+from gda.entity._lifecycle import (
+    can_tombstone_base,
+    can_undelete_base,
+    execute_tombstone,
+    execute_undelete,
+)
 from gda.entity.organizations.errors import (
     OrganizationHierarchyError,
     OrganizationValidationError,
@@ -31,7 +38,6 @@ from gda.model.base.name import NameThing
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.organization import Organization
-from gda.util.text import clean_string
 
 if TYPE_CHECKING:
     from gda.db.session import DatabaseSessionManager
@@ -39,7 +45,7 @@ if TYPE_CHECKING:
     from gda.entity.organizations.collection import Organizations
     from gda.entity.sites.collection import Sites
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
     "can_tombstone",
@@ -53,11 +59,14 @@ __all__ = [
 ]
 
 
+# ==============================================================================
+# 1. TEMPORAL & DESERIALIZATION HELPERS
+# ==============================================================================
+
+
 def _parse_event_date(val: Any) -> EventDate | None:
     """Resolve an incoming raw value to an EventDate or None."""
-    if val is None:
-        return None
-    if isinstance(val, EventDate):
+    if val is None or isinstance(val, EventDate):
         return val
     if isinstance(val, dict):
         return EventDate.from_dict(val)
@@ -70,14 +79,76 @@ def _parse_time_period(raw: Any) -> TimePeriod | None:
         return raw
     if not isinstance(raw, dict):
         return None
-
     start_obj = _parse_event_date(raw.get("start_date"))
     end_obj = _parse_event_date(raw.get("end_date"))
-
     if start_obj is None and end_obj is None:
         return None
-
     return TimePeriod(start_date=start_obj, end_date=end_obj)
+
+
+# ==============================================================================
+# 2. GRAVEYARD LIFECYCLE OPERATORS
+# ==============================================================================
+
+
+def _check_active_org_children_guard(
+    collection: Organizations,
+    target_id: OrganizationID,
+) -> str | None:
+    """Return an error string if target_id has active child organizations."""
+    active_children = [
+        child.id
+        for child in collection
+        if child.parent_org_id == target_id and not child.tombstone.is_deprecated
+    ]
+    if not active_children:
+        return None
+    preview = ", ".join(str(cid) for cid in active_children[:3])
+    if len(active_children) > 3:
+        preview += f", ... ({len(active_children)} total)"
+    return (
+        f"Cannot tombstone organization '{target_id}' because it has active child "
+        f"organizations [{preview}] and no replacement 'superseded_by' was specified."
+    )
+
+
+def _reparent_active_org_children(
+    collection: Organizations,
+    target_id: OrganizationID,
+    replacement_id: OrganizationID,
+) -> None:
+    """Reparent all active direct child organizations from target_id to replacement_id."""
+    active_children = [
+        child
+        for child in collection
+        if child.parent_org_id == target_id and not child.tombstone.is_deprecated
+    ]
+    for child in active_children:
+        reparented = dataclasses.replace(child, parent_org_id=replacement_id).mark_dirty()
+        collection._registry[reparented.id] = reparented
+        discard_from_bucket(collection._parent_index, target_id, reparented.id)
+        collection._parent_index[replacement_id].add(reparented.id)
+
+
+def _check_undelete_org_places(
+    target: Organization,
+    locations_collection: Locations | None,
+    sites_collection: Sites | None,
+) -> str | None:
+    """Return an error string if location_id or meeting_site_id blocks undeleting target."""
+    if locations_collection is not None and target.location_id is not None:
+        if target.location_id not in locations_collection:
+            return (
+                f"Cannot undelete organization '{target.id}'; governing location "
+                f"'{target.location_id}' is missing or tombstoned."
+            )
+    if sites_collection is not None and target.meeting_site_id is not None:
+        if target.meeting_site_id not in sites_collection:
+            return (
+                f"Cannot undelete organization '{target.id}'; meeting site "
+                f"'{target.meeting_site_id}' is missing or tombstoned."
+            )
+    return None
 
 
 def can_tombstone(
@@ -86,49 +157,32 @@ def can_tombstone(
     superseded_by: OrganizationID | str | None = None,
 ) -> tuple[bool, str | None]:
     """Verify whether an organization can be safely retired without violating integrity."""
+    ok, err = can_tombstone_base(
+        collection,
+        org_id,
+        id_cls=OrganizationID,
+        entity_label="Organization",
+        superseded_by=superseded_by,
+    )
+    if not ok:
+        return False, err
+
     target_id = OrganizationID(str(org_id))
-    target = collection._registry.get(target_id)
-    if not target:
-        return False, f"Organization '{target_id}' does not exist in collection."
+    target = collection._registry[target_id]
+    if not superseded_by:
+        child_err = _check_active_org_children_guard(collection, target_id)
+        if child_err is not None:
+            return False, child_err
+        return True, None
 
-    if target.tombstone.is_deprecated:
-        return False, f"Organization '{target_id}' is already tombstoned."
-
-    active_children = [
-        child.id
-        for child in collection
-        if child.parent_org_id == target_id and not child.tombstone.is_deprecated
-    ]
-
-    if active_children and not superseded_by:
-        children_preview = ", ".join(str(cid) for cid in active_children[:3])
-        if len(active_children) > 3:
-            children_preview += f", ... ({len(active_children)} total)"
+    replacement_id = OrganizationID(str(superseded_by))
+    replacement = collection._registry[replacement_id]
+    if replacement.category != target.category:
         return (
             False,
-            f"Cannot tombstone organization '{target_id}' because it has active child "
-            f"organizations [{children_preview}] and no replacement 'superseded_by' was specified.",
+            f"Replacement entity '{replacement_id}' [{replacement.category.value}] "
+            f"must match the organization category of target '{target_id}' [{target.category.value}].",
         )
-
-    if superseded_by:
-        replacement_id = OrganizationID(str(superseded_by))
-        if replacement_id == target_id:
-            return False, f"Replacement entity '{replacement_id}' cannot be the entity itself."
-
-        replacement = collection._registry.get(replacement_id)
-        if not replacement:
-            return False, f"Replacement entity '{replacement_id}' does not exist in collection."
-
-        if replacement.tombstone.is_deprecated:
-            return False, f"Replacement entity '{replacement_id}' is itself tombstoned."
-
-        if replacement.category != target.category:
-            return (
-                False,
-                f"Replacement entity '{replacement_id}' [{replacement.category.value}] "
-                f"must match the organization category of target '{target_id}' [{target.category.value}].",
-            )
-
     return True, None
 
 
@@ -139,37 +193,24 @@ def tombstone_organization(
     superseded_by: OrganizationID | str | None = None,
 ) -> Organization:
     """Atomically retire an organization, reparent active child chapters if needed, and update registry."""
-    ok, error_msg = can_tombstone(
-        collection=collection,
-        org_id=org_id,
-        superseded_by=superseded_by,
-    )
-    if not ok:
-        raise OrganizationHierarchyError(error_msg or "Cannot tombstone organization.")
+    guard_result = can_tombstone(collection, org_id, superseded_by=superseded_by)
+    if not guard_result[0]:
+        raise OrganizationHierarchyError(guard_result[1] or "Cannot tombstone organization.")
 
     target_id = OrganizationID(str(org_id))
-    target = collection._registry[target_id]
-    replacement_id = OrganizationID(str(superseded_by)) if superseded_by else None
+    if superseded_by:
+        _reparent_active_org_children(collection, target_id, OrganizationID(str(superseded_by)))
 
-    if replacement_id:
-        active_children = [
-            child
-            for child in collection
-            if child.parent_org_id == target_id and not child.tombstone.is_deprecated
-        ]
-        for child in active_children:
-            reparented = dataclasses.replace(child, parent_org_id=replacement_id).mark_dirty()
-            collection._registry[reparented.id] = reparented
-            collection._parent_index[target_id].discard(reparented.id)
-            collection._parent_index[replacement_id].add(reparented.id)
-        if not collection._parent_index[target_id]:
-            del collection._parent_index[target_id]
-
-    _ = clean_string(reason)
-    retired = target.deprecate(superseded_by=replacement_id).mark_dirty()
-
-    collection._registry[retired.id] = retired
-    return retired
+    return execute_tombstone(
+        collection,
+        org_id,
+        id_cls=OrganizationID,
+        reason=reason,
+        error_cls=OrganizationHierarchyError,
+        guard_result=guard_result,
+        superseded_by=superseded_by,
+        default_error="Cannot tombstone organization.",
+    )
 
 
 def can_undelete(
@@ -179,37 +220,22 @@ def can_undelete(
     sites_collection: Sites | None = None,
 ) -> tuple[bool, str | None]:
     """Verify whether a tombstoned organization can be safely restored to active status."""
-    target_id = OrganizationID(str(org_id))
-    target = collection._registry.get(target_id)
-    if not target:
-        return False, f"Organization '{target_id}' does not exist in collection."
+    ok, err, target = can_undelete_base(
+        collection, org_id, id_cls=OrganizationID, entity_label="Organization"
+    )
+    if not ok or target is None:
+        return False, err
 
-    if not target.tombstone.is_deprecated:
-        return False, f"Organization '{target_id}' is not tombstoned."
+    if target.parent_org_id is not None and target.parent_org_id not in collection:
+        return (
+            False,
+            f"Cannot undelete organization '{target.id}'; parent organization "
+            f"'{target.parent_org_id}' is missing or tombstoned.",
+        )
 
-    if target.parent_org_id is not None:
-        if target.parent_org_id not in collection:
-            return (
-                False,
-                f"Cannot undelete organization '{target_id}'; parent organization "
-                f"'{target.parent_org_id}' is missing or tombstoned.",
-            )
-
-    if locations_collection is not None and target.location_id is not None:
-        if target.location_id not in locations_collection:
-            return (
-                False,
-                f"Cannot undelete organization '{target_id}'; governing location "
-                f"'{target.location_id}' is missing or tombstoned.",
-            )
-
-    if sites_collection is not None and target.meeting_site_id is not None:
-        if target.meeting_site_id not in sites_collection:
-            return (
-                False,
-                f"Cannot undelete organization '{target_id}'; meeting site "
-                f"'{target.meeting_site_id}' is missing or tombstoned.",
-            )
+    place_err = _check_undelete_org_places(target, locations_collection, sites_collection)
+    if place_err is not None:
+        return False, place_err
 
     return True, None
 
@@ -221,21 +247,25 @@ def undelete_organization(
     sites_collection: Sites | None = None,
 ) -> Organization:
     """Atomically restore a tombstoned organization back to active status."""
-    ok, error_msg = can_undelete(
+    guard_result = can_undelete(
         collection=collection,
         org_id=org_id,
         locations_collection=locations_collection,
         sites_collection=sites_collection,
     )
-    if not ok:
-        raise OrganizationValidationError(error_msg or "Cannot undelete organization.")
+    return execute_undelete(
+        collection,
+        org_id,
+        id_cls=OrganizationID,
+        error_cls=OrganizationValidationError,
+        guard_result=guard_result,
+        default_error="Cannot undelete organization.",
+    )
 
-    target_id = OrganizationID(str(org_id))
-    target = collection._registry[target_id]
 
-    active_org = target.restore().mark_dirty()
-    collection._registry[active_org.id] = active_org
-    return active_org
+# ==============================================================================
+# 3. DATABASE & JSON FILE PERSISTENCE
+# ==============================================================================
 
 
 def load_from_db(
@@ -248,17 +278,13 @@ def load_from_db(
     from gda.db.session import DatabaseSessionManager
 
     session = session_manager or DatabaseSessionManager()
-    schema_mgr = SchemaManager(session_manager=session)
-    schema_mgr.init_db()
-
+    SchemaManager(session_manager=session).init_db()
     mapper = OrganizationRowMapper()
     loaded_count = 0
 
     with session.get_connection() as conn:
-        cursor = conn.execute("SELECT * FROM organizations ORDER BY id")
-        for row in cursor.fetchall():
-            entity = mapper.from_row(row)
-            collection.add(entity)
+        for row in conn.execute("SELECT * FROM organizations ORDER BY id").fetchall():
+            collection.add(mapper.from_row(row))
             loaded_count += 1
 
     collection.mark_clean()
@@ -275,9 +301,7 @@ def save_to_db(
     from gda.db.session import DatabaseSessionManager
 
     session = session_manager or DatabaseSessionManager()
-    schema_mgr = SchemaManager(session_manager=session)
-    schema_mgr.init_db()
-
+    SchemaManager(session_manager=session).init_db()
     mapper = OrganizationRowMapper()
     written = 0
 
@@ -304,11 +328,7 @@ def _append_org_historical_variant(name_obj: NameThing, h: dict[str, Any]) -> Na
     h_type = (
         h_type_raw if isinstance(h_type_raw, HistoricNameType) else HistoricNameType(h_type_raw)
     )
-    return name_obj.add_historic_variant(
-        raw=h_raw,
-        name=h_canonical,
-        historic_name_type=h_type,
-    )
+    return name_obj.add_historic_variant(raw=h_raw, name=h_canonical, historic_name_type=h_type)
 
 
 def _parse_imported_org_name(item: dict[str, Any]) -> NameThing:
@@ -328,7 +348,6 @@ def _parse_imported_org_name(item: dict[str, Any]) -> NameThing:
     for alias in item.get("alternate_names") or item.get("aliases") or []:
         if alias not in name_obj.aliases:
             name_obj = name_obj.add_alias(alias)
-
     return name_obj
 
 
@@ -343,8 +362,7 @@ def _parse_imported_org_notes(
             embedded_notes.append(n)
         elif isinstance(n, dict):
             note_dict = dict(n)
-            if "audit" not in note_dict:
-                note_dict["audit"] = default_audit_dict
+            note_dict.setdefault("audit", default_audit_dict)
             embedded_notes.append(Note.from_dict(note_dict))
     return embedded_notes
 
@@ -395,6 +413,46 @@ def import_file(collection: Organizations, path: Path | str) -> int:
     return len(orgs_list)
 
 
+def _export_org_period(period: TimePeriod | None) -> dict[str, str | None] | None:
+    """Serialize an optional TimePeriod into start_date/end_date strings."""
+    if period is None:
+        return None
+    return {
+        "start_date": str(period.start_date) if period.start_date else None,
+        "end_date": str(period.end_date) if period.end_date else None,
+    }
+
+
+def _serialize_org_export_item(org: Organization) -> dict[str, Any]:
+    """Serialize a single Organization entity into its JSON export dictionary."""
+    hist_list = [
+        {
+            "raw": h.raw,
+            "canonical": h.name,
+            "historic_name_type": h.historic_name_type.value,
+        }
+        for h in org.name.historic
+    ]
+    return {
+        "id": str(org.id),
+        "name": org.name.to_dict(),
+        "category": org.category.value,
+        "canonical_urn": org.canonical_urn,
+        "parent_org_id": str(org.parent_org_id) if org.parent_org_id else None,
+        "predecessor_ids": [str(p) for p in org.predecessor_ids],
+        "successor_ids": [str(s) for s in org.successor_ids],
+        "location_id": str(org.location_id) if org.location_id else None,
+        "meeting_site_id": str(org.meeting_site_id) if org.meeting_site_id else None,
+        "is_active": org.is_active,
+        "period": _export_org_period(org.period),
+        "alternate_names": list(org.aliases),
+        "historical_names": hist_list,
+        "notes": [n.to_dict() for n in org.notes],
+        "audit": org.audit.to_dict(),
+        "tombstone": org.tombstone.to_dict(),
+    }
+
+
 def export_file(
     collection: Organizations,
     path: Path | str,
@@ -405,45 +463,7 @@ def export_file(
 ) -> int:
     """Export organization records from the collection to a formatted JSON file."""
     entities = list(collection.iter_all() if include_graveyard else collection)
-    out_list: list[dict[str, Any]] = []
-
-    for o in entities:
-        hist_list = [
-            {
-                "raw": h.raw,
-                "canonical": h.name,
-                "historic_name_type": h.historic_name_type.value,
-            }
-            for h in o.name.historic
-        ]
-        notes_list = [n.to_dict() for n in o.notes]
-
-        item: dict[str, Any] = {
-            "id": str(o.id),
-            "name": o.name.to_dict(),
-            "category": o.category.value,
-            "canonical_urn": o.canonical_urn,
-            "parent_org_id": str(o.parent_org_id) if o.parent_org_id else None,
-            "predecessor_ids": [str(p) for p in o.predecessor_ids],
-            "successor_ids": [str(s) for s in o.successor_ids],
-            "location_id": str(o.location_id) if o.location_id else None,
-            "meeting_site_id": str(o.meeting_site_id) if o.meeting_site_id else None,
-            "is_active": o.is_active,
-            "period": (
-                {
-                    "start_date": str(o.period.start_date) if o.period.start_date else None,
-                    "end_date": str(o.period.end_date) if o.period.end_date else None,
-                }
-                if o.period
-                else None
-            ),
-            "alternate_names": list(o.aliases),
-            "historical_names": hist_list,
-            "notes": notes_list,
-            "audit": o.audit.to_dict(),
-            "tombstone": o.tombstone.to_dict(),
-        }
-        out_list.append(item)
+    out_list = [_serialize_org_export_item(org) for org in entities]
 
     payload = {
         "schema_version": "1.0.0",
@@ -451,13 +471,7 @@ def export_file(
         "total_count": len(out_list),
         "organizations": out_list,
     }
-
     dest = Path(path)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    GDAJsonIO.write(
-        dest,
-        payload,
-        create_backup=create_backup,
-        backup_dir=backup_dir,
-    )
+    GDAJsonIO.write(dest, payload, create_backup=create_backup, backup_dir=backup_dir)
     return len(out_list)

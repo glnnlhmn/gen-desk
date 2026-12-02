@@ -2,7 +2,7 @@
 # Domain Entity Collection Managers & Relational Authorities (src/gda/entity)
 
 ## Architectural Role
-Top-level package facade uniting the six in-memory domain entity collection managers (Facts, Families, Individuals, Locations, Organizations, Sites), relational validators, graveyard lifecycle operators, and persistence gateways.
+Top-level package facade uniting the shared BaseEntityCollection foundation (_base, _lifecycle, _validation) with atomic evolve() updates and the six in-memory domain entity collection managers (Facts, Families, Individuals, Locations, Organizations, Sites).
 
 ## Quality Gate & Verification Status
 - **Quality Gate:** 100.00% Statement & Branch Coverage
@@ -20,10 +20,13 @@ Top-level package facade uniting the six in-memory domain entity collection mana
 ## Module Inventory & Descriptions
 | Module | Version | Canonical Description |
 | :--- | :--- | :--- |
+| `_base.py` | `1.0.0+build.3` | Shared generic base collection and secondary-index helpers for gda.entity managers. |
+| `_lifecycle.py` | `1.0.0+build.1` | Shared graveyard lifecycle (tombstone / undelete) helpers for gda.entity managers. |
+| `_validation.py` | `1.0.0+build.1` | Shared URN, tombstone, cycle-detection, and secondary-index validators for gda.entity. |
 
 ## Public Exports & Consumption Contract
 Exports: `FactError`, `FactNotFoundError`, `FactValidationError`, `Facts`, `Families`, `FamilyError`, `FamilyNotFoundError`, `FamilyValidationError`, `IndividualError`, `IndividualNotFoundError`, `IndividualValidationError`, `Individuals`, `LocationError`, `LocationHierarchyError`, `LocationNotFoundError`, `Locations`, `OrganizationError`, `OrganizationHierarchyError`, `OrganizationNotFoundError`, `OrganizationValidationError`, `Organizations`, `SiteError`, `SiteNotFoundError`, `SiteValidationError`, `Sites`, `facts`, `families`, `individuals`, `locations`, `organizations`, `sites`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: c67f3d5cffdc753f -->
+<!-- gdrm-hash: 4cd9e0105b03abd9 -->

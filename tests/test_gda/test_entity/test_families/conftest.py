@@ -1,7 +1,11 @@
 """Path: tests/test_gda/test_entity/test_families/conftest.py
 
 Shared directory-scoped test fixtures for gda.entity.families test suites.
-Inherits mock_individuals_collection from tests/test_gda/test_entity/conftest.py.
+
+Operational Role:
+    Provides synthetic Family factory and active/tombstoned fixtures. Inherits
+    valid_audit and fixed_utc_timestamp from tests/test_gda/conftest.py and
+    mock_individuals_collection from tests/test_gda/test_entity/conftest.py.
 """
 
 from __future__ import annotations
@@ -19,11 +23,17 @@ from gda.model.base.family import ChildLink, FamilyUnion
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.family import Family
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
+
+__all__ = [
+    "active_family",
+    "make_family",
+    "tombstoned_family",
+]
 
 
 @pytest.fixture
-def make_family() -> Callable[..., Family]:
+def make_family(valid_audit: AuditStamp) -> Callable[..., Family]:
     """Factory fixture building validated Family entities with sensible defaults."""
 
     def _factory(
@@ -35,8 +45,6 @@ def make_family() -> Callable[..., Family]:
         tombstone: Tombstone[FamilyID] | None = None,
         **kwargs: Any,
     ) -> Family:
-        now = IsoTimestamp("2026-11-15T12:00:00Z")
-        audit = AuditStamp(created_at=now, updated_at=now)
         urn = canonical_urn or f"urn:gda:fam:unit_{family_id.lower().replace('-', '_')}"
         default_partners = partner_ids if partner_ids is not None else ["IND-000001", "IND-000002"]
         default_children = (
@@ -51,7 +59,7 @@ def make_family() -> Callable[..., Family]:
             partner_ids=default_partners,
             children=default_children,
             union=default_union,
-            audit=audit,
+            audit=valid_audit,
             tombstone=tombstone or Tombstone[FamilyID](),
             **kwargs,
         )
@@ -66,8 +74,10 @@ def active_family(make_family: Callable[..., Family]) -> Family:
 
 
 @pytest.fixture
-def tombstoned_family(make_family: Callable[..., Family]) -> Family:
+def tombstoned_family(
+    make_family: Callable[..., Family],
+    fixed_utc_timestamp: IsoTimestamp,
+) -> Family:
     """Return a default retired Family entity."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-    tomb = Tombstone[FamilyID]().retire(timestamp=now)
+    tomb = Tombstone[FamilyID]().retire(timestamp=fixed_utc_timestamp)
     return make_family("FAM-000002", tombstone=tomb)

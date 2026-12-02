@@ -5,7 +5,8 @@ Authoritative site validation, URN pattern verification, and relational diagnost
 Operational Role:
     Provides deterministic verification of Site URN structure, physical address,
     foreign key alignment with governing Location entities, and collection-level
-    index and graveyard lifecycle synchronization.
+    index and graveyard lifecycle synchronization via shared gda.entity._validation
+    helpers.
 """
 
 from __future__ import annotations
@@ -13,17 +14,25 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from gda.core.enums.core import SmartIDPrefix
 from gda.core.enums.site import SiteType
 from gda.core.logging import GDALogger
 from gda.core.types import ENTITY_URN_REGEXES
+from gda.entity._validation import (
+    validate_bucket_index,
+    validate_collection_tombstones_base,
+    validate_urn_index,
+    validate_urn_pattern,
+)
 from gda.entity.sites.errors import SiteValidationError
 from gda.model.entity.site import Site
+from gda.util.id import smart
 
 if TYPE_CHECKING:
     from gda.entity.locations.collection import Locations
     from gda.entity.sites.collection import Sites
 
-__version__ = "1.0.0+build.9"
+__version__ = "1.0.0+build.10"
 
 __all__ = [
     "valid_collection_all",
@@ -40,25 +49,19 @@ _logger = GDALogger(__name__)
 _SITE_URN_PATTERN: re.Pattern[str] = ENTITY_URN_REGEXES["SID"]
 
 
+# ==============================================================================
+# 1. ENTITY-LEVEL VALIDATORS
+# ==============================================================================
+
+
 def valid_urn(urn: str) -> bool:
     """Validate that an individual URN conforms to the canonical site URN pattern."""
-    clean_urn = urn.strip() if urn else ""
-    if not clean_urn or not _SITE_URN_PATTERN.match(clean_urn):
-        raise SiteValidationError(
-            f"Invalid canonical_urn format: '{clean_urn}'. "
-            "Must match 'urn:gda:site:<namespace>' with lowercase alphanumeric, underscore, "
-            "hyphen, and colon tokens.",
-            details={"urn": clean_urn},
-        )
-
-    raw_tokens = clean_urn.removeprefix("urn:gda:site:").split(":")
-    if any(not tok for tok in raw_tokens):
-        raise SiteValidationError(
-            f"Invalid canonical_urn format: '{clean_urn}'. Contains empty or adjacent delimiters.",
-            details={"urn": clean_urn},
-        )
-
-    return True
+    return validate_urn_pattern(
+        urn,
+        pattern=_SITE_URN_PATTERN,
+        prefix="urn:gda:site:",
+        error_cls=SiteValidationError,
+    )
 
 
 def valid_site_address(site: Site) -> bool:
@@ -92,6 +95,11 @@ def valid_site(site: Site) -> bool:
     return True
 
 
+# ==============================================================================
+# 2. COLLECTION-LEVEL RELATIONAL & INDEX DIAGNOSTICS
+# ==============================================================================
+
+
 def valid_collection_locations(
     collection: Sites,
     locations_collection: Locations | None = None,
@@ -101,15 +109,11 @@ def valid_collection_locations(
 
     for site in collection:
         loc_id = site.location_id
-        if not loc_id or not str(loc_id).startswith("LOC-"):
+        if not loc_id or not smart.verify(str(loc_id), prefix=SmartIDPrefix.LOC):
             errors.append(f"Site '{site.id}' has invalid LocationID reference: '{loc_id}'.")
             continue
-
-        if locations_collection is not None:
-            if loc_id not in locations_collection:
-                errors.append(
-                    f"Site '{site.id}' references missing or tombstoned Location '{loc_id}'."
-                )
+        if locations_collection is not None and loc_id not in locations_collection:
+            errors.append(f"Site '{site.id}' references missing or tombstoned Location '{loc_id}'.")
 
     if errors:
         for err in errors:
@@ -120,68 +124,42 @@ def valid_collection_locations(
 
 def valid_collection_tombstones(collection: Sites) -> bool:
     """Validate tombstone references and detect circular or dangling supersession links."""
-    errors: list[str] = []
-    all_sites = {s.id: s for s in collection.iter_all()}
-
-    for site in collection.iter_all():
-        if not site.tombstone.is_deprecated:
-            continue
-
-        sup_id = site.tombstone.superseded_by
-        if sup_id is not None:
-            if sup_id == site.id:
-                errors.append(f"Tombstoned site '{site.id}' cannot supersede itself.")
-            elif sup_id not in all_sites:
-                errors.append(f"Tombstoned site '{site.id}' superseded by missing site '{sup_id}'.")
-            else:
-                target = all_sites[sup_id]
-                if target.tombstone.is_deprecated:
-                    errors.append(
-                        f"Tombstoned site '{site.id}' superseded by another tombstoned site '{sup_id}'."
-                    )
-
-    if errors:
-        for err in errors:
-            _logger.error(f"Site Tombstone Verification Error: {err}")
-        return False
-    return True
+    return validate_collection_tombstones_base(
+        collection,
+        entity_label="site",
+        logger=_logger,
+        log_prefix="Site Tombstone Verification Error",
+    )
 
 
 def valid_collection_indexes(collection: Sites) -> bool:
     """Validate synchronization between internal registry and secondary lookup indexes."""
     errors: list[str] = []
-
-    for site in collection:
-        if site.canonical_urn not in collection._urn_index:
-            errors.append(f"Canonical URN '{site.canonical_urn}' missing from URN index.")
-        elif collection._urn_index[site.canonical_urn] != site.id:
-            errors.append(f"URN index mismatch for '{site.canonical_urn}'.")
-
-        for alias in site.aliases:
-            c_alias = alias.strip().lower()
-            if (
-                c_alias not in collection._alias_index
-                or site.id not in collection._alias_index[c_alias]
-            ):
-                errors.append(f"Alias '{alias}' for site '{site.id}' missing from alias index.")
-
-        if site.location_id not in collection._location_index:
-            errors.append(f"LocationID '{site.location_id}' missing from location index.")
-        elif site.id not in collection._location_index[site.location_id]:
-            errors.append(
-                f"Site '{site.id}' missing from location index bucket for '{site.location_id}'."
-            )
-
-        if site.category not in collection._category_index:
-            errors.append(f"Category '{site.category}' missing from category index.")
-        elif site.id not in collection._category_index[site.category]:
-            errors.append(
-                f"Site '{site.id}' missing from category index bucket for '{site.category}'."
-            )
-
-    for site_id in collection._urn_index.values():
-        if site_id not in collection._registry:
-            errors.append(f"URN index contains dangling reference to '{site_id}'.")
+    validate_urn_index(collection, errors)
+    validate_bucket_index(
+        collection,
+        collection._alias_index,
+        lambda site: (a.strip().lower() for a in site.aliases),
+        index_label="alias",
+        entity_label="Site",
+        errors=errors,
+    )
+    validate_bucket_index(
+        collection,
+        collection._location_index,
+        lambda site: (site.location_id,),
+        index_label="location",
+        entity_label="Site",
+        errors=errors,
+    )
+    validate_bucket_index(
+        collection,
+        collection._category_index,
+        lambda site: (site.category,),
+        index_label="category",
+        entity_label="Site",
+        errors=errors,
+    )
 
     if errors:
         for err in errors:
@@ -198,5 +176,4 @@ def valid_collection_all(
     loc_ok = valid_collection_locations(collection, locations_collection)
     tomb_ok = valid_collection_tombstones(collection)
     idx_ok = valid_collection_indexes(collection)
-
     return bool(loc_ok and tomb_ok and idx_ok)

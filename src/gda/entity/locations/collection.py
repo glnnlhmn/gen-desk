@@ -5,21 +5,25 @@ Authoritative in-memory collection and relational graph manager for location rec
 Operational Role:
     Acts as the primary domain API facade for creating, querying, tombstoning,
     undeleting, and navigating jurisdictional hierarchies of Location entities.
-    Provides manager-ready graveyard inspection, supersession resolution,
-    category/child/alias lookups, and dirty-entity tracking.
+    Inherits shared registry, URN lookup, graveyard isolation, supersession
+    resolution, and atomic evolve() from BaseEntityCollection.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterator
 from pathlib import Path
 
 from gda.core.dates import utc_now_iso
 from gda.core.enums.core import SmartIDPrefix
 from gda.core.enums.location import JurisdictionCategory
 from gda.core.errors import ModelFormatError
-from gda.core.introspectable import IntrospectableMixin
+from gda.entity._base import (
+    BaseEntityCollection,
+    active_entities_for_ids,
+    sync_multi_bucket,
+    sync_single_bucket,
+)
 from gda.entity.locations.errors import LocationNotFoundError
 from gda.entity.locations.util import (
     build_jurisdiction_hierarchy,
@@ -37,27 +41,29 @@ from gda.model.base.name import NameThing
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.location import Location
-from gda.util.id import smart
 from gda.util.text import clean_string, slugify
 
-__version__ = "1.0.0+build.43"
+__version__ = "1.0.0+build.44"
 
 __all__ = [
     "Locations",
 ]
 
 
-class Locations(IntrospectableMixin):
+class Locations(BaseEntityCollection[Location, LocationID]):
     """Authoritative in-memory collection and relational graph for location entities."""
+
+    _ID_CLS = LocationID
+    _ID_PREFIX = SmartIDPrefix.LOC
+    _NOT_FOUND_ERROR = LocationNotFoundError
+    _ENTITY_LABEL = "Location"
 
     def __init__(self, locations: list[Location] | None = None) -> None:
         """Initialize location registry and secondary URN, alias, category, and parent indexes."""
-        self._registry: dict[LocationID, Location] = {}
-        self._urn_index: dict[str, LocationID] = {}
+        super().__init__()
         self._alias_index: dict[str, set[LocationID]] = defaultdict(set)
         self._category_index: dict[JurisdictionCategory, set[LocationID]] = defaultdict(set)
         self._parent_index: dict[LocationID, set[LocationID]] = defaultdict(set)
-        self._is_dirty: bool = False
 
         if locations:
             for loc in locations:
@@ -70,96 +76,6 @@ class Locations(IntrospectableMixin):
         load_from_db(instance)
         return instance
 
-    @property
-    def is_dirty(self) -> bool:
-        """Indicate whether the in-memory collection contains unpersisted changes."""
-        return self._is_dirty
-
-    def mark_clean(self) -> None:
-        """Reset dirty state flag on collection and all registered entities."""
-        self._is_dirty = False
-        for loc_id, loc in list(self._registry.items()):
-            if loc.is_dirty:
-                self._registry[loc_id] = loc.mark_clean()
-
-    def dirty_entities(self) -> list[Location]:
-        """Return all registered locations currently marked dirty in memory."""
-        return [loc for loc in self._registry.values() if loc.is_dirty]
-
-    def __len__(self) -> int:
-        """Return the count of active (non-tombstoned) locations in the collection."""
-        return sum(1 for loc in self._registry.values() if not loc.tombstone.is_deprecated)
-
-    def __iter__(self) -> Iterator[Location]:
-        """Iterate over active (non-tombstoned) locations in the collection."""
-        for loc in self._registry.values():
-            if not loc.tombstone.is_deprecated:
-                yield loc
-
-    def iter_all(self) -> Iterator[Location]:
-        """Iterate over all locations, including tombstoned records."""
-        yield from self._registry.values()
-
-    def _resolve_id(self, item: LocationID | str) -> LocationID | None:
-        """Resolve a LocationID, string ID, or canonical URN into a LocationID if registered."""
-        if isinstance(item, LocationID):
-            return item if item in self._registry else None
-        if isinstance(item, str):
-            token = item.strip()
-            if smart.verify(token, prefix=SmartIDPrefix.LOC):
-                cand = LocationID(token)
-                return cand if cand in self._registry else None
-            urn_cand = self._urn_index.get(token)
-            return urn_cand if urn_cand and urn_cand in self._registry else None
-        return None
-
-    def __contains__(self, item: LocationID | str) -> bool:
-        """Check if an active location exists by LocationID, string ID, or canonical URN."""
-        loc_id = self._resolve_id(item)
-        return loc_id is not None and not self._registry[loc_id].tombstone.is_deprecated
-
-    def __getitem__(self, item: LocationID | str) -> Location:
-        """Retrieve an active location by LocationID, string ID, or canonical URN."""
-        loc_id = self._resolve_id(item)
-        if not loc_id:
-            raise LocationNotFoundError(f"Location not found: {item}")
-
-        loc = self._registry[loc_id]
-        if loc.tombstone.is_deprecated:
-            raise LocationNotFoundError(f"Location has been tombstoned: {item}")
-        return loc
-
-    def get(self, item: LocationID | str, default: Location | None = None) -> Location | None:
-        """Retrieve an active location by identifier, returning default if absent."""
-        try:
-            return self[item]
-        except LocationNotFoundError:
-            return default
-
-    def get_any(
-        self,
-        item: LocationID | str,
-        default: Location | None = None,
-    ) -> Location | None:
-        """Retrieve a location by ID or URN regardless of whether it is active or tombstoned."""
-        loc_id = self._resolve_id(item)
-        return self._registry[loc_id] if loc_id is not None else default
-
-    def find_tombstoned(self) -> list[Location]:
-        """Return all retired (tombstoned) locations in the graveyard."""
-        return [loc for loc in self._registry.values() if loc.tombstone.is_deprecated]
-
-    def resolve_active(self, item: LocationID | str) -> Location | None:
-        """Follow superseded_by chains from an identifier to its current active Location."""
-        curr = self.get_any(item)
-        seen: set[LocationID] = set()
-        while curr is not None and curr.tombstone.is_deprecated:
-            if curr.id in seen or curr.tombstone.superseded_by is None:
-                return None
-            seen.add(curr.id)
-            curr = self._registry.get(curr.tombstone.superseded_by)
-        return curr
-
     def add(self, location: Location) -> None:
         """Add a location entity to registry and update lookup indexes."""
         if not isinstance(location, Location):
@@ -171,7 +87,6 @@ class Locations(IntrospectableMixin):
 
         if location.parent_id is not None:
             self._parent_index[location.parent_id].add(location.id)
-
         for alias in location.aliases:
             self._alias_index[alias.lower()].add(location.id)
 
@@ -189,28 +104,17 @@ class Locations(IntrospectableMixin):
             )
 
         old_loc = self._registry[target_id]
-
-        new_aliases = {a.lower() for a in location.aliases}
-        for old_alias in old_loc.aliases:
-            key = old_alias.lower()
-            if key not in new_aliases and key in self._alias_index:
-                self._alias_index[key].discard(target_id)
-                if not self._alias_index[key]:
-                    del self._alias_index[key]
-
         if old_loc.canonical_urn != location.canonical_urn:
             self._urn_index.pop(old_loc.canonical_urn, None)
 
-        if old_loc.category != location.category:
-            self._category_index[old_loc.category].discard(target_id)
-            if not self._category_index[old_loc.category]:
-                del self._category_index[old_loc.category]
-
-        if old_loc.parent_id is not None and old_loc.parent_id != location.parent_id:
-            self._parent_index[old_loc.parent_id].discard(target_id)
-            if not self._parent_index[old_loc.parent_id]:
-                del self._parent_index[old_loc.parent_id]
-
+        sync_multi_bucket(
+            self._alias_index,
+            (a.lower() for a in old_loc.aliases),
+            (a.lower() for a in location.aliases),
+            target_id,
+        )
+        sync_single_bucket(self._category_index, old_loc.category, location.category, target_id)
+        sync_single_bucket(self._parent_index, old_loc.parent_id, location.parent_id, target_id)
         self.add(location)
 
     def soft_delete(
@@ -240,12 +144,9 @@ class Locations(IntrospectableMixin):
         cleaned = clean_string(alias)
         if not cleaned:
             return []
-        loc_ids = self._alias_index.get(cleaned.lower(), set())
-        return [
-            self._registry[lid]
-            for lid in loc_ids
-            if lid in self._registry and not self._registry[lid].tombstone.is_deprecated
-        ]
+        return active_entities_for_ids(
+            self._registry, self._alias_index.get(cleaned.lower(), set())
+        )
 
     def find_by_category(self, category: JurisdictionCategory | str) -> list[Location]:
         """Query all active locations matching a specific jurisdiction category."""
@@ -254,22 +155,12 @@ class Locations(IntrospectableMixin):
             if isinstance(category, JurisdictionCategory)
             else JurisdictionCategory(category)
         )
-        loc_ids = self._category_index.get(cat, set())
-        return [
-            self._registry[lid]
-            for lid in loc_ids
-            if lid in self._registry and not self._registry[lid].tombstone.is_deprecated
-        ]
+        return active_entities_for_ids(self._registry, self._category_index.get(cat, set()))
 
     def find_children(self, parent_id: LocationID | str) -> list[Location]:
         """Query all active direct child locations of a parent jurisdiction."""
         p_id = parent_id if isinstance(parent_id, LocationID) else LocationID(parent_id)
-        loc_ids = self._parent_index.get(p_id, set())
-        return [
-            self._registry[lid]
-            for lid in loc_ids
-            if lid in self._registry and not self._registry[lid].tombstone.is_deprecated
-        ]
+        return active_entities_for_ids(self._registry, self._parent_index.get(p_id, set()))
 
     def load_from_db(self) -> int:
         """Populate this collection directly from SQLite via util helper."""
@@ -322,25 +213,19 @@ class Locations(IntrospectableMixin):
             parent_loc_id = parent_loc.id
             parent_urn = parent_loc.canonical_urn
 
-        segment = slugify(cleaned_name, delimiter="_")
-        canonical_urn = f"{parent_urn}:{segment}"
-
-        next_num = smart.max(str(k) for k in self._registry.keys()) + 1
-        loc_id = LocationID(smart.format(SmartIDPrefix.LOC, next_num))
-
+        canonical_urn = f"{parent_urn}:{slugify(cleaned_name, delimiter='_')}"
+        loc_id = self.next_smart_id()
         now = IsoTimestamp(utc_now_iso())
-        audit = AuditStamp(created_at=now, updated_at=now)
 
         name_obj = NameThing.create(raw=cleaned_name, canonical=cleaned_name)
-        if alternate_names:
-            for alt in alternate_names:
-                c = clean_string(alt)
-                if c:
-                    name_obj = name_obj.add_alias(c)
+        for alt in alternate_names or ():
+            cleaned_alt = clean_string(alt)
+            if cleaned_alt:
+                name_obj = name_obj.add_alias(cleaned_alt)
 
         location = Location.create(
             location_id=loc_id,
-            audit=audit,
+            audit=AuditStamp(created_at=now, updated_at=now),
             name=name_obj,
             category=category,
             canonical_urn=canonical_urn,
@@ -350,7 +235,6 @@ class Locations(IntrospectableMixin):
             is_unincorporated=is_unincorporated,
             tombstone=Tombstone[LocationID](),
         )
-
         self.add(location)
         return location
 

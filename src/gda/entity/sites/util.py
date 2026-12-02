@@ -5,7 +5,8 @@ Site persistence, graveyard lifecycle operations, and serialization routines.
 Operational Role:
     Provides collection-level site persistence routines using SiteRowMapper,
     import/export routines operating on formatted JSON payloads, and safe
-    tombstone/undelete lifecycle operators on Sites collection instances.
+    tombstone/undelete lifecycle operators delegating baseline checks to
+    gda.entity._lifecycle.
 """
 
 from __future__ import annotations
@@ -16,6 +17,13 @@ from typing import TYPE_CHECKING, Any
 from gda.core.dates import utc_now_iso
 from gda.core.enums.site import SiteType
 from gda.core.enums.vital import HistoricNameType
+from gda.core.errors import ModelError
+from gda.entity._lifecycle import (
+    can_tombstone_base,
+    can_undelete_base,
+    execute_tombstone,
+    execute_undelete,
+)
 from gda.entity.sites.errors import SiteValidationError
 from gda.io.json import GDAJsonIO
 from gda.model.atom.date import IsoTimestamp
@@ -28,14 +36,13 @@ from gda.model.base.name import NameThing
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.site import Site
-from gda.util.text import clean_string
 
 if TYPE_CHECKING:
     from gda.db.session import DatabaseSessionManager
     from gda.entity.locations.collection import Locations
     from gda.entity.sites.collection import Sites
 
-__version__ = "1.0.0+build.18"
+__version__ = "1.0.0+build.19"
 
 __all__ = [
     "can_tombstone",
@@ -49,11 +56,14 @@ __all__ = [
 ]
 
 
+# ==============================================================================
+# 1. TEMPORAL & GEOSPATIAL DESERIALIZATION HELPERS
+# ==============================================================================
+
+
 def _parse_event_date(val: Any) -> EventDate | None:
     """Resolve an incoming raw value to an EventDate or None."""
-    if val is None:
-        return None
-    if isinstance(val, EventDate):
+    if val is None or isinstance(val, EventDate):
         return val
     if isinstance(val, dict):
         return EventDate.from_dict(val)
@@ -66,33 +76,24 @@ def _parse_time_period(raw: Any) -> TimePeriod | None:
         return raw
     if not isinstance(raw, dict):
         return None
-
     start_obj = _parse_event_date(raw.get("start_date"))
     end_obj = _parse_event_date(raw.get("end_date"))
-
     if start_obj is None and end_obj is None:
         return None
-
     return TimePeriod(start_date=start_obj, end_date=end_obj)
 
 
 def _parse_coordinates(raw: Any) -> Coordinates | None:
     """Safely deserialize raw dictionary representation into Coordinates."""
-    if raw is None:
-        return None
-    if isinstance(raw, Coordinates):
+    if raw is None or isinstance(raw, Coordinates):
         return raw
     if not isinstance(raw, dict):
         return None
-
-    lat_val = raw.get("latitude")
-    lon_val = raw.get("longitude")
-    if lat_val is None or lon_val is None:
+    if raw.get("latitude") is None or raw.get("longitude") is None:
         return None
-
     try:
         return Coordinates.from_dict(raw)
-    except Exception:
+    except (ModelError, TypeError, ValueError):
         return None
 
 
@@ -106,33 +107,24 @@ def _export_coordinates(site: Site) -> dict[str, float] | None:
     }
 
 
+# ==============================================================================
+# 2. GRAVEYARD LIFECYCLE OPERATORS
+# ==============================================================================
+
+
 def can_tombstone(
     collection: Sites,
     site_id: SiteID | str,
     superseded_by: SiteID | str | None = None,
 ) -> tuple[bool, str | None]:
     """Verify whether a site can be safely retired without violating integrity."""
-    target_id = SiteID(str(site_id))
-    target = collection._registry.get(target_id)
-    if not target:
-        return False, f"Site '{target_id}' does not exist in collection."
-
-    if target.tombstone.is_deprecated:
-        return False, f"Site '{target_id}' is already tombstoned."
-
-    if superseded_by:
-        replacement_id = SiteID(str(superseded_by))
-        if replacement_id == target_id:
-            return False, f"Replacement entity '{replacement_id}' cannot be the entity itself."
-
-        replacement = collection._registry.get(replacement_id)
-        if not replacement:
-            return False, f"Replacement entity '{replacement_id}' does not exist in collection."
-
-        if replacement.tombstone.is_deprecated:
-            return False, f"Replacement entity '{replacement_id}' is itself tombstoned."
-
-    return True, None
+    return can_tombstone_base(
+        collection,
+        site_id,
+        id_cls=SiteID,
+        entity_label="Site",
+        superseded_by=superseded_by,
+    )
 
 
 def tombstone_site(
@@ -141,24 +133,17 @@ def tombstone_site(
     reason: str,
     superseded_by: SiteID | str | None = None,
 ) -> Site:
-    """Atomically retire a site entity and update the registry."""
-    ok, error_msg = can_tombstone(
-        collection=collection,
-        site_id=site_id,
+    """Atomically retire a site entity, log reason, and update the registry."""
+    return execute_tombstone(
+        collection,
+        site_id,
+        id_cls=SiteID,
+        reason=reason,
+        error_cls=SiteValidationError,
+        guard_result=can_tombstone(collection, site_id, superseded_by=superseded_by),
         superseded_by=superseded_by,
+        default_error="Cannot tombstone site.",
     )
-    if not ok:
-        raise SiteValidationError(error_msg or "Cannot tombstone site.")
-
-    target_id = SiteID(str(site_id))
-    target = collection._registry[target_id]
-    replacement_id = SiteID(str(superseded_by)) if superseded_by else None
-
-    _ = clean_string(reason)
-    retired = target.deprecate(superseded_by=replacement_id).mark_dirty()
-
-    collection._registry[retired.id] = retired
-    return retired
 
 
 def can_undelete(
@@ -167,22 +152,16 @@ def can_undelete(
     locations_collection: Locations | None = None,
 ) -> tuple[bool, str | None]:
     """Verify whether a tombstoned site can be safely restored to active status."""
-    target_id = SiteID(str(site_id))
-    target = collection._registry.get(target_id)
-    if not target:
-        return False, f"Site '{target_id}' does not exist in collection."
+    ok, err, target = can_undelete_base(collection, site_id, id_cls=SiteID, entity_label="Site")
+    if not ok or target is None:
+        return False, err
 
-    if not target.tombstone.is_deprecated:
-        return False, f"Site '{target_id}' is not tombstoned."
-
-    if locations_collection is not None:
-        if target.location_id not in locations_collection:
-            return (
-                False,
-                f"Cannot undelete site '{target_id}'; governing location "
-                f"'{target.location_id}' is missing or tombstoned.",
-            )
-
+    if locations_collection is not None and target.location_id not in locations_collection:
+        return (
+            False,
+            f"Cannot undelete site '{target.id}'; governing location "
+            f"'{target.location_id}' is missing or tombstoned.",
+        )
     return True, None
 
 
@@ -192,20 +171,24 @@ def undelete_site(
     locations_collection: Locations | None = None,
 ) -> Site:
     """Atomically restore a tombstoned site back to active status."""
-    ok, error_msg = can_undelete(
+    guard_result = can_undelete(
         collection=collection,
         site_id=site_id,
         locations_collection=locations_collection,
     )
-    if not ok:
-        raise SiteValidationError(error_msg or "Cannot undelete site.")
+    return execute_undelete(
+        collection,
+        site_id,
+        id_cls=SiteID,
+        error_cls=SiteValidationError,
+        guard_result=guard_result,
+        default_error="Cannot undelete site.",
+    )
 
-    target_id = SiteID(str(site_id))
-    target = collection._registry[target_id]
 
-    active_site = target.restore().mark_dirty()
-    collection._registry[active_site.id] = active_site
-    return active_site
+# ==============================================================================
+# 3. DATABASE & JSON FILE PERSISTENCE
+# ==============================================================================
 
 
 def load_from_db(
@@ -218,17 +201,13 @@ def load_from_db(
     from gda.db.session import DatabaseSessionManager
 
     session = session_manager or DatabaseSessionManager()
-    schema_mgr = SchemaManager(session_manager=session)
-    schema_mgr.init_db()
-
+    SchemaManager(session_manager=session).init_db()
     mapper = SiteRowMapper()
     loaded_count = 0
 
     with session.get_connection() as conn:
-        cursor = conn.execute("SELECT * FROM sites ORDER BY id")
-        for row in cursor.fetchall():
-            entity = mapper.from_row(row)
-            collection.add(entity)
+        for row in conn.execute("SELECT * FROM sites ORDER BY id").fetchall():
+            collection.add(mapper.from_row(row))
             loaded_count += 1
 
     collection.mark_clean()
@@ -245,9 +224,7 @@ def save_to_db(
     from gda.db.session import DatabaseSessionManager
 
     session = session_manager or DatabaseSessionManager()
-    schema_mgr = SchemaManager(session_manager=session)
-    schema_mgr.init_db()
-
+    SchemaManager(session_manager=session).init_db()
     mapper = SiteRowMapper()
     written = 0
 
@@ -274,11 +251,7 @@ def _append_site_historical_variant(name_obj: NameThing, h: dict[str, Any]) -> N
     h_type = (
         h_type_raw if isinstance(h_type_raw, HistoricNameType) else HistoricNameType(h_type_raw)
     )
-    return name_obj.add_historic_variant(
-        raw=h_raw,
-        name=h_canonical,
-        historic_name_type=h_type,
-    )
+    return name_obj.add_historic_variant(raw=h_raw, name=h_canonical, historic_name_type=h_type)
 
 
 def _parse_imported_site_name(item: dict[str, Any]) -> NameThing:
@@ -298,7 +271,6 @@ def _parse_imported_site_name(item: dict[str, Any]) -> NameThing:
     for alias in item.get("alternate_names") or item.get("aliases") or []:
         if alias not in name_obj.aliases:
             name_obj = name_obj.add_alias(alias)
-
     return name_obj
 
 
@@ -313,8 +285,7 @@ def _parse_imported_site_notes(
             embedded_notes.append(n)
         elif isinstance(n, dict):
             note_dict = dict(n)
-            if "audit" not in note_dict:
-                note_dict["audit"] = default_audit_dict
+            note_dict.setdefault("audit", default_audit_dict)
             embedded_notes.append(Note.from_dict(note_dict))
     return embedded_notes
 
@@ -335,7 +306,6 @@ def import_file(collection: Sites, path: Path | str) -> int:
         raw_addr = item.get("address")
         raw_audit = item.get("audit")
         raw_tomb = item.get("tombstone")
-
         site = Site.create(
             site_id=SiteID(item["id"]),
             audit=(
@@ -382,32 +352,31 @@ def export_file(
             }
             for h in s.name.historic
         ]
-        notes_list = [n.to_dict() for n in s.notes]
-
-        item: dict[str, Any] = {
-            "id": str(s.id),
-            "name": s.name.to_dict(),
-            "category": s.category.value,
-            "canonical_urn": s.canonical_urn,
-            "location_id": str(s.location_id),
-            "is_active": s.is_active,
-            "address": s.address.to_dict() if s.address else None,
-            "coordinates": _export_coordinates(s),
-            "period": (
-                {
-                    "start_date": str(s.period.start_date) if s.period.start_date else None,
-                    "end_date": str(s.period.end_date) if s.period.end_date else None,
-                }
-                if s.period
-                else None
-            ),
-            "alternate_names": list(s.aliases),
-            "historical_names": hist_list,
-            "notes": notes_list,
-            "audit": s.audit.to_dict(),
-            "tombstone": s.tombstone.to_dict(),
-        }
-        out_list.append(item)
+        out_list.append(
+            {
+                "id": str(s.id),
+                "name": s.name.to_dict(),
+                "category": s.category.value,
+                "canonical_urn": s.canonical_urn,
+                "location_id": str(s.location_id),
+                "is_active": s.is_active,
+                "address": s.address.to_dict() if s.address else None,
+                "coordinates": _export_coordinates(s),
+                "period": (
+                    {
+                        "start_date": str(s.period.start_date) if s.period.start_date else None,
+                        "end_date": str(s.period.end_date) if s.period.end_date else None,
+                    }
+                    if s.period
+                    else None
+                ),
+                "alternate_names": list(s.aliases),
+                "historical_names": hist_list,
+                "notes": [n.to_dict() for n in s.notes],
+                "audit": s.audit.to_dict(),
+                "tombstone": s.tombstone.to_dict(),
+            }
+        )
 
     payload = {
         "schema_version": "1.0.0",
@@ -415,13 +384,7 @@ def export_file(
         "total_count": len(out_list),
         "sites": out_list,
     }
-
     dest = Path(path)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    GDAJsonIO.write(
-        dest,
-        payload,
-        create_backup=create_backup,
-        backup_dir=backup_dir,
-    )
+    GDAJsonIO.write(dest, payload, create_backup=create_backup, backup_dir=backup_dir)
     return len(out_list)

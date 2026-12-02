@@ -1,8 +1,11 @@
 """Path: tests/test_gda/test_entity/test_individuals/conftest.py
 
 Shared directory-scoped test fixtures for gda.entity.individuals test suites.
-Inherits mock_locations_collection and mock_sites_collection from
-tests/test_gda/test_entity/conftest.py.
+
+Operational Role:
+    Provides synthetic Individual factory and active/tombstoned fixtures.
+    Inherits valid_audit and fixed_utc_timestamp from tests/test_gda/conftest.py
+    and cross-collection mocks from tests/test_gda/test_entity/conftest.py.
 """
 
 from __future__ import annotations
@@ -19,11 +22,17 @@ from gda.model.base.name import NamePerson
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.individual import Individual
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
+
+__all__ = [
+    "active_individual",
+    "make_individual",
+    "tombstoned_individual",
+]
 
 
 @pytest.fixture
-def make_individual() -> Callable[..., Individual]:
+def make_individual(valid_audit: AuditStamp) -> Callable[..., Individual]:
     """Factory fixture building validated Individual entities with sensible defaults."""
 
     def _factory(
@@ -39,8 +48,6 @@ def make_individual() -> Callable[..., Individual]:
         tombstone: Tombstone[IndividualID] | None = None,
         **kwargs: Any,
     ) -> Individual:
-        now = IsoTimestamp("2026-11-15T12:00:00Z")
-        audit = AuditStamp(created_at=now, updated_at=now)
         urn = canonical_urn or f"urn:gda:ind:person_{individual_id.lower().replace('-', '_')}"
         if isinstance(name, str):
             tokens = name.strip().split()
@@ -64,7 +71,7 @@ def make_individual() -> Callable[..., Individual]:
             birth_place_id=birth_place_id,
             death_place_id=death_place_id,
             is_deceased=is_deceased,
-            audit=audit,
+            audit=valid_audit,
             tombstone=tombstone or Tombstone[IndividualID](),
             **kwargs,
         )
@@ -79,8 +86,10 @@ def active_individual(make_individual: Callable[..., Individual]) -> Individual:
 
 
 @pytest.fixture
-def tombstoned_individual(make_individual: Callable[..., Individual]) -> Individual:
+def tombstoned_individual(
+    make_individual: Callable[..., Individual],
+    fixed_utc_timestamp: IsoTimestamp,
+) -> Individual:
     """Return a default retired Individual entity."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-    tomb = Tombstone[IndividualID]().retire(timestamp=now)
+    tomb = Tombstone[IndividualID]().retire(timestamp=fixed_utc_timestamp)
     return make_individual("IND-000002", tombstone=tomb)

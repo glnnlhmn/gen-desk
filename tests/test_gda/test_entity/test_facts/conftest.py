@@ -1,9 +1,11 @@
 """Path: tests/test_gda/test_entity/test_facts/conftest.py
 
 Shared directory-scoped test fixtures for gda.entity.facts test suites.
-Inherits mock_locations_collection, mock_sites_collection,
-mock_individuals_collection, and mock_families_collection from
-tests/test_gda/test_entity/conftest.py.
+
+Operational Role:
+    Provides synthetic Fact factory and active/tombstoned fixtures. Inherits
+    valid_audit and fixed_utc_timestamp from tests/test_gda/conftest.py and
+    cross-collection mocks from tests/test_gda/test_entity/conftest.py.
 """
 
 from __future__ import annotations
@@ -20,11 +22,17 @@ from gda.model.base.audit import AuditStamp
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.fact import Fact, FactParticipant
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
+
+__all__ = [
+    "active_fact",
+    "make_fact",
+    "tombstoned_fact",
+]
 
 
 @pytest.fixture
-def make_fact() -> Callable[..., Fact]:
+def make_fact(valid_audit: AuditStamp) -> Callable[..., Fact]:
     """Factory fixture building validated Fact entities with sensible defaults."""
 
     def _factory(
@@ -40,8 +48,6 @@ def make_fact() -> Callable[..., Fact]:
         tombstone: Tombstone[FactID] | None = None,
         **kwargs: Any,
     ) -> Fact:
-        now = IsoTimestamp("2026-11-15T12:00:00Z")
-        audit = AuditStamp(created_at=now, updated_at=now)
         urn = canonical_urn or f"urn:gda:fact:event_{fact_id.lower().replace('-', '_')}"
         default_participants = (
             participants
@@ -58,7 +64,7 @@ def make_fact() -> Callable[..., Fact]:
             location_id=LocationID(location_id) if location_id else None,
             site_id=SiteID(site_id) if site_id else None,
             participants=default_participants,
-            audit=audit,
+            audit=valid_audit,
             tombstone=tombstone or Tombstone[FactID](),
             **kwargs,
         )
@@ -73,8 +79,10 @@ def active_fact(make_fact: Callable[..., Fact]) -> Fact:
 
 
 @pytest.fixture
-def tombstoned_fact(make_fact: Callable[..., Fact]) -> Fact:
+def tombstoned_fact(
+    make_fact: Callable[..., Fact],
+    fixed_utc_timestamp: IsoTimestamp,
+) -> Fact:
     """Return a default retired Fact entity."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-    tomb = Tombstone[FactID]().retire(timestamp=now)
+    tomb = Tombstone[FactID]().retire(timestamp=fixed_utc_timestamp)
     return make_fact("FID-000002", tombstone=tomb)

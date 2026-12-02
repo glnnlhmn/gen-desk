@@ -304,7 +304,7 @@ quality_gate = "100.00% Statement & Branch Coverage"
 [[packages]]
 path = "src/gda/entity"
 title = "Domain Entity Collection Managers & Relational Authorities (src/gda/entity)"
-role = "Top-level package facade uniting the six in-memory domain entity collection managers (Facts, Families, Individuals, Locations, Organizations, Sites), relational validators, graveyard lifecycle operators, and persistence gateways."
+role = "Top-level package facade uniting the shared BaseEntityCollection foundation (_base, _lifecycle, _validation) with atomic evolve() updates and the six in-memory domain entity collection managers (Facts, Families, Individuals, Locations, Organizations, Sites)."
 test_path = "tests/test_gda/test_entity"
 quality_gate = "100.00% Statement & Branch Coverage"
 

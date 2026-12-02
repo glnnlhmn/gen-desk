@@ -5,26 +5,36 @@ Authoritative family validation, URN verification, and relational diagnostics.
 Operational Role:
     Provides deterministic verification of Family URN structure, spousal and
     filial invariants, optional foreign key alignment with governing Individual
-    entities, and collection-level index and graveyard lifecycle synchronization.
+    entities, and collection-level index and graveyard lifecycle synchronization
+    via shared gda.entity._validation helpers.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
+from gda.core.enums.core import SmartIDPrefix
 from gda.core.logging import GDALogger
 from gda.core.types import ENTITY_URN_REGEXES
+from gda.entity._validation import (
+    validate_bucket_index,
+    validate_collection_tombstones_base,
+    validate_urn_index,
+    validate_urn_pattern,
+)
 from gda.entity.families.errors import FamilyValidationError
-from gda.model.atom.id import IndividualID
+from gda.model.atom.id import FamilyID, IndividualID
 from gda.model.base.family import ChildLink, FamilyUnion
 from gda.model.entity.family import Family
+from gda.util.id import smart
 
 if TYPE_CHECKING:
     from gda.entity.families.collection import Families
     from gda.entity.individuals.collection import Individuals
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.4"
 
 __all__ = [
     "valid_collection_all",
@@ -40,25 +50,19 @@ _logger = GDALogger(__name__)
 _FAMILY_URN_PATTERN: re.Pattern[str] = ENTITY_URN_REGEXES["FAM"]
 
 
+# ==============================================================================
+# 1. ENTITY-LEVEL VALIDATORS
+# ==============================================================================
+
+
 def valid_urn(urn: str) -> bool:
     """Validate that an individual URN conforms to the canonical family URN pattern."""
-    clean_urn = urn.strip() if urn else ""
-    if not clean_urn or not _FAMILY_URN_PATTERN.match(clean_urn):
-        raise FamilyValidationError(
-            f"Invalid canonical_urn format: '{clean_urn}'. "
-            "Must match 'urn:gda:fam:<namespace>' with lowercase alphanumeric, underscore, "
-            "hyphen, and colon tokens.",
-            details={"urn": clean_urn},
-        )
-
-    raw_tokens = clean_urn.removeprefix("urn:gda:fam:").split(":")
-    if any(not tok for tok in raw_tokens):
-        raise FamilyValidationError(
-            f"Invalid canonical_urn format: '{clean_urn}'. Contains empty or adjacent delimiters.",
-            details={"urn": clean_urn},
-        )
-
-    return True
+    return validate_urn_pattern(
+        urn,
+        pattern=_FAMILY_URN_PATTERN,
+        prefix="urn:gda:fam:",
+        error_cls=FamilyValidationError,
+    )
 
 
 def valid_family(fam: Family) -> bool:
@@ -95,6 +99,30 @@ def valid_family(fam: Family) -> bool:
     return True
 
 
+# ==============================================================================
+# 2. COLLECTION-LEVEL RELATIONAL & INDEX DIAGNOSTICS
+# ==============================================================================
+
+
+def _check_individual_refs(
+    fam_id: FamilyID,
+    ids: Iterable[IndividualID],
+    role_label: str,
+    individuals_collection: Individuals | None,
+    errors: list[str],
+) -> None:
+    """Verify a sequence of partner or child IndividualIDs against active Individuals."""
+    for ind_id in ids:
+        if not smart.verify(str(ind_id), prefix=SmartIDPrefix.IND):
+            errors.append(
+                f"Family '{fam_id}' has invalid {role_label} IndividualID reference: '{ind_id}'."
+            )
+        elif individuals_collection is not None and ind_id not in individuals_collection:
+            errors.append(
+                f"Family '{fam_id}' references missing or tombstoned {role_label} Individual '{ind_id}'."
+            )
+
+
 def valid_collection_references(
     collection: Families,
     individuals_collection: Individuals | None = None,
@@ -103,25 +131,8 @@ def valid_collection_references(
     errors: list[str] = []
 
     for fam in collection:
-        for pid in fam.partner_ids:
-            if not str(pid).startswith("IND-"):
-                errors.append(
-                    f"Family '{fam.id}' has invalid partner IndividualID reference: '{pid}'."
-                )
-            elif individuals_collection is not None and pid not in individuals_collection:
-                errors.append(
-                    f"Family '{fam.id}' references missing or tombstoned partner Individual '{pid}'."
-                )
-
-        for cid in fam.child_ids:
-            if not str(cid).startswith("IND-"):
-                errors.append(
-                    f"Family '{fam.id}' has invalid child IndividualID reference: '{cid}'."
-                )
-            elif individuals_collection is not None and cid not in individuals_collection:
-                errors.append(
-                    f"Family '{fam.id}' references missing or tombstoned child Individual '{cid}'."
-                )
+        _check_individual_refs(fam.id, fam.partner_ids, "partner", individuals_collection, errors)
+        _check_individual_refs(fam.id, fam.child_ids, "child", individuals_collection, errors)
 
     if errors:
         for err in errors:
@@ -132,67 +143,42 @@ def valid_collection_references(
 
 def valid_collection_tombstones(collection: Families) -> bool:
     """Validate tombstone references and detect self, dangling, or deprecated supersession links."""
-    errors: list[str] = []
-    all_fams = {f.id: f for f in collection.iter_all()}
-
-    for fam in collection.iter_all():
-        if not fam.tombstone.is_deprecated:
-            continue
-
-        sup_id = fam.tombstone.superseded_by
-        if sup_id is not None:
-            if sup_id == fam.id:
-                errors.append(f"Tombstoned family '{fam.id}' cannot supersede itself.")
-            elif sup_id not in all_fams:
-                errors.append(
-                    f"Tombstoned family '{fam.id}' superseded by missing family '{sup_id}'."
-                )
-            else:
-                target = all_fams[sup_id]
-                if target.tombstone.is_deprecated:
-                    errors.append(
-                        f"Tombstoned family '{fam.id}' superseded by another tombstoned family '{sup_id}'."
-                    )
-
-    if errors:
-        for err in errors:
-            _logger.error(f"Family Tombstone Verification Error: {err}")
-        return False
-    return True
+    return validate_collection_tombstones_base(
+        collection,
+        entity_label="family",
+        logger=_logger,
+        log_prefix="Family Tombstone Verification Error",
+    )
 
 
 def valid_collection_indexes(collection: Families) -> bool:
     """Validate synchronization between internal registry and secondary lookup indexes."""
     errors: list[str] = []
-
-    for fam in collection:
-        if fam.canonical_urn not in collection._urn_index:
-            errors.append(f"Canonical URN '{fam.canonical_urn}' missing from URN index.")
-        elif collection._urn_index[fam.canonical_urn] != fam.id:
-            errors.append(f"URN index mismatch for '{fam.canonical_urn}'.")
-
-        if fam.union_type not in collection._union_type_index:
-            errors.append(f"UnionType '{fam.union_type}' missing from union_type index.")
-        elif fam.id not in collection._union_type_index[fam.union_type]:
-            errors.append(
-                f"Family '{fam.id}' missing from union_type index bucket for '{fam.union_type}'."
-            )
-
-        for pid in fam.partner_ids:
-            if pid not in collection._partner_index:
-                errors.append(f"Partner '{pid}' missing from partner index.")
-            elif fam.id not in collection._partner_index[pid]:
-                errors.append(f"Family '{fam.id}' missing from partner index bucket for '{pid}'.")
-
-        for cid in fam.child_ids:
-            if cid not in collection._child_index:
-                errors.append(f"Child '{cid}' missing from child index.")
-            elif fam.id not in collection._child_index[cid]:
-                errors.append(f"Family '{fam.id}' missing from child index bucket for '{cid}'.")
-
-    for fam_id in collection._urn_index.values():
-        if fam_id not in collection._registry:
-            errors.append(f"URN index contains dangling reference to '{fam_id}'.")
+    validate_urn_index(collection, errors)
+    validate_bucket_index(
+        collection,
+        collection._union_type_index,
+        lambda fam: (fam.union_type,),
+        index_label="union_type",
+        entity_label="Family",
+        errors=errors,
+    )
+    validate_bucket_index(
+        collection,
+        collection._partner_index,
+        lambda fam: fam.partner_ids,
+        index_label="partner",
+        entity_label="Family",
+        errors=errors,
+    )
+    validate_bucket_index(
+        collection,
+        collection._child_index,
+        lambda fam: fam.child_ids,
+        index_label="child",
+        entity_label="Family",
+        errors=errors,
+    )
 
     if errors:
         for err in errors:
@@ -212,5 +198,4 @@ def valid_collection_all(
     )
     tomb_ok = valid_collection_tombstones(collection)
     idx_ok = valid_collection_indexes(collection)
-
     return bool(ref_ok and tomb_ok and idx_ok)

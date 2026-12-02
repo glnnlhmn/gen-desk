@@ -1,8 +1,11 @@
 """Path: tests/test_gda/test_entity/test_organizations/conftest.py
 
 Shared directory-scoped test fixtures for gda.entity.organizations test suites.
-Inherits mock_locations_collection and mock_sites_collection from
-tests/test_gda/test_entity/conftest.py.
+
+Operational Role:
+    Provides synthetic Organization factory and active/tombstoned fixtures.
+    Inherits valid_audit and fixed_utc_timestamp from tests/test_gda/conftest.py
+    and cross-collection mocks from tests/test_gda/test_entity/conftest.py.
 """
 
 from __future__ import annotations
@@ -20,11 +23,17 @@ from gda.model.base.name import NameThing
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.organization import Organization
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
+
+__all__ = [
+    "active_organization",
+    "make_organization",
+    "tombstoned_organization",
+]
 
 
 @pytest.fixture
-def make_organization() -> Callable[..., Organization]:
+def make_organization(valid_audit: AuditStamp) -> Callable[..., Organization]:
     """Factory fixture building validated Organization entities with sensible defaults."""
 
     def _factory(
@@ -40,12 +49,10 @@ def make_organization() -> Callable[..., Organization]:
         tombstone: Tombstone[OrganizationID] | None = None,
         **kwargs: Any,
     ) -> Organization:
-        now = IsoTimestamp("2026-11-15T12:00:00Z")
-        audit = AuditStamp(created_at=now, updated_at=now)
         urn = canonical_urn or f"urn:gda:org:us:nh:bow:post_{org_id.lower().replace('-', '_')}"
         return Organization.create(
             org_id=OrganizationID(org_id),
-            audit=audit,
+            audit=valid_audit,
             name=NameThing.create(raw=name, canonical=name),
             category=category,
             canonical_urn=urn,
@@ -68,8 +75,10 @@ def active_organization(make_organization: Callable[..., Organization]) -> Organ
 
 
 @pytest.fixture
-def tombstoned_organization(make_organization: Callable[..., Organization]) -> Organization:
+def tombstoned_organization(
+    make_organization: Callable[..., Organization],
+    fixed_utc_timestamp: IsoTimestamp,
+) -> Organization:
     """Return a default retired Organization."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-    tomb = Tombstone[OrganizationID]().retire(timestamp=now)
+    tomb = Tombstone[OrganizationID]().retire(timestamp=fixed_utc_timestamp)
     return make_organization("ORG-000002", tombstone=tomb)

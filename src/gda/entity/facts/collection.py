@@ -6,21 +6,26 @@ Operational Role:
     Acts as the primary domain API facade for creating, querying, tombstoning,
     undeleting, and indexing Fact entities across primary subjects (Individuals
     and Families), event classifications, geographic locations, physical sites,
-    and secondary participants. Supports graveyard inspection, supersession
-    resolution, and dirty-entity tracking.
+    and secondary participants. Inherits shared registry, URN lookup, graveyard
+    isolation, supersession resolution, and atomic evolve() from BaseEntityCollection.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from gda.core.dates import utc_now_iso
+from gda.core.enums.coercion import coerce_enum
 from gda.core.enums.core import FactType, SmartIDPrefix
 from gda.core.errors import ModelFormatError
-from gda.core.introspectable import IntrospectableMixin
+from gda.entity._base import (
+    BaseEntityCollection,
+    active_entities_for_ids,
+    sync_multi_bucket,
+    sync_single_bucket,
+)
 from gda.entity.facts.errors import FactNotFoundError, FactValidationError
 from gda.entity.facts.util import (
     _resolve_subject_id,
@@ -39,7 +44,6 @@ from gda.model.base.note import Note
 from gda.model.base.source import SourceReference
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.fact import Fact, FactParticipant
-from gda.util.id import smart
 from gda.util.text import clean_string, slugify
 
 if TYPE_CHECKING:
@@ -48,11 +52,16 @@ if TYPE_CHECKING:
     from gda.entity.locations.collection import Locations
     from gda.entity.sites.collection import Sites
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "Facts",
 ]
+
+
+# ==============================================================================
+# 1. FOREIGN KEY & PLACE VALIDATION HELPERS
+# ==============================================================================
 
 
 def _validate_fact_subject_fk(
@@ -99,19 +108,41 @@ def _resolve_and_validate_fact_places(
     return res_loc_id, res_site_id
 
 
-class Facts(IntrospectableMixin):
+def _validate_fact_participant_fks(
+    fact: Fact,
+    individuals_collection: Individuals | None,
+) -> None:
+    """Verify all secondary participant IDs exist in individuals_collection when provided."""
+    if individuals_collection is None:
+        return
+    for pid in fact.participant_ids:
+        if pid not in individuals_collection:
+            raise FactValidationError(
+                f"Participant individual '{pid}' does not exist or is tombstoned."
+            )
+
+
+# ==============================================================================
+# 2. FACTS COLLECTION MANAGER
+# ==============================================================================
+
+
+class Facts(BaseEntityCollection[Fact, FactID]):
     """Authoritative in-memory collection and relational lookup index for fact entities."""
 
+    _ID_CLS = FactID
+    _ID_PREFIX = SmartIDPrefix.FID
+    _NOT_FOUND_ERROR = FactNotFoundError
+    _ENTITY_LABEL = "Fact"
+
     def __init__(self, facts: list[Fact] | None = None) -> None:
-        """Initialize fact registry and secondary URN, subject, type, location, site, and participant indexes."""
-        self._registry: dict[FactID, Fact] = {}
-        self._urn_index: dict[str, FactID] = {}
+        """Initialize fact registry and secondary URN, subject, type, place, and participant indexes."""
+        super().__init__()
         self._subject_index: dict[IndividualID | FamilyID, set[FactID]] = defaultdict(set)
         self._type_index: dict[FactType, set[FactID]] = defaultdict(set)
         self._location_index: dict[LocationID, set[FactID]] = defaultdict(set)
         self._site_index: dict[SiteID, set[FactID]] = defaultdict(set)
         self._participant_index: dict[IndividualID, set[FactID]] = defaultdict(set)
-        self._is_dirty: bool = False
 
         if facts:
             for fact in facts:
@@ -123,100 +154,6 @@ class Facts(IntrospectableMixin):
         instance = cls()
         load_from_db(instance)
         return instance
-
-    @property
-    def is_dirty(self) -> bool:
-        """Indicate whether the in-memory collection contains unpersisted changes."""
-        return self._is_dirty
-
-    def mark_clean(self) -> None:
-        """Reset dirty state flag on collection and all registered entities."""
-        self._is_dirty = False
-        for fact_id, fact in list(self._registry.items()):
-            if fact.is_dirty:
-                self._registry[fact_id] = fact.mark_clean()
-
-    def dirty_entities(self) -> list[Fact]:
-        """Return all registered facts currently marked dirty in memory."""
-        return [fact for fact in self._registry.values() if fact.is_dirty]
-
-    def __len__(self) -> int:
-        """Return the count of active (non-tombstoned) facts in the collection."""
-        return sum(1 for fact in self._registry.values() if not fact.tombstone.is_deprecated)
-
-    def __iter__(self) -> Iterator[Fact]:
-        """Iterate over active (non-tombstoned) facts in the collection."""
-        for fact in self._registry.values():
-            if not fact.tombstone.is_deprecated:
-                yield fact
-
-    def iter_all(self) -> Iterator[Fact]:
-        """Iterate over all facts, including tombstoned records."""
-        yield from self._registry.values()
-
-    def _resolve_id(self, item: FactID | str) -> FactID | None:
-        """Resolve a FactID, string ID, or canonical URN into a FactID if registered."""
-        if isinstance(item, FactID):
-            return item if item in self._registry else None
-        if isinstance(item, str):
-            token = item.strip()
-            if smart.verify(token, prefix=SmartIDPrefix.FID):
-                cand = FactID(token)
-                return cand if cand in self._registry else None
-            urn_cand = self._urn_index.get(token)
-            return urn_cand if urn_cand and urn_cand in self._registry else None
-        return None
-
-    def __contains__(self, item: FactID | str) -> bool:
-        """Check if an active fact exists by FactID, string ID, or canonical URN."""
-        fact_id = self._resolve_id(item)
-        return fact_id is not None and not self._registry[fact_id].tombstone.is_deprecated
-
-    def __getitem__(self, item: FactID | str) -> Fact:
-        """Retrieve an active fact by FactID, string ID, or canonical URN."""
-        fact_id = self._resolve_id(item)
-        if not fact_id:
-            raise FactNotFoundError(f"Fact not found: {item}")
-
-        fact = self._registry[fact_id]
-        if fact.tombstone.is_deprecated:
-            raise FactNotFoundError(f"Fact has been tombstoned: {item}")
-        return fact
-
-    def get(
-        self,
-        item: FactID | str,
-        default: Fact | None = None,
-    ) -> Fact | None:
-        """Retrieve an active fact by identifier, returning default if absent."""
-        try:
-            return self[item]
-        except FactNotFoundError:
-            return default
-
-    def get_any(
-        self,
-        item: FactID | str,
-        default: Fact | None = None,
-    ) -> Fact | None:
-        """Retrieve a fact by ID or URN regardless of whether it is active or tombstoned."""
-        fact_id = self._resolve_id(item)
-        return self._registry[fact_id] if fact_id is not None else default
-
-    def find_tombstoned(self) -> list[Fact]:
-        """Return all retired (tombstoned) facts in the graveyard."""
-        return [fact for fact in self._registry.values() if fact.tombstone.is_deprecated]
-
-    def resolve_active(self, item: FactID | str) -> Fact | None:
-        """Follow superseded_by chains from an identifier to its current active Fact."""
-        curr = self.get_any(item)
-        seen: set[FactID] = set()
-        while curr is not None and curr.tombstone.is_deprecated:
-            if curr.id in seen or curr.tombstone.superseded_by is None:
-                return None
-            seen.add(curr.id)
-            curr = self._registry.get(curr.tombstone.superseded_by)
-        return curr
 
     def add(self, fact: Fact) -> None:
         """Add a fact entity to registry and update all secondary lookup indexes."""
@@ -230,10 +167,8 @@ class Facts(IntrospectableMixin):
 
         if fact.location_id is not None:
             self._location_index[fact.location_id].add(fact.id)
-
         if fact.site_id is not None:
             self._site_index[fact.site_id].add(fact.id)
-
         for participant in fact.participants:
             self._participant_index[participant.individual_id].add(fact.id)
 
@@ -249,37 +184,18 @@ class Facts(IntrospectableMixin):
             raise FactNotFoundError(f"Cannot update fact '{target_id}'; not found in registry.")
 
         old_fact = self._registry[target_id]
-
         if old_fact.canonical_urn != fact.canonical_urn:
             self._urn_index.pop(old_fact.canonical_urn, None)
 
-        if old_fact.primary_subject_id != fact.primary_subject_id:
-            self._subject_index[old_fact.primary_subject_id].discard(target_id)
-            if not self._subject_index[old_fact.primary_subject_id]:
-                del self._subject_index[old_fact.primary_subject_id]
-
-        if old_fact.fact_type != fact.fact_type:
-            self._type_index[old_fact.fact_type].discard(target_id)
-            if not self._type_index[old_fact.fact_type]:
-                del self._type_index[old_fact.fact_type]
-
-        if old_fact.location_id is not None and old_fact.location_id != fact.location_id:
-            self._location_index[old_fact.location_id].discard(target_id)
-            if not self._location_index[old_fact.location_id]:
-                del self._location_index[old_fact.location_id]
-
-        if old_fact.site_id is not None and old_fact.site_id != fact.site_id:
-            self._site_index[old_fact.site_id].discard(target_id)
-            if not self._site_index[old_fact.site_id]:
-                del self._site_index[old_fact.site_id]
-
-        new_part_ids = set(fact.participant_ids)
-        for old_part_id in old_fact.participant_ids:
-            if old_part_id not in new_part_ids:
-                self._participant_index[old_part_id].discard(target_id)
-                if not self._participant_index[old_part_id]:
-                    del self._participant_index[old_part_id]
-
+        sync_single_bucket(
+            self._subject_index, old_fact.primary_subject_id, fact.primary_subject_id, target_id
+        )
+        sync_single_bucket(self._type_index, old_fact.fact_type, fact.fact_type, target_id)
+        sync_single_bucket(self._location_index, old_fact.location_id, fact.location_id, target_id)
+        sync_single_bucket(self._site_index, old_fact.site_id, fact.site_id, target_id)
+        sync_multi_bucket(
+            self._participant_index, old_fact.participant_ids, fact.participant_ids, target_id
+        )
         self.add(fact)
 
     def soft_delete(
@@ -318,50 +234,27 @@ class Facts(IntrospectableMixin):
         self._is_dirty = True
         return restored
 
-    def find_by_subject(
-        self,
-        subject_id: IndividualID | FamilyID | str,
-    ) -> list[Fact]:
+    def find_by_subject(self, subject_id: IndividualID | FamilyID | str) -> list[Fact]:
         """Query all active facts for a primary subject, sorted chronologically by sort_key."""
         subj = _resolve_subject_id(subject_id)
-        fact_ids = self._subject_index.get(subj, set())
-        results = [
-            self._registry[fid]
-            for fid in fact_ids
-            if fid in self._registry and not self._registry[fid].tombstone.is_deprecated
-        ]
+        results = active_entities_for_ids(self._registry, self._subject_index.get(subj, set()))
         results.sort(key=lambda f: f.sort_key)
         return results
 
     def find_by_type(self, fact_type: FactType | str) -> list[Fact]:
         """Query all active facts matching a specific event classification."""
-        ft = fact_type if isinstance(fact_type, FactType) else FactType(str(fact_type).upper())
-        fact_ids = self._type_index.get(ft, set())
-        return [
-            self._registry[fid]
-            for fid in fact_ids
-            if fid in self._registry and not self._registry[fid].tombstone.is_deprecated
-        ]
+        ft = coerce_enum(FactType, fact_type, field_name="fact_type")
+        return active_entities_for_ids(self._registry, self._type_index.get(ft, set()))
 
     def find_by_location(self, location_id: LocationID | str) -> list[Fact]:
         """Query all active facts anchored to a macro-jurisdictional LocationID."""
         loc_id = location_id if isinstance(location_id, LocationID) else LocationID(location_id)
-        fact_ids = self._location_index.get(loc_id, set())
-        return [
-            self._registry[fid]
-            for fid in fact_ids
-            if fid in self._registry and not self._registry[fid].tombstone.is_deprecated
-        ]
+        return active_entities_for_ids(self._registry, self._location_index.get(loc_id, set()))
 
     def find_by_site(self, site_id: SiteID | str) -> list[Fact]:
         """Query all active facts anchored to a micro-physical SiteID."""
         s_id = site_id if isinstance(site_id, SiteID) else SiteID(site_id)
-        fact_ids = self._site_index.get(s_id, set())
-        return [
-            self._registry[fid]
-            for fid in fact_ids
-            if fid in self._registry and not self._registry[fid].tombstone.is_deprecated
-        ]
+        return active_entities_for_ids(self._registry, self._site_index.get(s_id, set()))
 
     def find_by_participant(self, individual_id: IndividualID | str) -> list[Fact]:
         """Query all active facts in which an individual participated in a secondary role."""
@@ -370,12 +263,7 @@ class Facts(IntrospectableMixin):
             if isinstance(individual_id, IndividualID)
             else IndividualID(individual_id)
         )
-        fact_ids = self._participant_index.get(ind_id, set())
-        return [
-            self._registry[fid]
-            for fid in fact_ids
-            if fid in self._registry and not self._registry[fid].tombstone.is_deprecated
-        ]
+        return active_entities_for_ids(self._registry, self._participant_index.get(ind_id, set()))
 
     def load_from_db(self) -> int:
         """Populate this collection directly from SQLite via util helper."""
@@ -433,20 +321,14 @@ class Facts(IntrospectableMixin):
         if not cleaned_title:
             raise ModelFormatError("Fact title cannot be blank or whitespace.")
 
-        res_type = (
-            fact_type
-            if isinstance(fact_type, FactType)
-            else FactType(str(fact_type).strip().upper())
-        )
+        res_type = coerce_enum(FactType, fact_type, field_name="fact_type")
         res_subj = _resolve_subject_id(primary_subject_id)
         _validate_fact_subject_fk(res_subj, individuals_collection, families_collection)
         res_loc_id, res_site_id = _resolve_and_validate_fact_places(
             location_id, site_id, locations_collection, sites_collection
         )
 
-        next_num = smart.max(str(k) for k in self._registry.keys()) + 1
-        fact_id = FactID(smart.format(SmartIDPrefix.FID, next_num))
-
+        fact_id = self.next_smart_id()
         if canonical_urn:
             urn = canonical_urn.strip()
         else:
@@ -473,13 +355,6 @@ class Facts(IntrospectableMixin):
             notes=notes or [],
             tombstone=Tombstone[FactID](),
         )
-
-        if individuals_collection is not None:
-            for pid in fact.participant_ids:
-                if pid not in individuals_collection:
-                    raise FactValidationError(
-                        f"Participant individual '{pid}' does not exist or is tombstoned."
-                    )
-
+        _validate_fact_participant_fks(fact, individuals_collection)
         self.add(fact)
         return fact

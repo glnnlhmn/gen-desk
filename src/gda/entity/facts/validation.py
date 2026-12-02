@@ -6,20 +6,27 @@ Operational Role:
     Provides deterministic verification of Fact URN structure, subject and
     participant invariants, optional foreign key alignment with governing
     Location, Site, Individual, and Family entities, and collection-level index
-    and graveyard lifecycle synchronization.
+    and graveyard lifecycle synchronization via shared gda.entity._validation helpers.
 """
 
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from gda.core.enums.core import FactType
+from gda.core.enums.core import FactType, SmartIDPrefix
 from gda.core.logging import GDALogger
 from gda.core.types import ENTITY_URN_REGEXES
+from gda.entity._validation import (
+    validate_bucket_index,
+    validate_collection_tombstones_base,
+    validate_urn_index,
+    validate_urn_pattern,
+)
 from gda.entity.facts.errors import FactValidationError
-from gda.model.atom.id import FactID, FamilyID, IndividualID
+from gda.model.atom.id import FamilyID, IndividualID
 from gda.model.entity.fact import Fact
+from gda.util.id import smart
 
 if TYPE_CHECKING:
     from gda.entity.facts.collection import Facts
@@ -28,7 +35,7 @@ if TYPE_CHECKING:
     from gda.entity.locations.collection import Locations
     from gda.entity.sites.collection import Sites
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "valid_collection_all",
@@ -44,25 +51,19 @@ _logger = GDALogger(__name__)
 _FACT_URN_PATTERN: re.Pattern[str] = ENTITY_URN_REGEXES["FID"]
 
 
+# ==============================================================================
+# 1. ENTITY-LEVEL VALIDATORS
+# ==============================================================================
+
+
 def valid_urn(urn: str) -> bool:
     """Validate that an individual URN conforms to the canonical fact URN pattern."""
-    clean_urn = urn.strip() if urn else ""
-    if not clean_urn or not _FACT_URN_PATTERN.match(clean_urn):
-        raise FactValidationError(
-            f"Invalid canonical_urn format: '{clean_urn}'. "
-            "Must match 'urn:gda:fact:<namespace>' with lowercase alphanumeric, underscore, "
-            "hyphen, and colon tokens.",
-            details={"urn": clean_urn},
-        )
-
-    raw_tokens = clean_urn.removeprefix("urn:gda:fact:").split(":")
-    if any(not tok for tok in raw_tokens):
-        raise FactValidationError(
-            f"Invalid canonical_urn format: '{clean_urn}'. Contains empty or adjacent delimiters.",
-            details={"urn": clean_urn},
-        )
-
-    return True
+    return validate_urn_pattern(
+        urn,
+        pattern=_FACT_URN_PATTERN,
+        prefix="urn:gda:fact:",
+        error_cls=FactValidationError,
+    )
 
 
 def valid_fact(fact: Fact) -> bool:
@@ -89,6 +90,11 @@ def valid_fact(fact: Fact) -> bool:
         )
 
     return True
+
+
+# ==============================================================================
+# 2. COLLECTION-LEVEL RELATIONAL & INDEX DIAGNOSTICS
+# ==============================================================================
 
 
 def _check_fact_subject_and_participants(
@@ -128,7 +134,7 @@ def _check_fact_place_references(
 ) -> None:
     """Verify optional LocationID and SiteID references on a Fact."""
     if fact.location_id is not None:
-        if not str(fact.location_id).startswith("LOC-"):
+        if not smart.verify(str(fact.location_id), prefix=SmartIDPrefix.LOC):
             errors.append(
                 f"Fact '{fact.id}' has invalid LocationID reference: '{fact.location_id}'."
             )
@@ -138,7 +144,7 @@ def _check_fact_place_references(
             )
 
     if fact.site_id is not None:
-        if not str(fact.site_id).startswith("SID-"):
+        if not smart.verify(str(fact.site_id), prefix=SmartIDPrefix.SID):
             errors.append(f"Fact '{fact.id}' has invalid SiteID reference: '{fact.site_id}'.")
         elif sites_collection is not None and fact.site_id not in sites_collection:
             errors.append(
@@ -171,86 +177,58 @@ def valid_collection_references(
 
 def valid_collection_tombstones(collection: Facts) -> bool:
     """Validate tombstone references and detect self, dangling, or deprecated supersession links."""
-    errors: list[str] = []
-    all_facts = {f.id: f for f in collection.iter_all()}
-
-    for fact in collection.iter_all():
-        if not fact.tombstone.is_deprecated:
-            continue
-
-        sup_id = fact.tombstone.superseded_by
-        if sup_id is not None:
-            if sup_id == fact.id:
-                errors.append(f"Tombstoned fact '{fact.id}' cannot supersede itself.")
-            elif sup_id not in all_facts:
-                errors.append(f"Tombstoned fact '{fact.id}' superseded by missing fact '{sup_id}'.")
-            else:
-                target = all_facts[sup_id]
-                if target.tombstone.is_deprecated:
-                    errors.append(
-                        f"Tombstoned fact '{fact.id}' superseded by another tombstoned fact '{sup_id}'."
-                    )
-
-    if errors:
-        for err in errors:
-            _logger.error(f"Fact Tombstone Verification Error: {err}")
-        return False
-    return True
-
-
-def _check_fact_bucket_membership(
-    fact_id: FactID,
-    key: Any,
-    index_map: dict[Any, set[FactID]],
-    key_label: str,
-    index_label: str,
-    errors: list[str],
-) -> None:
-    """Verify that key exists in index_map and fact_id is present in its bucket."""
-    if key is None:
-        return
-    if key not in index_map:
-        errors.append(f"{key_label} '{key}' missing from {index_label} index.")
-    elif fact_id not in index_map[key]:
-        errors.append(f"Fact '{fact_id}' missing from {index_label} index bucket for '{key}'.")
+    return validate_collection_tombstones_base(
+        collection,
+        entity_label="fact",
+        logger=_logger,
+        log_prefix="Fact Tombstone Verification Error",
+    )
 
 
 def valid_collection_indexes(collection: Facts) -> bool:
     """Validate synchronization between internal registry and secondary lookup indexes."""
     errors: list[str] = []
-
-    for fact in collection:
-        if fact.canonical_urn not in collection._urn_index:
-            errors.append(f"Canonical URN '{fact.canonical_urn}' missing from URN index.")
-        elif collection._urn_index[fact.canonical_urn] != fact.id:
-            errors.append(f"URN index mismatch for '{fact.canonical_urn}'.")
-
-        _check_fact_bucket_membership(
-            fact.id,
-            fact.primary_subject_id,
-            collection._subject_index,
-            "Primary subject",
-            "subject",
-            errors,
-        )
-        _check_fact_bucket_membership(
-            fact.id, fact.fact_type, collection._type_index, "FactType", "type", errors
-        )
-        _check_fact_bucket_membership(
-            fact.id, fact.location_id, collection._location_index, "LocationID", "location", errors
-        )
-        _check_fact_bucket_membership(
-            fact.id, fact.site_id, collection._site_index, "SiteID", "site", errors
-        )
-
-        for pid in fact.participant_ids:
-            _check_fact_bucket_membership(
-                fact.id, pid, collection._participant_index, "Participant", "participant", errors
-            )
-
-    for fact_id in collection._urn_index.values():
-        if fact_id not in collection._registry:
-            errors.append(f"URN index contains dangling reference to '{fact_id}'.")
+    validate_urn_index(collection, errors)
+    validate_bucket_index(
+        collection,
+        collection._subject_index,
+        lambda f: (f.primary_subject_id,),
+        index_label="subject",
+        entity_label="Fact",
+        errors=errors,
+    )
+    validate_bucket_index(
+        collection,
+        collection._type_index,
+        lambda f: (f.fact_type,),
+        index_label="type",
+        entity_label="Fact",
+        errors=errors,
+    )
+    validate_bucket_index(
+        collection,
+        collection._location_index,
+        lambda f: (f.location_id,) if f.location_id is not None else (),
+        index_label="location",
+        entity_label="Fact",
+        errors=errors,
+    )
+    validate_bucket_index(
+        collection,
+        collection._site_index,
+        lambda f: (f.site_id,) if f.site_id is not None else (),
+        index_label="site",
+        entity_label="Fact",
+        errors=errors,
+    )
+    validate_bucket_index(
+        collection,
+        collection._participant_index,
+        lambda f: f.participant_ids,
+        index_label="participant",
+        entity_label="Fact",
+        errors=errors,
+    )
 
     if errors:
         for err in errors:
@@ -276,5 +254,4 @@ def valid_collection_all(
     )
     tomb_ok = valid_collection_tombstones(collection)
     idx_ok = valid_collection_indexes(collection)
-
     return bool(ref_ok and tomb_ok and idx_ok)

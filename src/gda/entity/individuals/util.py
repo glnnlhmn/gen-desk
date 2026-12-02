@@ -6,7 +6,8 @@ Operational Role:
     Provides collection-level individual persistence routines using
     IndividualRowMapper, import/export routines operating on formatted JSON
     payloads (preserving audit and tombstone metadata), and safe
-    tombstone/undelete lifecycle operators on Individuals collection instances.
+    tombstone/undelete lifecycle operators delegating baseline checks to
+    gda.entity._lifecycle.
 """
 
 from __future__ import annotations
@@ -15,6 +16,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from gda.core.dates import utc_now_iso
+from gda.entity._lifecycle import (
+    can_tombstone_base,
+    can_undelete_base,
+    execute_tombstone,
+    execute_undelete,
+)
 from gda.entity.individuals.errors import IndividualValidationError
 from gda.io.json import GDAJsonIO
 from gda.model.atom.date import IsoTimestamp
@@ -24,7 +31,6 @@ from gda.model.base.name import NamePerson
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.individual import Individual
-from gda.util.text import clean_string
 
 if TYPE_CHECKING:
     from gda.db.session import DatabaseSessionManager
@@ -32,7 +38,7 @@ if TYPE_CHECKING:
     from gda.entity.locations.collection import Locations
     from gda.entity.sites.collection import Sites
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 __all__ = [
     "can_tombstone",
@@ -44,6 +50,11 @@ __all__ = [
     "tombstone_individual",
     "undelete_individual",
 ]
+
+
+# ==============================================================================
+# 1. INTERNAL PLACE-REF & DESERIALIZATION HELPERS
+# ==============================================================================
 
 
 def _check_place_ref(
@@ -71,33 +82,95 @@ def _check_place_ref(
     return None
 
 
+def _deserialize_individual_name(item: dict[str, Any]) -> NamePerson:
+    """Hydrate NamePerson and attach optional aliases and married names from JSON item."""
+    raw_name_val = item.get("name", "")
+    if isinstance(raw_name_val, dict):
+        name_obj = NamePerson.from_dict(raw_name_val)
+    else:
+        raw_str = str(raw_name_val).strip()
+        tokens = raw_str.split()
+        if len(tokens) >= 2:
+            name_obj = NamePerson.create(
+                raw=raw_str,
+                given=" ".join(tokens[:-1]),
+                surname=tokens[-1],
+            )
+        else:
+            name_obj = NamePerson.create(raw=raw_str, given=tokens[0])
+
+    for alias in item.get("alternate_names") or item.get("aliases") or []:
+        if alias not in name_obj.aliases:
+            name_obj = name_obj.add_alias(alias)
+
+    for married in item.get("married_names") or []:
+        if married not in name_obj.married:
+            name_obj = name_obj.add_married(married)
+
+    return name_obj
+
+
+def _deserialize_individual_notes(raw_notes: list[Any], audit_dict: dict[str, Any]) -> list[Note]:
+    """Deserialize embedded Note payloads, injecting default audit metadata when absent."""
+    notes: list[Note] = []
+    for raw in raw_notes:
+        if isinstance(raw, Note):
+            notes.append(raw)
+        elif isinstance(raw, dict):
+            note_dict = dict(raw)
+            note_dict.setdefault("audit", audit_dict)
+            notes.append(Note.from_dict(note_dict))
+    return notes
+
+
+def _build_imported_individual(
+    item: dict[str, Any],
+    default_audit: AuditStamp,
+    audit_dict: dict[str, Any],
+) -> Individual:
+    """Hydrate a single Individual entity from a JSON import dictionary."""
+    raw_audit = item.get("audit")
+    audit_obj = AuditStamp.from_dict(raw_audit) if isinstance(raw_audit, dict) else default_audit
+    raw_tomb = item.get("tombstone")
+    tomb_obj = (
+        Tombstone.from_dict(raw_tomb, id_cls=IndividualID)
+        if isinstance(raw_tomb, dict)
+        else Tombstone[IndividualID]()
+    )
+    return Individual.create(
+        individual_id=IndividualID(item["id"]),
+        name=_deserialize_individual_name(item),
+        canonical_urn=item["canonical_urn"],
+        gender=item.get("gender") or item.get("sex"),
+        birth_date=item.get("birth_date"),
+        death_date=item.get("death_date"),
+        birth_place_id=item.get("birth_place_id"),
+        death_place_id=item.get("death_place_id"),
+        is_deceased=item.get("is_deceased", True),
+        audit=audit_obj,
+        notes=_deserialize_individual_notes(item.get("notes", []), audit_dict),
+        tombstone=tomb_obj,
+    )
+
+
+# ==============================================================================
+# 2. GRAVEYARD LIFECYCLE OPERATORS
+# ==============================================================================
+
+
 def can_tombstone(
     collection: Individuals,
     individual_id: IndividualID | str,
     superseded_by: IndividualID | str | None = None,
 ) -> tuple[bool, str | None]:
     """Verify whether an individual can be safely retired without violating integrity."""
-    target_id = IndividualID(str(individual_id))
-    target = collection._registry.get(target_id)
-    if not target:
-        return False, f"Individual '{target_id}' does not exist in collection."
-
-    if target.tombstone.is_deprecated:
-        return False, f"Individual '{target_id}' is already tombstoned."
-
-    if superseded_by:
-        replacement_id = IndividualID(str(superseded_by))
-        if replacement_id == target_id:
-            return False, f"Replacement entity '{replacement_id}' cannot be the entity itself."
-
-        replacement = collection._registry.get(replacement_id)
-        if not replacement:
-            return False, f"Replacement entity '{replacement_id}' does not exist in collection."
-
-        if replacement.tombstone.is_deprecated:
-            return False, f"Replacement entity '{replacement_id}' is itself tombstoned."
-
-    return True, None
+    return can_tombstone_base(
+        collection,
+        individual_id,
+        id_cls=IndividualID,
+        entity_label="Individual",
+        superseded_by=superseded_by,
+    )
 
 
 def tombstone_individual(
@@ -106,24 +179,17 @@ def tombstone_individual(
     reason: str,
     superseded_by: IndividualID | str | None = None,
 ) -> Individual:
-    """Atomically retire an individual entity and update the registry."""
-    ok, error_msg = can_tombstone(
-        collection=collection,
-        individual_id=individual_id,
+    """Atomically retire an individual entity, log reason, and update the registry."""
+    return execute_tombstone(
+        collection,
+        individual_id,
+        id_cls=IndividualID,
+        reason=reason,
+        error_cls=IndividualValidationError,
+        guard_result=can_tombstone(collection, individual_id, superseded_by=superseded_by),
         superseded_by=superseded_by,
+        default_error="Cannot tombstone individual.",
     )
-    if not ok:
-        raise IndividualValidationError(error_msg or "Cannot tombstone individual.")
-
-    target_id = IndividualID(str(individual_id))
-    target = collection._registry[target_id]
-    replacement_id = IndividualID(str(superseded_by)) if superseded_by else None
-
-    _ = clean_string(reason)
-    retired = target.deprecate(superseded_by=replacement_id).mark_dirty()
-
-    collection._registry[retired.id] = retired
-    return retired
 
 
 def can_undelete(
@@ -133,32 +199,22 @@ def can_undelete(
     sites_collection: Sites | None = None,
 ) -> tuple[bool, str | None]:
     """Verify whether a tombstoned individual can be safely restored to active status."""
-    target_id = IndividualID(str(individual_id))
-    target = collection._registry.get(target_id)
-    if not target:
-        return False, f"Individual '{target_id}' does not exist in collection."
-
-    if not target.tombstone.is_deprecated:
-        return False, f"Individual '{target_id}' is not tombstoned."
+    ok, err, target = can_undelete_base(
+        collection, individual_id, id_cls=IndividualID, entity_label="Individual"
+    )
+    if not ok or target is None:
+        return False, err
 
     birth_err = _check_place_ref(
-        target.birth_place_id,
-        "birth place",
-        target_id,
-        locations_collection,
-        sites_collection,
+        target.birth_place_id, "birth place", target.id, locations_collection, sites_collection
     )
-    if birth_err:
+    if birth_err is not None:
         return False, birth_err
 
     death_err = _check_place_ref(
-        target.death_place_id,
-        "death place",
-        target_id,
-        locations_collection,
-        sites_collection,
+        target.death_place_id, "death place", target.id, locations_collection, sites_collection
     )
-    if death_err:
+    if death_err is not None:
         return False, death_err
 
     return True, None
@@ -171,21 +227,25 @@ def undelete_individual(
     sites_collection: Sites | None = None,
 ) -> Individual:
     """Atomically restore a tombstoned individual back to active status."""
-    ok, error_msg = can_undelete(
+    guard_result = can_undelete(
         collection=collection,
         individual_id=individual_id,
         locations_collection=locations_collection,
         sites_collection=sites_collection,
     )
-    if not ok:
-        raise IndividualValidationError(error_msg or "Cannot undelete individual.")
+    return execute_undelete(
+        collection,
+        individual_id,
+        id_cls=IndividualID,
+        error_cls=IndividualValidationError,
+        guard_result=guard_result,
+        default_error="Cannot undelete individual.",
+    )
 
-    target_id = IndividualID(str(individual_id))
-    target = collection._registry[target_id]
 
-    active_ind = target.restore().mark_dirty()
-    collection._registry[active_ind.id] = active_ind
-    return active_ind
+# ==============================================================================
+# 3. DATABASE & JSON FILE PERSISTENCE
+# ==============================================================================
 
 
 def load_from_db(
@@ -198,17 +258,13 @@ def load_from_db(
     from gda.db.session import DatabaseSessionManager
 
     session = session_manager or DatabaseSessionManager()
-    schema_mgr = SchemaManager(session_manager=session)
-    schema_mgr.init_db()
-
+    SchemaManager(session_manager=session).init_db()
     mapper = IndividualRowMapper()
     loaded_count = 0
 
     with session.get_connection() as conn:
-        cursor = conn.execute("SELECT * FROM individuals ORDER BY id")
-        for row in cursor.fetchall():
-            entity = mapper.from_row(row)
-            collection.add(entity)
+        for row in conn.execute("SELECT * FROM individuals ORDER BY id").fetchall():
+            collection.add(mapper.from_row(row))
             loaded_count += 1
 
     collection.mark_clean()
@@ -225,9 +281,7 @@ def save_to_db(
     from gda.db.session import DatabaseSessionManager
 
     session = session_manager or DatabaseSessionManager()
-    schema_mgr = SchemaManager(session_manager=session)
-    schema_mgr.init_db()
-
+    SchemaManager(session_manager=session).init_db()
     mapper = IndividualRowMapper()
     written = 0
 
@@ -259,66 +313,7 @@ def import_file(collection: Individuals, path: Path | str) -> int:
     audit_dict = default_audit.to_dict()
 
     for item in individuals_list:
-        ind_id = IndividualID(item["id"])
-        raw_name_val = item.get("name", "")
-        if isinstance(raw_name_val, dict):
-            name_obj = NamePerson.from_dict(raw_name_val)
-        else:
-            tokens = str(raw_name_val).strip().split()
-            if len(tokens) >= 2:
-                name_obj = NamePerson.create(
-                    raw=str(raw_name_val).strip(),
-                    given=" ".join(tokens[:-1]),
-                    surname=tokens[-1],
-                )
-            else:
-                name_obj = NamePerson.create(raw=str(raw_name_val).strip(), given=tokens[0])
-
-        for alias in item.get("alternate_names") or item.get("aliases") or []:
-            if alias not in name_obj.aliases:
-                name_obj = name_obj.add_alias(alias)
-
-        for married in item.get("married_names") or []:
-            if married not in name_obj.married:
-                name_obj = name_obj.add_married(married)
-
-        embedded_notes: list[Note] = []
-        for n in item.get("notes", []):
-            if isinstance(n, Note):
-                embedded_notes.append(n)
-            elif isinstance(n, dict):
-                note_dict = dict(n)
-                if "audit" not in note_dict:
-                    note_dict["audit"] = audit_dict
-                embedded_notes.append(Note.from_dict(note_dict))
-
-        raw_audit = item.get("audit")
-        audit_obj = (
-            AuditStamp.from_dict(raw_audit) if isinstance(raw_audit, dict) else default_audit
-        )
-        raw_tomb = item.get("tombstone")
-        tomb_obj = (
-            Tombstone.from_dict(raw_tomb, id_cls=IndividualID)
-            if isinstance(raw_tomb, dict)
-            else Tombstone[IndividualID]()
-        )
-
-        ind = Individual.create(
-            individual_id=ind_id,
-            name=name_obj,
-            canonical_urn=item["canonical_urn"],
-            gender=item.get("gender") or item.get("sex"),
-            birth_date=item.get("birth_date"),
-            death_date=item.get("death_date"),
-            birth_place_id=item.get("birth_place_id"),
-            death_place_id=item.get("death_place_id"),
-            is_deceased=item.get("is_deceased", True),
-            audit=audit_obj,
-            notes=embedded_notes,
-            tombstone=tomb_obj,
-        )
-        collection.add(ind)
-
+        collection.add(_build_imported_individual(item, default_audit, audit_dict))
     return len(individuals_list)
 
 
@@ -340,13 +335,7 @@ def export_file(
         "total_count": len(out_list),
         "individuals": out_list,
     }
-
     dest = Path(path)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    GDAJsonIO.write(
-        dest,
-        payload,
-        create_backup=create_backup,
-        backup_dir=backup_dir,
-    )
+    GDAJsonIO.write(dest, payload, create_backup=create_backup, backup_dir=backup_dir)
     return len(out_list)

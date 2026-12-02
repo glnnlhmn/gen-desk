@@ -3,11 +3,11 @@
 Authoritative top-level package contract and cross-entity integration test suite for gda.entity.
 
 Operational Role:
-    Verifies the 6-subpackage topology of gda.entity, enforces the sorted
-    28-symbol __all__ contract of gda.entity.__init__.py, tests end-to-end
-    cross-entity relational workflows across Locations, Sites, Organizations,
-    Individuals, Families, and Facts, and verifies zero legacy imports across
-    the entire gda.entity package tree.
+    Verifies the 6-subpackage topology and 3 internal shared modules of
+    gda.entity, enforces the sorted 31-symbol __all__ contract of
+    gda.entity.__init__.py, tests end-to-end cross-entity relational workflows
+    across Locations, Sites, Organizations, Individuals, Families, and Facts,
+    and verifies zero legacy imports across the entire gda.entity package tree.
 """
 
 from __future__ import annotations
@@ -61,7 +61,7 @@ from gda.entity import (
 )
 from gda.model.entity.fact import FactParticipant
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
 
 _EXPECTED_SUBPACKAGES = {
     "facts",
@@ -70,6 +70,12 @@ _EXPECTED_SUBPACKAGES = {
     "locations",
     "organizations",
     "sites",
+}
+
+_EXPECTED_INTERNAL_MODULES = {
+    "_base",
+    "_lifecycle",
+    "_validation",
 }
 
 AUTHORITATIVE_ENTITY_ROOT_EXPORTS = [
@@ -239,9 +245,12 @@ def test_entity_root_cross_package_relational_pipeline() -> None:
 @pytest.mark.unit
 @pytest.mark.integrity
 def test_entity_root_topology_and_dunder_all_contract() -> None:
-    """Verify gda.entity subpackage topology and sorted 31-symbol __all__ contract."""
-    discovered = {m.name for m in pkgutil.iter_modules(entity_pkg.__path__)}
-    assert discovered == _EXPECTED_SUBPACKAGES
+    """Verify gda.entity subpackage topology, internal modules, and sorted __all__ contract."""
+    all_entries = list(pkgutil.iter_modules(entity_pkg.__path__))
+    discovered_subpackages = {m.name for m in all_entries if m.ispkg}
+    discovered_internal = {m.name for m in all_entries if not m.ispkg}
+    assert discovered_subpackages == _EXPECTED_SUBPACKAGES
+    assert discovered_internal == _EXPECTED_INTERNAL_MODULES
 
     assert entity_pkg.__all__ == AUTHORITATIVE_ENTITY_ROOT_EXPORTS
     assert entity_pkg.__all__ == sorted(entity_pkg.__all__)

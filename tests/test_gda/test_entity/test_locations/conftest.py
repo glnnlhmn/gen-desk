@@ -5,7 +5,8 @@ Shared pytest fixtures for the locations domain test suite.
 Operational Role:
     Supplies isolated, synthetic Location and Locations fixtures representing
     valid multi-tier hierarchies, cyclic dependencies, independent city edge
-    cases, and graveyard tombstone topologies.
+    cases, and graveyard tombstone topologies. Delegates base_audit to
+    valid_audit from tests/test_gda/conftest.py with zero timestamp duplication.
 """
 
 from __future__ import annotations
@@ -14,21 +15,32 @@ import pytest
 
 from gda.core.enums.location import JurisdictionCategory
 from gda.entity.locations.collection import Locations
-from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import LocationID
 from gda.model.base.audit import AuditStamp
 from gda.model.base.name import NameThing
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.location import Location
 
-__version__ = "1.0.0+build.8"
+__version__ = "1.0.0+build.9"
+
+__all__ = [
+    "base_audit",
+    "consecutive_multi_child_collection",
+    "cyclic_collection",
+    "desynchronized_index_collection",
+    "empty_collection",
+    "floating_island_collection",
+    "independent_city_collection",
+    "populated_collection",
+    "tombstone_violation_collection",
+    "valid_hierarchy_collection",
+]
 
 
 @pytest.fixture
-def base_audit() -> AuditStamp:
-    """Provide a consistent audit stamp for synthetic test locations."""
-    now = IsoTimestamp("2026-11-15T12:00:00Z")
-    return AuditStamp(created_at=now, updated_at=now)
+def base_audit(valid_audit: AuditStamp) -> AuditStamp:
+    """Delegate to canonical valid_audit from tests/test_gda/conftest.py."""
+    return valid_audit
 
 
 @pytest.fixture

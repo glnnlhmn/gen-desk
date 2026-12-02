@@ -6,21 +6,25 @@ Operational Role:
     Acts as the primary domain API facade for creating, querying, tombstoning,
     undeleting, and indexing Individual persona entities across onomastic
     surnames (birth and married), multi-entity aliases, vital origin/conclusion
-    places (Locations and Sites), and canonical URNs. Supports graveyard
-    inspection, supersession resolution, and dirty-entity tracking.
+    places (Locations and Sites), and canonical URNs. Inherits shared registry,
+    URN lookup, graveyard isolation, supersession resolution, and atomic evolve()
+    from BaseEntityCollection.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from gda.core.dates import utc_now_iso
 from gda.core.enums.core import Sex, SmartIDPrefix
 from gda.core.errors import ModelFormatError
-from gda.core.introspectable import IntrospectableMixin
+from gda.entity._base import (
+    BaseEntityCollection,
+    active_entities_for_ids,
+    sync_multi_bucket,
+)
 from gda.entity.individuals.errors import (
     IndividualNotFoundError,
     IndividualValidationError,
@@ -41,19 +45,23 @@ from gda.model.base.date import EventDate
 from gda.model.base.name import NamePerson
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
-from gda.model.entity.individual import Individual, _resolve_place_id
-from gda.util.id import smart
+from gda.model.entity.individual import Individual
 from gda.util.text import clean_string, slugify
 
 if TYPE_CHECKING:
     from gda.entity.locations.collection import Locations
     from gda.entity.sites.collection import Sites
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "Individuals",
 ]
+
+
+# ==============================================================================
+# 1. INDEX KEY & FOREIGN KEY HELPERS
+# ==============================================================================
 
 
 def _extract_surname_keys(ind: Individual) -> set[str]:
@@ -86,6 +94,16 @@ def _extract_site_keys(ind: Individual) -> set[SiteID]:
     return keys
 
 
+def _coerce_place_id(raw: LocationID | SiteID | str | None) -> LocationID | SiteID | None:
+    """Resolve an optional LocationID, SiteID, or prefixed string token."""
+    if raw is None or isinstance(raw, (LocationID, SiteID)):
+        return raw
+    token = str(raw).strip()
+    if token.startswith("SID-"):
+        return SiteID(token)
+    return LocationID(token)
+
+
 def _validate_place_in_collections(
     place_id: LocationID | SiteID | None,
     label: str,
@@ -105,18 +123,61 @@ def _validate_place_in_collections(
             )
 
 
-class Individuals(IntrospectableMixin):
+def _build_person_name(
+    name: NamePerson | str,
+    alternate_names: list[str] | None,
+    married_names: list[str] | None,
+) -> NamePerson:
+    """Resolve a NamePerson or raw name string and attach optional aliases and married names."""
+    if isinstance(name, NamePerson):
+        name_obj = name
+    else:
+        cleaned_name = clean_string(str(name))
+        if not cleaned_name:
+            raise ModelFormatError("Individual name cannot be blank or whitespace.")
+        tokens = cleaned_name.split()
+        if len(tokens) >= 2:
+            name_obj = NamePerson.create(
+                raw=cleaned_name,
+                given=" ".join(tokens[:-1]),
+                surname=tokens[-1],
+            )
+        else:
+            name_obj = NamePerson.create(raw=cleaned_name, given=tokens[0])
+
+    for alt in alternate_names or ():
+        cleaned = clean_string(alt)
+        if cleaned:
+            name_obj = name_obj.add_alias(cleaned)
+
+    for m_name in married_names or ():
+        cleaned = clean_string(m_name)
+        if cleaned:
+            name_obj = name_obj.add_married(cleaned)
+
+    return name_obj
+
+
+# ==============================================================================
+# 2. INDIVIDUALS COLLECTION MANAGER
+# ==============================================================================
+
+
+class Individuals(BaseEntityCollection[Individual, IndividualID]):
     """Authoritative in-memory collection and relational lookup index for individual entities."""
+
+    _ID_CLS = IndividualID
+    _ID_PREFIX = SmartIDPrefix.IND
+    _NOT_FOUND_ERROR = IndividualNotFoundError
+    _ENTITY_LABEL = "Individual"
 
     def __init__(self, individuals: list[Individual] | None = None) -> None:
         """Initialize individual registry and secondary URN, alias, surname, location, and site indexes."""
-        self._registry: dict[IndividualID, Individual] = {}
-        self._urn_index: dict[str, IndividualID] = {}
+        super().__init__()
         self._alias_index: dict[str, set[IndividualID]] = defaultdict(set)
         self._surname_index: dict[str, set[IndividualID]] = defaultdict(set)
         self._location_index: dict[LocationID, set[IndividualID]] = defaultdict(set)
         self._site_index: dict[SiteID, set[IndividualID]] = defaultdict(set)
-        self._is_dirty: bool = False
 
         if individuals:
             for ind in individuals:
@@ -129,100 +190,6 @@ class Individuals(IntrospectableMixin):
         load_from_db(instance)
         return instance
 
-    @property
-    def is_dirty(self) -> bool:
-        """Indicate whether the in-memory collection contains unpersisted changes."""
-        return self._is_dirty
-
-    def mark_clean(self) -> None:
-        """Reset dirty state flag on collection and all registered entities."""
-        self._is_dirty = False
-        for ind_id, ind in list(self._registry.items()):
-            if ind.is_dirty:
-                self._registry[ind_id] = ind.mark_clean()
-
-    def dirty_entities(self) -> list[Individual]:
-        """Return all registered individuals currently marked dirty in memory."""
-        return [ind for ind in self._registry.values() if ind.is_dirty]
-
-    def __len__(self) -> int:
-        """Return the count of active (non-tombstoned) individuals in the collection."""
-        return sum(1 for ind in self._registry.values() if not ind.tombstone.is_deprecated)
-
-    def __iter__(self) -> Iterator[Individual]:
-        """Iterate over active (non-tombstoned) individuals in the collection."""
-        for ind in self._registry.values():
-            if not ind.tombstone.is_deprecated:
-                yield ind
-
-    def iter_all(self) -> Iterator[Individual]:
-        """Iterate over all individuals, including tombstoned records."""
-        yield from self._registry.values()
-
-    def _resolve_id(self, item: IndividualID | str) -> IndividualID | None:
-        """Resolve an IndividualID, string ID, or canonical URN into an IndividualID if registered."""
-        if isinstance(item, IndividualID):
-            return item if item in self._registry else None
-        if isinstance(item, str):
-            token = item.strip()
-            if smart.verify(token, prefix=SmartIDPrefix.IND):
-                cand = IndividualID(token)
-                return cand if cand in self._registry else None
-            urn_cand = self._urn_index.get(token)
-            return urn_cand if urn_cand and urn_cand in self._registry else None
-        return None
-
-    def __contains__(self, item: IndividualID | str) -> bool:
-        """Check if an active individual exists by IndividualID, string ID, or canonical URN."""
-        ind_id = self._resolve_id(item)
-        return ind_id is not None and not self._registry[ind_id].tombstone.is_deprecated
-
-    def __getitem__(self, item: IndividualID | str) -> Individual:
-        """Retrieve an active individual by IndividualID, string ID, or canonical URN."""
-        ind_id = self._resolve_id(item)
-        if not ind_id:
-            raise IndividualNotFoundError(f"Individual not found: {item}")
-
-        ind = self._registry[ind_id]
-        if ind.tombstone.is_deprecated:
-            raise IndividualNotFoundError(f"Individual has been tombstoned: {item}")
-        return ind
-
-    def get(
-        self,
-        item: IndividualID | str,
-        default: Individual | None = None,
-    ) -> Individual | None:
-        """Retrieve an active individual by identifier, returning default if absent."""
-        try:
-            return self[item]
-        except IndividualNotFoundError:
-            return default
-
-    def get_any(
-        self,
-        item: IndividualID | str,
-        default: Individual | None = None,
-    ) -> Individual | None:
-        """Retrieve an individual by ID or URN regardless of whether it is active or tombstoned."""
-        ind_id = self._resolve_id(item)
-        return self._registry[ind_id] if ind_id is not None else default
-
-    def find_tombstoned(self) -> list[Individual]:
-        """Return all retired (tombstoned) individuals in the graveyard."""
-        return [ind for ind in self._registry.values() if ind.tombstone.is_deprecated]
-
-    def resolve_active(self, item: IndividualID | str) -> Individual | None:
-        """Follow superseded_by chains from an identifier to its current active Individual."""
-        curr = self.get_any(item)
-        seen: set[IndividualID] = set()
-        while curr is not None and curr.tombstone.is_deprecated:
-            if curr.id in seen or curr.tombstone.superseded_by is None:
-                return None
-            seen.add(curr.id)
-            curr = self._registry.get(curr.tombstone.superseded_by)
-        return curr
-
     def add(self, individual: Individual) -> None:
         """Add an individual entity to registry and update all secondary lookup indexes."""
         if not isinstance(individual, Individual):
@@ -233,13 +200,10 @@ class Individuals(IntrospectableMixin):
 
         for s_key in _extract_surname_keys(individual):
             self._surname_index[s_key].add(individual.id)
-
         for loc_id in _extract_location_keys(individual):
             self._location_index[loc_id].add(individual.id)
-
         for site_id in _extract_site_keys(individual):
             self._site_index[site_id].add(individual.id)
-
         for alias in individual.aliases:
             self._alias_index[alias.lower()].add(individual.id)
 
@@ -257,36 +221,33 @@ class Individuals(IntrospectableMixin):
             )
 
         old_ind = self._registry[target_id]
-
-        new_aliases = {a.lower() for a in individual.aliases}
-        for old_alias in old_ind.aliases:
-            key = old_alias.lower()
-            if key not in new_aliases and key in self._alias_index:
-                self._alias_index[key].discard(target_id)
-                if not self._alias_index[key]:
-                    del self._alias_index[key]
-
         if old_ind.canonical_urn != individual.canonical_urn:
             self._urn_index.pop(old_ind.canonical_urn, None)
 
-        new_surnames = _extract_surname_keys(individual)
-        for old_s_key in _extract_surname_keys(old_ind) - new_surnames:
-            self._surname_index[old_s_key].discard(target_id)
-            if not self._surname_index[old_s_key]:
-                del self._surname_index[old_s_key]
-
-        new_locs = _extract_location_keys(individual)
-        for old_loc in _extract_location_keys(old_ind) - new_locs:
-            self._location_index[old_loc].discard(target_id)
-            if not self._location_index[old_loc]:
-                del self._location_index[old_loc]
-
-        new_sites = _extract_site_keys(individual)
-        for old_site in _extract_site_keys(old_ind) - new_sites:
-            self._site_index[old_site].discard(target_id)
-            if not self._site_index[old_site]:
-                del self._site_index[old_site]
-
+        sync_multi_bucket(
+            self._alias_index,
+            (a.lower() for a in old_ind.aliases),
+            (a.lower() for a in individual.aliases),
+            target_id,
+        )
+        sync_multi_bucket(
+            self._surname_index,
+            _extract_surname_keys(old_ind),
+            _extract_surname_keys(individual),
+            target_id,
+        )
+        sync_multi_bucket(
+            self._location_index,
+            _extract_location_keys(old_ind),
+            _extract_location_keys(individual),
+            target_id,
+        )
+        sync_multi_bucket(
+            self._site_index,
+            _extract_site_keys(old_ind),
+            _extract_site_keys(individual),
+            target_id,
+        )
         self.add(individual)
 
     def soft_delete(
@@ -326,12 +287,9 @@ class Individuals(IntrospectableMixin):
         cleaned = clean_string(alias)
         if not cleaned:
             return []
-        ind_ids = self._alias_index.get(cleaned.lower(), set())
-        results = [
-            self._registry[iid]
-            for iid in ind_ids
-            if iid in self._registry and not self._registry[iid].tombstone.is_deprecated
-        ]
+        results = active_entities_for_ids(
+            self._registry, self._alias_index.get(cleaned.lower(), set())
+        )
         results.sort(key=lambda ind: ind.sort_key)
         return results
 
@@ -340,34 +298,21 @@ class Individuals(IntrospectableMixin):
         cleaned = clean_string(surname)
         if not cleaned:
             return []
-        ind_ids = self._surname_index.get(cleaned.lower(), set())
-        results = [
-            self._registry[iid]
-            for iid in ind_ids
-            if iid in self._registry and not self._registry[iid].tombstone.is_deprecated
-        ]
+        results = active_entities_for_ids(
+            self._registry, self._surname_index.get(cleaned.lower(), set())
+        )
         results.sort(key=lambda ind: ind.sort_key)
         return results
 
     def find_by_location(self, location_id: LocationID | str) -> list[Individual]:
         """Query all active individuals with birth or death anchored to a LocationID."""
         loc_id = location_id if isinstance(location_id, LocationID) else LocationID(location_id)
-        ind_ids = self._location_index.get(loc_id, set())
-        return [
-            self._registry[iid]
-            for iid in ind_ids
-            if iid in self._registry and not self._registry[iid].tombstone.is_deprecated
-        ]
+        return active_entities_for_ids(self._registry, self._location_index.get(loc_id, set()))
 
     def find_by_site(self, site_id: SiteID | str) -> list[Individual]:
         """Query all active individuals with birth or death anchored to a SiteID."""
         s_id = site_id if isinstance(site_id, SiteID) else SiteID(site_id)
-        ind_ids = self._site_index.get(s_id, set())
-        return [
-            self._registry[iid]
-            for iid in ind_ids
-            if iid in self._registry and not self._registry[iid].tombstone.is_deprecated
-        ]
+        return active_entities_for_ids(self._registry, self._site_index.get(s_id, set()))
 
     def load_from_db(self) -> int:
         """Populate this collection directly from SQLite via util helper."""
@@ -416,36 +361,9 @@ class Individuals(IntrospectableMixin):
         sites_collection: Sites | None = None,
     ) -> Individual:
         """Create, register, and index a new Individual entity using sequential smart ID minting."""
-        if isinstance(name, NamePerson):
-            name_obj = name
-        else:
-            cleaned_name = clean_string(str(name))
-            if not cleaned_name:
-                raise ModelFormatError("Individual name cannot be blank or whitespace.")
-            tokens = cleaned_name.split()
-            if len(tokens) >= 2:
-                name_obj = NamePerson.create(
-                    raw=cleaned_name,
-                    given=" ".join(tokens[:-1]),
-                    surname=tokens[-1],
-                )
-            else:
-                name_obj = NamePerson.create(raw=cleaned_name, given=tokens[0])
-
-        if alternate_names:
-            for alt in alternate_names:
-                c = clean_string(alt)
-                if c:
-                    name_obj = name_obj.add_alias(c)
-
-        if married_names:
-            for m_name in married_names:
-                c = clean_string(m_name)
-                if c:
-                    name_obj = name_obj.add_married(c)
-
-        res_birth_place = _resolve_place_id(birth_place_id)
-        res_death_place = _resolve_place_id(death_place_id)
+        name_obj = _build_person_name(name, alternate_names, married_names)
+        res_birth_place = _coerce_place_id(birth_place_id)
+        res_death_place = _coerce_place_id(death_place_id)
 
         _validate_place_in_collections(
             res_birth_place, "Birth place", locations_collection, sites_collection
@@ -454,9 +372,7 @@ class Individuals(IntrospectableMixin):
             res_death_place, "Death place", locations_collection, sites_collection
         )
 
-        next_num = smart.max(str(k) for k in self._registry.keys()) + 1
-        ind_id = IndividualID(smart.format(SmartIDPrefix.IND, next_num))
-
+        ind_id = self.next_smart_id()
         if canonical_urn:
             urn = canonical_urn.strip()
         else:
@@ -464,8 +380,6 @@ class Individuals(IntrospectableMixin):
             urn = f"urn:gda:ind:{name_slug}_i{ind_id.suffix.lower()}"
 
         now = IsoTimestamp(utc_now_iso())
-        audit = AuditStamp(created_at=now, updated_at=now)
-
         ind = Individual.create(
             individual_id=ind_id,
             name=name_obj,
@@ -476,10 +390,9 @@ class Individuals(IntrospectableMixin):
             birth_place_id=res_birth_place,
             death_place_id=res_death_place,
             is_deceased=is_deceased,
-            audit=audit,
+            audit=AuditStamp(created_at=now, updated_at=now),
             notes=notes or [],
             tombstone=Tombstone[IndividualID](),
         )
-
         self.add(ind)
         return ind

@@ -5,23 +5,27 @@ Authoritative in-memory collection and relational lookup manager for organizatio
 Operational Role:
     Acts as the primary domain API facade for creating, querying, tombstoning,
     undeleting, and navigating optional institutional hierarchies of Organization
-    entities. Supports standalone local chapters (parent_org_id=None) as well
-    as multi-tier parent/child bodies, optional LocationID and meeting SiteID
-    references, multi-entity alias lookup, and graveyard inspection helpers.
+    entities. Inherits shared registry, URN lookup, graveyard isolation,
+    supersession resolution, and atomic evolve() from BaseEntityCollection.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from gda.core.dates import utc_now_iso
+from gda.core.enums.coercion import coerce_enum
 from gda.core.enums.core import SmartIDPrefix
 from gda.core.enums.orgs import OrganizationCategory
 from gda.core.errors import ModelFormatError
-from gda.core.introspectable import IntrospectableMixin
+from gda.entity._base import (
+    BaseEntityCollection,
+    active_entities_for_ids,
+    sync_multi_bucket,
+    sync_single_bucket,
+)
 from gda.entity.organizations.errors import (
     OrganizationNotFoundError,
     OrganizationValidationError,
@@ -42,33 +46,92 @@ from gda.model.base.name import NameThing
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.organization import Organization
-from gda.util.id import smart
 from gda.util.text import clean_string, slugify
 
 if TYPE_CHECKING:
     from gda.entity.locations.collection import Locations
     from gda.entity.sites.collection import Sites
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "Organizations",
 ]
 
 
-class Organizations(IntrospectableMixin):
+# ==============================================================================
+# 1. FOREIGN KEY & URN HELPERS
+# ==============================================================================
+
+
+def _resolve_and_validate_org_places(
+    location_id: LocationID | str | None,
+    meeting_site_id: SiteID | str | None,
+    locations_collection: Locations | None,
+    sites_collection: Sites | None,
+) -> tuple[LocationID | None, SiteID | None]:
+    """Coerce and validate optional LocationID and meeting SiteID references."""
+    res_loc_id: LocationID | None = None
+    if location_id is not None:
+        res_loc_id = location_id if isinstance(location_id, LocationID) else LocationID(location_id)
+        if locations_collection is not None and res_loc_id not in locations_collection:
+            raise OrganizationValidationError(
+                f"Governing location '{res_loc_id}' does not exist or is tombstoned."
+            )
+
+    res_site_id: SiteID | None = None
+    if meeting_site_id is not None:
+        res_site_id = (
+            meeting_site_id if isinstance(meeting_site_id, SiteID) else SiteID(meeting_site_id)
+        )
+        if sites_collection is not None and res_site_id not in sites_collection:
+            raise OrganizationValidationError(
+                f"Meeting site '{res_site_id}' does not exist or is tombstoned."
+            )
+
+    return res_loc_id, res_site_id
+
+
+def _resolve_org_urn(
+    canonical_urn: str | None,
+    cleaned_name: str,
+    org_id: OrganizationID,
+    parent_urn_prefix: str | None,
+    location_id: LocationID | None,
+) -> str:
+    """Resolve an explicit URN or mint a deterministic organization URN."""
+    if canonical_urn:
+        return canonical_urn.strip()
+    base_slug = slugify(cleaned_name, delimiter="_")
+    if parent_urn_prefix:
+        return f"{parent_urn_prefix}:{base_slug}"
+    if location_id is not None:
+        loc_slug = str(location_id).lower().replace("-", "_")
+        return f"urn:gda:org:{loc_slug}:{base_slug}_o{org_id.suffix.lower()}"
+    return f"urn:gda:org:{base_slug}_o{org_id.suffix.lower()}"
+
+
+# ==============================================================================
+# 2. ORGANIZATIONS COLLECTION MANAGER
+# ==============================================================================
+
+
+class Organizations(BaseEntityCollection[Organization, OrganizationID]):
     """Authoritative in-memory collection and relational lookup index for organization entities."""
 
+    _ID_CLS = OrganizationID
+    _ID_PREFIX = SmartIDPrefix.ORG
+    _NOT_FOUND_ERROR = OrganizationNotFoundError
+    _ENTITY_LABEL = "Organization"
+
     def __init__(self, organizations: list[Organization] | None = None) -> None:
-        """Initialize organization registry and secondary URN, alias, category, location, site, and parent indexes."""
-        self._registry: dict[OrganizationID, Organization] = {}
-        self._urn_index: dict[str, OrganizationID] = {}
+        """Initialize organization registry and secondary URN, alias, category, place, and parent indexes."""
+        super().__init__()
         self._alias_index: dict[str, set[OrganizationID]] = defaultdict(set)
         self._category_index: dict[OrganizationCategory, set[OrganizationID]] = defaultdict(set)
         self._location_index: dict[LocationID, set[OrganizationID]] = defaultdict(set)
         self._site_index: dict[SiteID, set[OrganizationID]] = defaultdict(set)
         self._parent_index: dict[OrganizationID, set[OrganizationID]] = defaultdict(set)
-        self._is_dirty: bool = False
 
         if organizations:
             for org in organizations:
@@ -81,100 +144,6 @@ class Organizations(IntrospectableMixin):
         load_from_db(instance)
         return instance
 
-    @property
-    def is_dirty(self) -> bool:
-        """Indicate whether the in-memory collection contains unpersisted changes."""
-        return self._is_dirty
-
-    def mark_clean(self) -> None:
-        """Reset dirty state flag on collection and all registered entities."""
-        self._is_dirty = False
-        for org_id, org in list(self._registry.items()):
-            if org.is_dirty:
-                self._registry[org_id] = org.mark_clean()
-
-    def dirty_entities(self) -> list[Organization]:
-        """Return all registered organizations currently marked dirty in memory."""
-        return [org for org in self._registry.values() if org.is_dirty]
-
-    def __len__(self) -> int:
-        """Return the count of active (non-tombstoned) organizations in the collection."""
-        return sum(1 for org in self._registry.values() if not org.tombstone.is_deprecated)
-
-    def __iter__(self) -> Iterator[Organization]:
-        """Iterate over active (non-tombstoned) organizations in the collection."""
-        for org in self._registry.values():
-            if not org.tombstone.is_deprecated:
-                yield org
-
-    def iter_all(self) -> Iterator[Organization]:
-        """Iterate over all organizations, including tombstoned records."""
-        yield from self._registry.values()
-
-    def _resolve_id(self, item: OrganizationID | str) -> OrganizationID | None:
-        """Resolve an OrganizationID, string ID, or canonical URN into an OrganizationID if registered."""
-        if isinstance(item, OrganizationID):
-            return item if item in self._registry else None
-        if isinstance(item, str):
-            token = item.strip()
-            if smart.verify(token, prefix=SmartIDPrefix.ORG):
-                cand = OrganizationID(token)
-                return cand if cand in self._registry else None
-            urn_cand = self._urn_index.get(token)
-            return urn_cand if urn_cand and urn_cand in self._registry else None
-        return None
-
-    def __contains__(self, item: OrganizationID | str) -> bool:
-        """Check if an active organization exists by OrganizationID, string ID, or canonical URN."""
-        org_id = self._resolve_id(item)
-        return org_id is not None and not self._registry[org_id].tombstone.is_deprecated
-
-    def __getitem__(self, item: OrganizationID | str) -> Organization:
-        """Retrieve an active organization by OrganizationID, string ID, or canonical URN."""
-        org_id = self._resolve_id(item)
-        if not org_id:
-            raise OrganizationNotFoundError(f"Organization not found: {item}")
-
-        org = self._registry[org_id]
-        if org.tombstone.is_deprecated:
-            raise OrganizationNotFoundError(f"Organization has been tombstoned: {item}")
-        return org
-
-    def get(
-        self,
-        item: OrganizationID | str,
-        default: Organization | None = None,
-    ) -> Organization | None:
-        """Retrieve an active organization by identifier, returning default if absent."""
-        try:
-            return self[item]
-        except OrganizationNotFoundError:
-            return default
-
-    def get_any(
-        self,
-        item: OrganizationID | str,
-        default: Organization | None = None,
-    ) -> Organization | None:
-        """Retrieve an organization by ID or URN regardless of whether it is active or tombstoned."""
-        org_id = self._resolve_id(item)
-        return self._registry[org_id] if org_id is not None else default
-
-    def find_tombstoned(self) -> list[Organization]:
-        """Return all retired (tombstoned) organizations in the graveyard."""
-        return [org for org in self._registry.values() if org.tombstone.is_deprecated]
-
-    def resolve_active(self, item: OrganizationID | str) -> Organization | None:
-        """Follow superseded_by chains from an identifier to its current active Organization."""
-        curr = self.get_any(item)
-        seen: set[OrganizationID] = set()
-        while curr is not None and curr.tombstone.is_deprecated:
-            if curr.id in seen or curr.tombstone.superseded_by is None:
-                return None
-            seen.add(curr.id)
-            curr = self._registry.get(curr.tombstone.superseded_by)
-        return curr
-
     def add(self, organization: Organization) -> None:
         """Add an organization entity to registry and update all secondary lookup indexes."""
         if not isinstance(organization, Organization):
@@ -186,13 +155,10 @@ class Organizations(IntrospectableMixin):
 
         if organization.location_id is not None:
             self._location_index[organization.location_id].add(organization.id)
-
         if organization.meeting_site_id is not None:
             self._site_index[organization.meeting_site_id].add(organization.id)
-
         if organization.parent_org_id is not None:
             self._parent_index[organization.parent_org_id].add(organization.id)
-
         for alias in organization.aliases:
             self._alias_index[alias.lower()].add(organization.id)
 
@@ -210,44 +176,25 @@ class Organizations(IntrospectableMixin):
             )
 
         old_org = self._registry[target_id]
-
-        new_aliases = {a.lower() for a in organization.aliases}
-        for old_alias in old_org.aliases:
-            key = old_alias.lower()
-            if key not in new_aliases and key in self._alias_index:
-                self._alias_index[key].discard(target_id)
-                if not self._alias_index[key]:
-                    del self._alias_index[key]
-
         if old_org.canonical_urn != organization.canonical_urn:
             self._urn_index.pop(old_org.canonical_urn, None)
 
-        if old_org.category != organization.category:
-            self._category_index[old_org.category].discard(target_id)
-            if not self._category_index[old_org.category]:
-                del self._category_index[old_org.category]
-
-        if old_org.location_id is not None and old_org.location_id != organization.location_id:
-            self._location_index[old_org.location_id].discard(target_id)
-            if not self._location_index[old_org.location_id]:
-                del self._location_index[old_org.location_id]
-
-        if (
-            old_org.meeting_site_id is not None
-            and old_org.meeting_site_id != organization.meeting_site_id
-        ):
-            self._site_index[old_org.meeting_site_id].discard(target_id)
-            if not self._site_index[old_org.meeting_site_id]:
-                del self._site_index[old_org.meeting_site_id]
-
-        if (
-            old_org.parent_org_id is not None
-            and old_org.parent_org_id != organization.parent_org_id
-        ):
-            self._parent_index[old_org.parent_org_id].discard(target_id)
-            if not self._parent_index[old_org.parent_org_id]:
-                del self._parent_index[old_org.parent_org_id]
-
+        sync_multi_bucket(
+            self._alias_index,
+            (a.lower() for a in old_org.aliases),
+            (a.lower() for a in organization.aliases),
+            target_id,
+        )
+        sync_single_bucket(self._category_index, old_org.category, organization.category, target_id)
+        sync_single_bucket(
+            self._location_index, old_org.location_id, organization.location_id, target_id
+        )
+        sync_single_bucket(
+            self._site_index, old_org.meeting_site_id, organization.meeting_site_id, target_id
+        )
+        sync_single_bucket(
+            self._parent_index, old_org.parent_org_id, organization.parent_org_id, target_id
+        )
         self.add(organization)
 
     def soft_delete(
@@ -287,46 +234,24 @@ class Organizations(IntrospectableMixin):
         cleaned = clean_string(alias)
         if not cleaned:
             return []
-        org_ids = self._alias_index.get(cleaned.lower(), set())
-        return [
-            self._registry[oid]
-            for oid in org_ids
-            if oid in self._registry and not self._registry[oid].tombstone.is_deprecated
-        ]
+        return active_entities_for_ids(
+            self._registry, self._alias_index.get(cleaned.lower(), set())
+        )
 
     def find_by_category(self, category: OrganizationCategory | str) -> list[Organization]:
         """Query all active organizations matching a specific functional classification."""
-        cat = (
-            category
-            if isinstance(category, OrganizationCategory)
-            else OrganizationCategory(category)
-        )
-        org_ids = self._category_index.get(cat, set())
-        return [
-            self._registry[oid]
-            for oid in org_ids
-            if oid in self._registry and not self._registry[oid].tombstone.is_deprecated
-        ]
+        cat = coerce_enum(OrganizationCategory, category, field_name="category")
+        return active_entities_for_ids(self._registry, self._category_index.get(cat, set()))
 
     def find_by_location(self, location_id: LocationID | str) -> list[Organization]:
         """Query all active organizations operating within a governing jurisdiction."""
         loc_id = location_id if isinstance(location_id, LocationID) else LocationID(location_id)
-        org_ids = self._location_index.get(loc_id, set())
-        return [
-            self._registry[oid]
-            for oid in org_ids
-            if oid in self._registry and not self._registry[oid].tombstone.is_deprecated
-        ]
+        return active_entities_for_ids(self._registry, self._location_index.get(loc_id, set()))
 
     def find_by_site(self, site_id: SiteID | str) -> list[Organization]:
         """Query all active organizations meeting at a specific physical site."""
         s_id = site_id if isinstance(site_id, SiteID) else SiteID(site_id)
-        org_ids = self._site_index.get(s_id, set())
-        return [
-            self._registry[oid]
-            for oid in org_ids
-            if oid in self._registry and not self._registry[oid].tombstone.is_deprecated
-        ]
+        return active_entities_for_ids(self._registry, self._site_index.get(s_id, set()))
 
     def find_children(self, parent_org_id: OrganizationID | str) -> list[Organization]:
         """Query all active direct child chapters of a parent organization."""
@@ -335,12 +260,7 @@ class Organizations(IntrospectableMixin):
             if isinstance(parent_org_id, OrganizationID)
             else OrganizationID(parent_org_id)
         )
-        org_ids = self._parent_index.get(p_id, set())
-        return [
-            self._registry[oid]
-            for oid in org_ids
-            if oid in self._registry and not self._registry[oid].tombstone.is_deprecated
-        ]
+        return active_entities_for_ids(self._registry, self._parent_index.get(p_id, set()))
 
     def load_from_db(self) -> int:
         """Populate this collection directly from SQLite via util helper."""
@@ -395,12 +315,7 @@ class Organizations(IntrospectableMixin):
         if not cleaned_name:
             raise ModelFormatError("Organization name cannot be blank or whitespace.")
 
-        res_cat = (
-            category
-            if isinstance(category, OrganizationCategory)
-            else OrganizationCategory(category)
-        )
-
+        res_cat = coerce_enum(OrganizationCategory, category, field_name="category")
         res_parent_id: OrganizationID | None = None
         parent_urn_prefix: str | None = None
         if parent_org_id is not None:
@@ -408,55 +323,22 @@ class Organizations(IntrospectableMixin):
             res_parent_id = parent_org.id
             parent_urn_prefix = parent_org.canonical_urn
 
-        res_loc_id: LocationID | None = None
-        if location_id is not None:
-            res_loc_id = (
-                location_id if isinstance(location_id, LocationID) else LocationID(location_id)
-            )
-            if locations_collection is not None and res_loc_id not in locations_collection:
-                raise OrganizationValidationError(
-                    f"Governing location '{res_loc_id}' does not exist or is tombstoned."
-                )
-
-        res_site_id: SiteID | None = None
-        if meeting_site_id is not None:
-            res_site_id = (
-                meeting_site_id if isinstance(meeting_site_id, SiteID) else SiteID(meeting_site_id)
-            )
-            if sites_collection is not None and res_site_id not in sites_collection:
-                raise OrganizationValidationError(
-                    f"Meeting site '{res_site_id}' does not exist or is tombstoned."
-                )
-
-        next_num = smart.max(str(k) for k in self._registry.keys()) + 1
-        org_id = OrganizationID(smart.format(SmartIDPrefix.ORG, next_num))
-
-        if canonical_urn:
-            urn = canonical_urn.strip()
-        elif parent_urn_prefix:
-            base_slug = slugify(cleaned_name, delimiter="_")
-            urn = f"{parent_urn_prefix}:{base_slug}"
-        elif res_loc_id is not None:
-            base_slug = slugify(cleaned_name, delimiter="_")
-            loc_slug = str(res_loc_id).lower().replace("-", "_")
-            urn = f"urn:gda:org:{loc_slug}:{base_slug}_o{org_id.suffix.lower()}"
-        else:
-            base_slug = slugify(cleaned_name, delimiter="_")
-            urn = f"urn:gda:org:{base_slug}_o{org_id.suffix.lower()}"
+        res_loc_id, res_site_id = _resolve_and_validate_org_places(
+            location_id, meeting_site_id, locations_collection, sites_collection
+        )
+        org_id = self.next_smart_id()
+        urn = _resolve_org_urn(canonical_urn, cleaned_name, org_id, parent_urn_prefix, res_loc_id)
 
         now = IsoTimestamp(utc_now_iso())
-        audit = AuditStamp(created_at=now, updated_at=now)
-
         name_obj = NameThing.create(raw=cleaned_name, canonical=cleaned_name)
-        if alternate_names:
-            for alt in alternate_names:
-                c = clean_string(alt)
-                if c:
-                    name_obj = name_obj.add_alias(c)
+        for alt in alternate_names or ():
+            cleaned_alt = clean_string(alt)
+            if cleaned_alt:
+                name_obj = name_obj.add_alias(cleaned_alt)
 
         org = Organization.create(
             org_id=org_id,
-            audit=audit,
+            audit=AuditStamp(created_at=now, updated_at=now),
             name=name_obj,
             category=res_cat,
             canonical_urn=urn,
@@ -470,6 +352,5 @@ class Organizations(IntrospectableMixin):
             is_active=is_active,
             tombstone=Tombstone[OrganizationID](),
         )
-
         self.add(org)
         return org
