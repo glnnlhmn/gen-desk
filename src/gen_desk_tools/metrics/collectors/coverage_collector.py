@@ -34,7 +34,7 @@ from gen_desk_tools.core.process import run_command
 from gen_desk_tools.metrics.config import BatchDefinition, MetricsConfig
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "CoverageRunResult",
@@ -161,6 +161,15 @@ def parse_coverage_json(
     return parsed
 
 
+def _to_cov_target(rel_path: str, resolved: Path) -> str:
+    """Convert single .py file paths into dotted module names for pytest-cov."""
+    if not resolved.is_file() or resolved.suffix != ".py":
+        return rel_path
+    normalized = rel_path.replace("\\", "/").removeprefix("src/").removesuffix(".py")
+    dotted = normalized.replace("/", ".")
+    return dotted.removesuffix(".__init__")
+
+
 def _collect_existing_targets(
     workspace_root: Path,
     batches: tuple[BatchDefinition, ...],
@@ -173,8 +182,11 @@ def _collect_existing_targets(
             if (workspace_root / t_path).exists() and t_path not in test_targets:
                 test_targets.append(t_path)
         for s_path in batch.paths:
-            if (workspace_root / s_path).exists() and s_path not in cov_targets:
-                cov_targets.append(s_path)
+            resolved = workspace_root / s_path
+            if resolved.exists():
+                cov_target = _to_cov_target(s_path, resolved)
+                if cov_target not in cov_targets:
+                    cov_targets.append(cov_target)
     return test_targets, cov_targets
 
 

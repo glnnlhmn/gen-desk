@@ -27,7 +27,7 @@ from pathlib import Path
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
     "BUILTIN_PYTEST_MARKERS",
@@ -275,7 +275,15 @@ def _collect_local_files(
     test_files: list[tuple[str, Path]],
     conftest_files: set[Path],
 ) -> None:
-    """Collect conftest.py and deduplicated test_*.py files beneath target."""
+    """Collect conftest.py and deduplicated test_*.py files from target (file or dir)."""
+    if target.is_file():
+        if target.name == "conftest.py":
+            conftest_files.add(target)
+        elif target.name.startswith("test_") and target not in seen_tests:
+            seen_tests.add(target)
+            test_files.append((batch_id, target))
+        return
+
     for py_file in sorted(target.rglob("*.py")):
         if "__pycache__" in py_file.parts:
             continue

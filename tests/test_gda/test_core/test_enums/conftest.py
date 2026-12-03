@@ -20,12 +20,11 @@ from pydantic import BaseModel
 
 import gda.core.enums as ge
 
-__version__ = "1.0.0+build.9"
+__version__ = "1.0.0+build.10"
 
 __all__ = [
     "SampleEnumModel",
     "all_enum_classes",
-    "legacy_mixed_case_enum_payload",
     "pydantic_enum_model_cls",
     "sample_coercible_enums",
     "standardized_enum_payload",
@@ -136,39 +135,6 @@ def standardized_enum_payload() -> dict[str, Any]:
         "text_quality": "VERBATIM",
         "legibility": "CLEAR",
         "taxpayer_class": "FREEHOLDER",
-        "optional_sex": None,
-        "optional_quay": None,
-    }
-
-
-# ==============================================================================
-# SECTION 3: LEGACY DESERIALIZATION FIXTURE
-# Note: Explicit mixed-case payload retained for legacy JSON/SQLite coercion tests.
-# ==============================================================================
-
-
-@pytest.fixture
-def legacy_mixed_case_enum_payload() -> dict[str, Any]:
-    """Provide a legacy mixed-case payload for historical deserialization coercion tests."""
-    return {
-        "sex": "Male",
-        "quay": 3,
-        "fact_type": "BIRTH",
-        "record_cat": "VITAL",
-        "census_year": 1880,
-        "date_modifier": "ABT",
-        "union_type": "MARRIED",
-        "manner_of_death": "Natural",
-        "historic_name_type": "PRIMARY",
-        "vital_modifier": "STILLBORN",
-        "location_type": "COUNTY",
-        "jurisdiction_cat": "COUNTY_EQUIVALENT",
-        "site_type": "CEMETERY",
-        "note_type": "RESEARCH",
-        "document_side": "FRONT",
-        "text_quality": "VERBATIM",
-        "legibility": "CLEAR",
-        "taxpayer_class": "Freeholder",
         "optional_sex": None,
         "optional_quay": None,
     }

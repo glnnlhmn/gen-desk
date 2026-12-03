@@ -3,7 +3,7 @@
 Shared pytest fixtures and test doubles for the sites entity subsystem test suite.
 
 Operational Role:
-    Provides synthetic Site factory and active/tombstoned fixtures. Inherits
+    Provides synthetic Site factory and tombstoned fixtures. Inherits
     valid_audit and fixed_utc_timestamp from tests/test_gda/conftest.py and
     mock_locations_collection from tests/test_gda/test_entity/conftest.py.
 """
@@ -23,10 +23,9 @@ from gda.model.base.name import NameThing
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.site import Site
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
-    "active_site",
     "make_site",
     "tombstoned_site",
 ]
@@ -57,12 +56,6 @@ def make_site(valid_audit: AuditStamp) -> Callable[..., Site]:
         )
 
     return _factory
-
-
-@pytest.fixture
-def active_site(make_site: Callable[..., Site]) -> Site:
-    """Fixture providing a standard active Site domain entity."""
-    return make_site(site_id="SID-000001")
 
 
 @pytest.fixture

@@ -4,8 +4,8 @@ Shared pytest fixtures and dummy entity carriers for the gda.model.base suite.
 
 Operational Role:
     Provides composite value object, temporal, onomastic, note, media,
-    transcript, source, and entity envelope fixtures alongside reusable
-    frozen dummy entity carriers for audit and tombstone helper tests.
+    transcript, and entity envelope fixtures alongside reusable frozen dummy
+    entity carriers for audit and tombstone helper tests.
 """
 
 from __future__ import annotations
@@ -28,15 +28,13 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.base.transcript import Transcript
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
     "DummyAuditedEntity",
     "DummyTombstonedEntity",
     "event_date_1850",
     "event_date_1910",
-    "failure_blank_text",
-    "sample_audit",
     "sample_entity_with_notes",
     "sample_historic_variant",
     "sample_media",
@@ -66,12 +64,6 @@ class DummyTombstonedEntity:
 
 
 @pytest.fixture
-def failure_blank_text() -> str:
-    """Return whitespace-only string for negative validation checks."""
-    return " \t\n "
-
-
-@pytest.fixture
 def ts_created() -> IsoTimestamp:
     """Return canonical creation IsoTimestamp."""
     return IsoTimestamp("2026-10-16T10:00:00Z")
@@ -81,12 +73,6 @@ def ts_created() -> IsoTimestamp:
 def ts_updated() -> IsoTimestamp:
     """Return canonical updated IsoTimestamp strictly after ts_created."""
     return IsoTimestamp("2026-10-16T12:00:00Z")
-
-
-@pytest.fixture
-def sample_audit(ts_created: IsoTimestamp) -> AuditStamp:
-    """Return synchronized AuditStamp."""
-    return AuditStamp(created_at=ts_created, updated_at=ts_created)
 
 
 @pytest.fixture

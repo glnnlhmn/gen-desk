@@ -4,10 +4,10 @@ Root pytest configuration and shared fixtures for the GDA test suite.
 
 Operational Role:
     Provides universal, Tier-0-safe fixtures (environment isolation, fixed UTC
-    strings/datetimes, canonical UUIDs, shared invalid input vectors, hermetic
-    sandboxes, and Windows-safe logger teardown) at the top of the file,
-    followed by separate Tier 2, Tier 3, and Tier 5 compatibility sections using
-    lazy imports so Tier 0 test collection remains strictly isolated from higher
+    strings, canonical UUIDs, shared invalid input vectors, hermetic sandboxes,
+    and Windows-safe logger teardown) at the top of the file, followed by
+    separate Tier 2, Tier 3, and Tier 5 compatibility sections using lazy
+    imports so Tier 0 test collection remains strictly isolated from higher
     tiers.
 """
 
@@ -15,10 +15,8 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable, Generator
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -31,7 +29,7 @@ if TYPE_CHECKING:
     from gda.model.source.cemetery.marker import CemeteryMarkerRecord
     from gda.model.source.vital.birth import BirthRecord
 
-__version__ = "1.0.0+build.8"
+__version__ = "1.0.0+build.10"
 
 __all__ = [
     "INVALID_BOOL_VALUES",
@@ -40,7 +38,6 @@ __all__ = [
     "PADDED_WHITESPACE_SAMPLES",
     "clean_gda_env",
     "disk_session",
-    "fixed_utc_datetime",
     "fixed_utc_iso_str",
     "fixed_utc_timestamp",
     "gda_sandbox_dir",
@@ -48,7 +45,6 @@ __all__ = [
     "make_cemetery_marker_record",
     "managed_gda_logger",
     "migrated_db_session",
-    "mock_db_session",
     "sample_uuid_v4",
     "sample_uuid_v4_2",
     "seeded_session",
@@ -78,12 +74,6 @@ def clean_gda_env(monkeypatch: pytest.MonkeyPatch) -> None:
 def fixed_utc_iso_str() -> str:
     """Provide a deterministic UTC ISO-8601 string with zero higher-tier dependencies."""
     return "2026-11-15T12:00:00Z"
-
-
-@pytest.fixture(scope="session")
-def fixed_utc_datetime() -> datetime:
-    """Provide a deterministic timezone-aware UTC datetime matching fixed_utc_iso_str."""
-    return datetime(2026, 11, 15, 12, 0, 0, tzinfo=UTC)
 
 
 @pytest.fixture(scope="session")
@@ -252,16 +242,10 @@ def make_cemetery_marker_record(
 
 
 # ==============================================================================
-# SECTION 4: TIER 5 COMPATIBILITY FIXTURES (SQLITE SESSIONS & MOCKS)
+# SECTION 4: TIER 5 COMPATIBILITY FIXTURES (SQLITE SESSIONS)
 # Note: Lazy-imported SQLite session builders shared across test_db,
 # test_repository, and CLI/system suites without breaking Tier 0 isolation.
 # ==============================================================================
-
-
-@pytest.fixture
-def mock_db_session() -> MagicMock:
-    """Provide a MagicMock standing in for a GDA SQLite database session."""
-    return MagicMock()
 
 
 @pytest.fixture

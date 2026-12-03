@@ -4,8 +4,8 @@ Shared pytest fixtures for the gda.repository verification suite.
 
 Operational Role:
     Centralizes the initialized SQLite DatabaseSessionManager (seeded_session)
-    and reuses canonical atom/URN/audit fixtures from tests/test_gda/test_model/
-    so all repository and collection test modules share consistent baselines.
+    and shared atom/URN/audit fixtures for repository and collection test
+    modules.
 """
 
 from __future__ import annotations
@@ -29,14 +29,12 @@ from gda.model.atom.id import (
 )
 from gda.model.atom.urn import (
     CemeteryPlotUrn,
-    CensusUrn,
-    MilitaryDraftUrn,
     SourceURN,
     VitalCertificateUrn,
 )
 from gda.model.base.audit import AuditStamp
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 
 @pytest.fixture
@@ -113,18 +111,6 @@ def canonical_cemetery_plot_urn() -> CemeteryPlotUrn:
 
 
 @pytest.fixture
-def canonical_census_urn() -> CensusUrn:
-    """Return canonical CensusUrn fixture."""
-    return CensusUrn("URN:CENSUS:1920:NH_MERRIMACK:ED12_S04B_L02")
-
-
-@pytest.fixture
-def canonical_military_draft_urn() -> MilitaryDraftUrn:
-    """Return canonical MilitaryDraftUrn fixture."""
-    return MilitaryDraftUrn("URN:DRAFT:1917:NH_MERRIMACK:CARD_001")
-
-
-@pytest.fixture
 def seeded_session(tmp_path: Path) -> DatabaseSessionManager:
     """Provision an initialized SQLite DB with core FK reference rows."""
     db_file = tmp_path / "repository_test.db"
@@ -137,8 +123,8 @@ def seeded_session(tmp_path: Path) -> DatabaseSessionManager:
             INSERT INTO locations (
                 id, canonical_urn, raw_name, canonical_name, category, created_at, updated_at
             ) VALUES
-            ('LOC-000001', 'urn:gda:loc:us:pa:cumberland', 'Cumberland County', 'Cumberland County', 'COUNTY_EQUIVALENT', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
-            ('LOC-000002', 'urn:gda:loc:us:pa:lancaster', 'Lancaster County', 'Lancaster County', 'COUNTY_EQUIVALENT', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+                ('LOC-000001', 'urn:gda:loc:us:pa:cumberland', 'Cumberland County', 'Cumberland County', 'COUNTY_EQUIVALENT', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
+                ('LOC-000002', 'urn:gda:loc:us:pa:lancaster', 'Lancaster County', 'Lancaster County', 'COUNTY_EQUIVALENT', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
             """
         )
         tx.execute(

@@ -7,10 +7,9 @@ from __future__ import annotations
 
 import pytest
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 __all__ = [
-    "sample_corrupt_smart_ids",
     "sample_diacritic_text",
     "sample_smart_id_batch",
 ]
@@ -25,18 +24,6 @@ def sample_smart_id_batch() -> list[str]:
         "FAM-009999",
         "LOC-000250",
         "LOC-000003",
-    ]
-
-
-@pytest.fixture
-def sample_corrupt_smart_ids() -> list[str]:
-    """Provide representative malformed SmartIDs including symbol and short-prefix corruption."""
-    return [
-        "%!000001",
-        "WR#0001",
-        "PR-1",
-        "LOC-00000",
-        "LOC-bad",
     ]
 
 

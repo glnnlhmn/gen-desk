@@ -19,7 +19,7 @@ import pytest
 from gda.io.backup import GDABackupManager
 from gda.io.errors import AtomicWriteError, BackupError
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 
 # ==============================================================================
@@ -133,7 +133,7 @@ def test_restore_backup_optional_pre_restore_snapshot(
 
 # ==============================================================================
 # GROUP 3: Edge Cases & Boundary Conditions
-# Note: Missing backup dirs, non-matching files, and subdirectories in backups/.
+# Note: Missing backup dirs, non-matching files, malformed timestamps, and subdirs.
 # ==============================================================================
 
 
@@ -150,6 +150,7 @@ def test_list_backups_handles_missing_dir_and_ignores_unrelated_entries(
     custom_backup_dir.mkdir(parents=True)
     (custom_backup_dir / "nested_dir").mkdir()
     (custom_backup_dir / "other.md.20261128_120000.bk").write_text("x", encoding="utf-8")
+    (custom_backup_dir / "notes.md.not_a_timestamp.bk").write_text("bad", encoding="utf-8")
     (custom_backup_dir / "notes.md.20261128_120000.bk").write_text("v1", encoding="utf-8")
     (custom_backup_dir / "notes.md.20261128_130000.bk").write_text("v2", encoding="utf-8")
 
