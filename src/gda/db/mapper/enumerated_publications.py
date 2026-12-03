@@ -51,15 +51,18 @@ from gda.model.source.publications import (
     Publication,
 )
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "DirectoryRollRecordMapper",
     "NewspaperClipRecordMapper",
+    "POPULATION_SCHEDULE_REGISTRY",
     "PeriodicalArticleRecordMapper",
     "PopulationScheduleMapper",
     "PublicationMapper",
+    "SUPPLEMENTAL_SCHEDULE_REGISTRY",
     "SupplementalScheduleMapper",
+    "TAX_RECORD_REGISTRY",
     "TaxAssessmentRecordMapper",
     "_POPULATION_SCHEDULE_REGISTRY",
     "_SUPPLEMENTAL_SCHEDULE_REGISTRY",
@@ -67,7 +70,7 @@ __all__ = [
     "_hydrate_polymorphic_payload",
 ]
 
-_POPULATION_SCHEDULE_REGISTRY: dict[str, type[PopulationScheduleRecord[Any]]] = {
+POPULATION_SCHEDULE_REGISTRY: dict[str, type[PopulationScheduleRecord[Any]]] = {
     "PopulationScheduleRecord": PopulationScheduleRecord,
     "PopulationSchedule1790_1840": PopulationSchedule1790_1840,
     "PopulationSchedule1850_1870": PopulationSchedule1850_1870,
@@ -79,7 +82,7 @@ _POPULATION_SCHEDULE_REGISTRY: dict[str, type[PopulationScheduleRecord[Any]]] = 
     "PopulationSchedule1950": PopulationSchedule1950,
 }
 
-_SUPPLEMENTAL_SCHEDULE_REGISTRY: dict[str, type[CensusScheduleRecord[Any]]] = {
+SUPPLEMENTAL_SCHEDULE_REGISTRY: dict[str, type[CensusScheduleRecord[Any]]] = {
     "CensusScheduleRecord": CensusScheduleRecord,
     "AgriculturalScheduleRecord": AgriculturalScheduleRecord,
     "ManufacturingScheduleRecord": ManufacturingScheduleRecord,
@@ -88,10 +91,14 @@ _SUPPLEMENTAL_SCHEDULE_REGISTRY: dict[str, type[CensusScheduleRecord[Any]]] = {
     "Veterans1890ScheduleRecord": Veterans1890ScheduleRecord,
 }
 
-_TAX_RECORD_REGISTRY: dict[str, type[TaxAssessmentRecord]] = {
+TAX_RECORD_REGISTRY: dict[str, type[TaxAssessmentRecord]] = {
     "TaxAssessmentRecord": TaxAssessmentRecord,
     "SeptennialCensusRecord": SeptennialCensusRecord,
 }
+
+_POPULATION_SCHEDULE_REGISTRY = POPULATION_SCHEDULE_REGISTRY
+_SUPPLEMENTAL_SCHEDULE_REGISTRY = SUPPLEMENTAL_SCHEDULE_REGISTRY
+_TAX_RECORD_REGISTRY = TAX_RECORD_REGISTRY
 
 
 def _hydrate_polymorphic_payload[TModel](
@@ -157,7 +164,7 @@ class PopulationScheduleMapper(BaseRowMapper[PopulationScheduleRecord[Any]]):
         """Hydrate concrete PopulationScheduleRecord subclass from SQLite row."""
         return _hydrate_polymorphic_payload(
             row,
-            _POPULATION_SCHEDULE_REGISTRY,
+            POPULATION_SCHEDULE_REGISTRY,
             "population schedule",
         )
 
@@ -198,7 +205,7 @@ class SupplementalScheduleMapper(BaseRowMapper[CensusScheduleRecord[Any]]):
         """Hydrate concrete supplemental CensusScheduleRecord from SQLite row."""
         return _hydrate_polymorphic_payload(
             row,
-            _SUPPLEMENTAL_SCHEDULE_REGISTRY,
+            SUPPLEMENTAL_SCHEDULE_REGISTRY,
             "supplemental schedule",
         )
 
@@ -273,7 +280,7 @@ class TaxAssessmentRecordMapper(BaseRowMapper[TaxAssessmentRecord]):
         """Hydrate TaxAssessmentRecord or SeptennialCensusRecord from SQLite row."""
         return _hydrate_polymorphic_payload(
             row,
-            _TAX_RECORD_REGISTRY,
+            TAX_RECORD_REGISTRY,
             "tax assessment",
         )
 

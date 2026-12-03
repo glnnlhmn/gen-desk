@@ -1,11 +1,18 @@
 """Path: tests/test_gda/test_repository/test_immigration/test_repository.py
 
-Unit and integration tests for Immigration domain SQLite repositories
-(src/gda/repository/immigration/repository.py).
+Unit, integration, and regression tests for Immigration domain SQLite repositories.
+
+Operational Role:
+    1:1 verification suite for src/gda/repository/immigration/repository.py.
+    Validates CRUD and specialized analytical queries across
+    ImmigrationManifestRepository and NaturalizationRepository.
 """
 
 from __future__ import annotations
 
+import pytest
+
+import gda.repository.immigration.repository as imm_repo_mod
 from gda.core.enums.core import Sex
 from gda.core.enums.immigration import ArrivalPassageClass, NaturalizationStage
 from gda.core.enums.sources import SourceRecordType
@@ -28,10 +35,13 @@ from gda.model.source.immigration.naturalization import (
     NaturalizationRecord,
     NaturalizationWitness,
 )
+from gda.repository.errors import RecordNotFoundError
 from gda.repository.immigration.repository import (
     ImmigrationManifestRepository,
     NaturalizationRepository,
 )
+
+__version__ = "1.0.0+build.2"
 
 
 def _audit() -> AuditStamp:
@@ -39,6 +49,37 @@ def _audit() -> AuditStamp:
     return AuditStamp(created_at=ts, updated_at=ts)
 
 
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest and table name wiring smoke checks.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_immigration_repositories_dunder_all_and_table_names(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify gda.repository.immigration.repository.__all__ and table name bindings."""
+    assert imm_repo_mod.__all__ == sorted(imm_repo_mod.__all__)
+    assert (
+        ImmigrationManifestRepository(session_manager=seeded_session).table_name
+        == "immigration_manifests"
+    )
+    assert (
+        NaturalizationRepository(session_manager=seeded_session).table_name
+        == "immigration_naturalizations"
+    )
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: CRUD and specialized lookup queries for Manifest and Naturalization repos.
+# ==============================================================================
+
+
+@pytest.mark.integration
 def test_immigration_manifest_and_naturalization_repositories(
     seeded_session: DatabaseSessionManager,
 ) -> None:
@@ -103,3 +144,57 @@ def test_immigration_manifest_and_naturalization_repositories(
     assert len(nat_repo.find_by_applicant("IND-000001")) == 1
     assert len(nat_repo.find_by_court_location("LOC-000001")) == 1
     assert len(nat_repo.find_by_event_year_range(1885, 1890)) == 1
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Non-matching ship name and year range queries return empty lists.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_immigration_repositories_empty_query_results(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify Immigration repository filters return empty lists for non-matching values."""
+    assert (
+        ImmigrationManifestRepository(session_manager=seeded_session).find_by_ship_name("SS None")
+        == []
+    )
+    assert (
+        NaturalizationRepository(session_manager=seeded_session).find_by_event_year_range(
+            1700, 1710
+        )
+        == []
+    )
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Missing SourceID lookups raise RecordNotFoundError.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_immigration_repositories_missing_id_raises_record_not_found(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify get_or_raise raises RecordNotFoundError on unknown Immigration SourceIDs."""
+    with pytest.raises(RecordNotFoundError):
+        ImmigrationManifestRepository(session_manager=seeded_session).get_or_raise(
+            "00000000-0000-4000-8000-999999999999"
+        )
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: Placeholder group for integration parity.
+# ==============================================================================
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Placeholder group for invariant parity.
+# ==============================================================================

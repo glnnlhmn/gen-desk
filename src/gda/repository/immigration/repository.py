@@ -19,9 +19,8 @@ from gda.model.atom.id import IndividualID, LocationID, SourceID
 from gda.model.source.immigration.manifest import ImmigrationManifestRecord
 from gda.model.source.immigration.naturalization import NaturalizationRecord
 from gda.repository.base import BaseSQLiteRepository
-from gda.repository.query import FilterOp, SortOrder
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = [
     "ImmigrationManifestRepository",
@@ -68,14 +67,7 @@ class ImmigrationManifestRepository(BaseSQLiteRepository[ImmigrationManifestReco
         end_year: int,
     ) -> list[ImmigrationManifestRecord]:
         """Find manifests arriving within an inclusive calendar year range."""
-        qb = (
-            self.query()
-            .where("arrival_year", start_year, FilterOp.GE)
-            .where("arrival_year", end_year, FilterOp.LE)
-            .order_by("arrival_date_sort", SortOrder.ASC)
-            .order_by("id", SortOrder.ASC)
-        )
-        return self.find_where(qb)
+        return self._find_by_year_range("arrival_year", "arrival_date_sort", start_year, end_year)
 
 
 class NaturalizationRepository(BaseSQLiteRepository[NaturalizationRecord, SourceID]):
@@ -117,11 +109,4 @@ class NaturalizationRepository(BaseSQLiteRepository[NaturalizationRecord, Source
         end_year: int,
     ) -> list[NaturalizationRecord]:
         """Find naturalization records executed within an inclusive year range."""
-        qb = (
-            self.query()
-            .where("event_year", start_year, FilterOp.GE)
-            .where("event_year", end_year, FilterOp.LE)
-            .order_by("event_date_sort", SortOrder.ASC)
-            .order_by("id", SortOrder.ASC)
-        )
-        return self.find_where(qb)
+        return self._find_by_year_range("event_year", "event_date_sort", start_year, end_year)

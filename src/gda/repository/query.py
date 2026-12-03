@@ -11,14 +11,14 @@ Operational Role:
 from __future__ import annotations
 
 from collections.abc import Sequence
-from enum import StrEnum
 from typing import Any
 
+from gda.core.enums.base import GDAStrEnum
 from gda.core.introspectable import IntrospectableMixin
 from gda.core.types import SQL_IDENTIFIER_REGEX
 from gda.repository.errors import QueryValidationError
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = [
     "FilterOp",
@@ -28,8 +28,6 @@ __all__ = [
     "build_upsert_sql",
     "validate_sql_identifier",
 ]
-
-_SQL_IDENTIFIER_RE = SQL_IDENTIFIER_REGEX
 
 
 def validate_sql_identifier(identifier: str) -> str:
@@ -45,7 +43,7 @@ def validate_sql_identifier(identifier: str) -> str:
         QueryValidationError: If the identifier is empty, non-string, or
             fails the strict alphanumeric/underscore pattern.
     """
-    if not isinstance(identifier, str) or not _SQL_IDENTIFIER_RE.match(identifier):
+    if not isinstance(identifier, str) or not SQL_IDENTIFIER_REGEX.match(identifier):
         raise QueryValidationError(
             f"Invalid or unsafe SQL identifier: {identifier!r}.",
             details={"identifier": identifier},
@@ -53,14 +51,14 @@ def validate_sql_identifier(identifier: str) -> str:
     return identifier
 
 
-class SortOrder(StrEnum):
+class SortOrder(GDAStrEnum):
     """SQL ORDER BY direction."""
 
     ASC = "ASC"
     DESC = "DESC"
 
 
-class FilterOp(StrEnum):
+class FilterOp(GDAStrEnum):
     """Supported SQL WHERE comparison operators."""
 
     EQ = "="
@@ -168,7 +166,7 @@ class QueryBuilder(IntrospectableMixin):
         return self
 
     def where_in(self, column: str, values: Sequence[Any]) -> QueryBuilder:
-        """Append a parameterized `column IN (?, ...)` condition.
+        """Append a parameterized ``column IN (?, ...)`` condition.
 
         Args:
             column: Validated column name.
@@ -192,7 +190,7 @@ class QueryBuilder(IntrospectableMixin):
         return self
 
     def where_null(self, column: str, *, is_null: bool = True) -> QueryBuilder:
-        """Append an `IS NULL` or `IS NOT NULL` condition.
+        """Append an ``IS NULL`` or ``IS NOT NULL`` condition.
 
         Args:
             column: Validated column name.
@@ -352,7 +350,7 @@ def build_insert_sql(table_name: str, columns: Sequence[str]) -> str:
         columns: Non-empty sequence of column identifiers.
 
     Returns:
-        Parameterized INSERT SQL string using `:column` named placeholders.
+        Parameterized INSERT SQL string using ``:column`` named placeholders.
 
     Raises:
         QueryValidationError: If table_name or columns are invalid/empty.
@@ -382,7 +380,7 @@ def build_upsert_sql(
         primary_key: Conflict target primary key column (defaults to 'id').
 
     Returns:
-        Parameterized UPSERT SQL string using `:column` named placeholders.
+        Parameterized UPSERT SQL string using ``:column`` named placeholders.
 
     Raises:
         QueryValidationError: If identifiers are invalid, columns is empty,

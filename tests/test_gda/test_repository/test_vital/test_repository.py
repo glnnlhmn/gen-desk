@@ -1,11 +1,18 @@
 """Path: tests/test_gda/test_repository/test_vital/test_repository.py
 
-Unit and integration tests for Vital domain SQLite repositories
-(src/gda/repository/vital/repository.py).
+Unit, integration, and regression tests for Vital domain SQLite repositories.
+
+Operational Role:
+    1:1 verification suite for src/gda/repository/vital/repository.py.
+    Validates CRUD and specialized analytical queries across BaptismRepository,
+    BirthRepository, DeathRepository, DivorceRepository, and MarriageRepository.
 """
 
 from __future__ import annotations
 
+import pytest
+
+import gda.repository.vital.repository as vital_repo_mod
 from gda.core.enums.core import Sex
 from gda.core.enums.sources import SourceRecordType
 from gda.core.enums.vital import (
@@ -35,6 +42,7 @@ from gda.model.source.vital.birth import BirthRecord
 from gda.model.source.vital.death import DeathRecord
 from gda.model.source.vital.divorce import DivorceRecord
 from gda.model.source.vital.marriage import MarriageRecord
+from gda.repository.errors import RecordNotFoundError
 from gda.repository.vital.repository import (
     BaptismRepository,
     BirthRepository,
@@ -43,12 +51,42 @@ from gda.repository.vital.repository import (
     MarriageRepository,
 )
 
+__version__ = "1.0.0+build.2"
+
 
 def _audit() -> AuditStamp:
     ts = IsoTimestamp("2026-01-01T00:00:00Z")
     return AuditStamp(created_at=ts, updated_at=ts)
 
 
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest and table name wiring smoke checks.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_vital_repositories_dunder_all_and_table_names(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify gda.repository.vital.repository.__all__ and table name bindings."""
+    assert vital_repo_mod.__all__ == sorted(vital_repo_mod.__all__)
+    assert BaptismRepository(session_manager=seeded_session).table_name == "vital_baptisms"
+    assert BirthRepository(session_manager=seeded_session).table_name == "vital_births"
+    assert DeathRepository(session_manager=seeded_session).table_name == "vital_deaths"
+    assert DivorceRepository(session_manager=seeded_session).table_name == "vital_divorces"
+    assert MarriageRepository(session_manager=seeded_session).table_name == "vital_marriages"
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: CRUD and domain filter queries across all 5 Vital SQLite repositories.
+# ==============================================================================
+
+
+@pytest.mark.integration
 def test_vital_baptism_repository_crud_and_queries(
     seeded_session: DatabaseSessionManager,
 ) -> None:
@@ -91,6 +129,7 @@ def test_vital_baptism_repository_crud_and_queries(
     assert len(repo.find_by_year_range(1860, 1870)) == 0
 
 
+@pytest.mark.integration
 def test_vital_birth_repository_crud_and_queries(
     seeded_session: DatabaseSessionManager,
 ) -> None:
@@ -122,6 +161,7 @@ def test_vital_birth_repository_crud_and_queries(
     assert len(repo.find_by_year_range(1850, 1855)) == 1
 
 
+@pytest.mark.integration
 def test_vital_death_repository_crud_and_queries(
     seeded_session: DatabaseSessionManager,
 ) -> None:
@@ -157,11 +197,12 @@ def test_vital_death_repository_crud_and_queries(
     assert len(repo.find_by_year_range(1920, 1925)) == 1
 
 
-def test_vital_divorce_repository_crud_and_queries(
+@pytest.mark.integration
+def test_vital_divorce_and_marriage_repositories_crud_and_queries(
     seeded_session: DatabaseSessionManager,
 ) -> None:
-    """Verify DivorceRepository CRUD and specialized lookup filters."""
-    repo = DivorceRepository(session_manager=seeded_session)
+    """Verify DivorceRepository and MarriageRepository CRUD and lookup filters."""
+    div_repo = DivorceRepository(session_manager=seeded_session)
     divorce = DivorceRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000004"),
         source_urn=SourceURN("URN:SRC:1895:US_PA:DIV004"),
@@ -179,21 +220,15 @@ def test_vital_divorce_repository_crud_and_queries(
         docket_number="DKT-1895-77",
         decree_type=DivorceDecreeType.ABSOLUTE,
     )
+    div_repo.upsert(divorce)
+    assert div_repo.get_or_raise(divorce.source_id) == divorce
+    assert len(div_repo.find_by_husband("IND-000001")) == 1
+    assert len(div_repo.find_by_wife("IND-000002")) == 1
+    assert len(div_repo.find_by_jurisdiction("LOC-000001")) == 1
+    assert len(div_repo.find_by_docket_number("DKT-1895-77")) == 1
+    assert len(div_repo.find_by_year_range(1890, 1900)) == 1
 
-    repo.upsert(divorce)
-    assert repo.get_or_raise(divorce.source_id) == divorce
-    assert len(repo.find_by_husband("IND-000001")) == 1
-    assert len(repo.find_by_wife("IND-000002")) == 1
-    assert len(repo.find_by_jurisdiction("LOC-000001")) == 1
-    assert len(repo.find_by_docket_number("DKT-1895-77")) == 1
-    assert len(repo.find_by_year_range(1890, 1900)) == 1
-
-
-def test_vital_marriage_repository_crud_and_queries(
-    seeded_session: DatabaseSessionManager,
-) -> None:
-    """Verify MarriageRepository CRUD and specialized lookup filters."""
-    repo = MarriageRepository(session_manager=seeded_session)
+    mar_repo = MarriageRepository(session_manager=seeded_session)
     marriage = MarriageRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000005"),
         source_urn=SourceURN("URN:SRC:1875:US_PA:MAR005"),
@@ -212,11 +247,56 @@ def test_vital_marriage_repository_crud_and_queries(
         license_number="ML-1875-09",
         witnesses=["Peter Lehman"],
     )
+    mar_repo.upsert(marriage)
+    assert mar_repo.get_or_raise(marriage.source_id) == marriage
+    assert len(mar_repo.find_by_groom("IND-000001")) == 1
+    assert len(mar_repo.find_by_bride("IND-000002")) == 1
+    assert len(mar_repo.find_by_location("LOC-000001")) == 1
+    assert len(mar_repo.find_by_license_number("ML-1875-09")) == 1
+    assert len(mar_repo.find_by_year_range(1870, 1880)) == 1
 
-    repo.upsert(marriage)
-    assert repo.get_or_raise(marriage.source_id) == marriage
-    assert len(repo.find_by_groom("IND-000001")) == 1
-    assert len(repo.find_by_bride("IND-000002")) == 1
-    assert len(repo.find_by_location("LOC-000001")) == 1
-    assert len(repo.find_by_license_number("ML-1875-09")) == 1
-    assert len(repo.find_by_year_range(1870, 1880)) == 1
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Non-matching certificate and year range filters return empty lists.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_vital_repositories_empty_query_results(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify Vital repository filters return empty lists for non-matching values."""
+    assert BirthRepository(session_manager=seeded_session).find_by_certificate_number("NONE") == []
+    assert MarriageRepository(session_manager=seeded_session).find_by_year_range(1700, 1710) == []
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Missing SourceID lookups raise RecordNotFoundError.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_vital_repositories_missing_id_raises_record_not_found(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify get_or_raise raises RecordNotFoundError on unknown Vital SourceIDs."""
+    with pytest.raises(RecordNotFoundError):
+        DeathRepository(session_manager=seeded_session).get_or_raise(
+            "00000000-0000-4000-8000-999999999999"
+        )
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: Placeholder group for integration parity.
+# ==============================================================================
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Placeholder group for invariant parity.
+# ==============================================================================

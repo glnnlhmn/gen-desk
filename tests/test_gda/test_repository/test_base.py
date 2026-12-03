@@ -1,6 +1,12 @@
 """Path: tests/test_gda/test_repository/test_base.py
 
-Unit tests for BaseSQLiteRepository CRUD, query execution, and error translation.
+Unit, integration, and regression tests for BaseSQLiteRepository.
+
+Operational Role:
+    1:1 verification suite for src/gda/repository/base.py. Validates CRUD
+    operations, URN lookup, count/pagination/year-range queries (both bounded
+    and open-ended), mid-batch upsert_many rollback atomicity, and DatabaseError
+    / EntityMappingError translation to RepositoryError.
 """
 
 from __future__ import annotations
@@ -12,6 +18,7 @@ from typing import Any
 
 import pytest
 
+import gda.repository.base as base_mod
 from gda.db.exceptions import EntityMappingError
 from gda.db.mapper.base import BaseRowMapper
 from gda.db.session import DatabaseSessionManager
@@ -23,6 +30,8 @@ from gda.repository.errors import (
     RepositoryError,
 )
 from gda.repository.query import SortOrder
+
+__version__ = "1.0.0+build.2"
 
 
 @dataclass(frozen=True)
@@ -104,11 +113,22 @@ def _make_record(idx: int, title: str = "Record", year: int = 1900) -> DummySour
     )
 
 
-def test_repository_properties_and_default_session(
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest and default session binding smoke check.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_base_repository_dunder_all_and_properties(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Verify repository properties and default DatabaseSessionManager instantiation."""
+    """Verify gda.repository.base.__all__ and repository default session properties."""
+    assert base_mod.__all__ == sorted(base_mod.__all__)
+
     default_db = tmp_path / "default.db"
     monkeypatch.setenv("GDA_DB_PATH", str(default_db))
     mapper = DummyRecordMapper()
@@ -119,6 +139,13 @@ def test_repository_properties_and_default_session(
     assert isinstance(default_repo.session_manager, DatabaseSessionManager)
 
 
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Insert, get, upsert, delete, count, list_all, find_by, and year ranges.
+# ==============================================================================
+
+
+@pytest.mark.integration
 def test_insert_get_get_or_raise_and_duplicate_detection(
     repo: DummyRecordRepository,
 ) -> None:
@@ -146,7 +173,8 @@ def test_insert_get_get_or_raise_and_duplicate_detection(
         repo.insert(rec)
 
 
-def test_upsert_and_upsert_many_and_delete(repo: DummyRecordRepository) -> None:
+@pytest.mark.integration
+def test_upsert_upsert_many_and_delete(repo: DummyRecordRepository) -> None:
     """Verify upsert, upsert_many (including empty batch), delete, and delete_where."""
     assert repo.upsert_many([]) == 0
 
@@ -154,8 +182,7 @@ def test_upsert_and_upsert_many_and_delete(repo: DummyRecordRepository) -> None:
     r2 = _make_record(2, title="Second", year=1880)
     r3 = _make_record(3, title="Third", year=1890)
 
-    count = repo.upsert_many([r1, r2, r3])
-    assert count == 3
+    assert repo.upsert_many([r1, r2, r3]) == 3
     assert repo.count() == 3
 
     r1_updated = DummySourceRecord(
@@ -177,26 +204,25 @@ def test_upsert_and_upsert_many_and_delete(repo: DummyRecordRepository) -> None:
     assert repo.count() == 1
 
 
-def test_count_list_all_and_find_by(repo: DummyRecordRepository) -> None:
-    """Verify count variations, list_all pagination/sorting, and find_by filtering."""
+@pytest.mark.integration
+def test_count_list_all_find_by_and_year_range_bounds(
+    repo: DummyRecordRepository,
+) -> None:
+    """Verify count, list_all pagination, find_by, and bounded/open-ended _find_by_year_range."""
     repo.upsert_many(
         [
             _make_record(1, title="Alpha", year=1910),
             _make_record(2, title="Beta", year=1900),
-            _make_record(3, title="Gamma", year=1910),
+            _make_record(3, title="Gamma", year=1920),
         ]
     )
 
     assert repo.count() == 3
-    assert repo.count({"year": 1910}) == 2
+    assert repo.count({"year": 1910}) == 1
     assert repo.count(repo.query().where("year", 1900)) == 1
 
     all_asc = repo.list_all()
-    assert [r.id.value for r in all_asc] == [
-        "SID-000001",
-        "SID-000002",
-        "SID-000003",
-    ]
+    assert [r.id.value for r in all_asc] == ["SID-000001", "SID-000002", "SID-000003"]
 
     paged = repo.list_all(
         limit=1,
@@ -208,10 +234,87 @@ def test_count_list_all_and_find_by(repo: DummyRecordRepository) -> None:
     assert paged[0].year == 1910
 
     matched = repo.find_by(year=1910)
-    assert len(matched) == 2
-    assert [m.id.value for m in matched] == ["SID-000001", "SID-000003"]
+    assert [m.id.value for m in matched] == ["SID-000001"]
+
+    # Bounded and open-ended (start_year=None / end_year=None) year range queries
+    assert [r.year for r in repo._find_by_year_range("year", "year")] == [1900, 1910, 1920]
+    assert [r.year for r in repo._find_by_year_range("year", "year", start_year=1910)] == [
+        1910,
+        1920,
+    ]
+    assert [r.year for r in repo._find_by_year_range("year", "year", end_year=1910)] == [
+        1900,
+        1910,
+    ]
+    assert [
+        r.year for r in repo._find_by_year_range("year", "year", start_year=1905, end_year=1915)
+    ] == [1910]
 
 
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Empty fetchone cursor fallback.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_count_handles_empty_fetchone_gracefully(
+    repo: DummyRecordRepository,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify count() returns 0 if cursor.fetchone() returns None."""
+
+    class _FakeCursor:
+        def fetchone(self) -> None:
+            return None
+
+    class _FakeConn:
+        def __enter__(self) -> _FakeConn:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            pass
+
+        def execute(self, sql: str, params: object = None) -> _FakeCursor:
+            return _FakeCursor()
+
+    monkeypatch.setattr(repo.session_manager, "get_connection", lambda: _FakeConn())
+    assert repo.count() == 0
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Rollback atomicity (GAP-04) and DatabaseError / EntityMappingError translation.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_upsert_many_rolls_back_atomically_on_mid_batch_constraint_error(
+    repo: DummyRecordRepository,
+) -> None:
+    """Verify upsert_many rolls back the entire batch when a later row violates UNIQUE (GAP-04)."""
+    existing = _make_record(1, title="Existing", year=1900)
+    repo.insert(existing)
+
+    # Row 2 is valid, Row 3 collides on canonical_urn with Row 1 -> 0 changes committed
+    r2 = _make_record(2, title="New Valid", year=1905)
+    r3_dup_urn = DummySourceRecord(
+        id=SiteID("SID-000003"),
+        canonical_urn=existing.canonical_urn,
+        title="Duplicate URN",
+        year=1910,
+    )
+    with pytest.raises(RepositoryError, match="Batch upsert failed"):
+        repo.upsert_many([r2, r3_dup_urn])
+
+    assert repo.count() == 1
+    assert repo.get(r2.id) is None
+
+
+@pytest.mark.integration
+@pytest.mark.regression
 def test_repository_error_translation(
     repo: DummyRecordRepository,
     tmp_path: Path,
@@ -245,25 +348,13 @@ def test_repository_error_translation(
         broken_repo.delete_where(broken_repo.query().where("year", 1900))
 
 
-def test_count_handles_empty_fetchone_gracefully(
-    repo: DummyRecordRepository,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Verify count() returns 0 if cursor.fetchone() returns None."""
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: Placeholder group for integration parity.
+# ==============================================================================
 
-    class _FakeCursor:
-        def fetchone(self) -> None:
-            return None
 
-    class _FakeConn:
-        def __enter__(self) -> _FakeConn:
-            return self
-
-        def __exit__(self, *args: object) -> None:
-            pass
-
-        def execute(self, sql: str, params: object = None) -> _FakeCursor:
-            return _FakeCursor()
-
-    monkeypatch.setattr(repo.session_manager, "get_connection", lambda: _FakeConn())
-    assert repo.count() == 0
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Placeholder group for invariant parity.
+# ==============================================================================

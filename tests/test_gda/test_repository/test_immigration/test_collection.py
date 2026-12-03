@@ -1,7 +1,12 @@
 """Path: tests/test_gda/test_repository/test_immigration/test_collection.py
 
-Unit and integration tests for Immigration domain collections
-(src/gda/repository/immigration/collection.py).
+Unit and integration tests for Immigration domain collections.
+
+Operational Role:
+    1:1 verification suite for src/gda/repository/immigration/collection.py.
+    Validates secondary index buckets, in-memory edit re-indexing, and
+    GDAJsonIO export/import round-trips across ImmigrationManifestCollection
+    and NaturalizationCollection.
 """
 
 from __future__ import annotations
@@ -9,6 +14,9 @@ from __future__ import annotations
 import dataclasses
 from pathlib import Path
 
+import pytest
+
+import gda.repository.immigration.collection as imm_coll_mod
 from gda.core.enums.sources import SourceRecordType
 from gda.db.session import DatabaseSessionManager
 from gda.model.atom.date import IsoTimestamp
@@ -31,19 +39,47 @@ from gda.repository.immigration.collection import (
     NaturalizationCollection,
 )
 
+__version__ = "1.0.0+build.2"
+
 
 def _audit() -> AuditStamp:
     ts = IsoTimestamp("2026-01-01T00:00:00Z")
     return AuditStamp(created_at=ts, updated_at=ts)
 
 
-def test_immigration_collections_indexing_and_roundtrip(
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest and empty collection initialization smoke checks.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_immigration_collections_dunder_all_and_init(
     seeded_session: DatabaseSessionManager,
-    tmp_path: Path,
 ) -> None:
-    """Verify secondary index buckets, editing, and JSON round-tripping for Immigration collections."""
+    """Verify gda.repository.immigration.collection.__all__ and empty collection init."""
+    assert imm_coll_mod.__all__ == sorted(imm_coll_mod.__all__)
+    assert len(ImmigrationManifestCollection.from_database(seeded_session)) == 0
+    assert len(NaturalizationCollection.from_database(seeded_session)) == 0
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Secondary index buckets and edit re-indexing for Immigration collections.
+# ==============================================================================
+
+
+@pytest.mark.unit
+def test_immigration_collections_indexing_and_edit(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify secondary index buckets and edit() re-indexing for Immigration collections."""
     # 1. ImmigrationManifestCollection
-    man_coll = ImmigrationManifestCollection.from_database(seeded_session)
+    man_coll = ImmigrationManifestCollection(
+        repository=ImmigrationManifestCollection.from_database(seeded_session).repository
+    )
     manifest = ImmigrationManifestRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000131"),
         source_urn=SourceURN("URN:SRC:1882:US_PA:MAN_131"),
@@ -83,12 +119,12 @@ def test_immigration_collections_indexing_and_roundtrip(
             passengers=(ManifestPassenger(full_name="Johann Lehman", individual_id=None),),
         )
     )
-    p_man = tmp_path / "man.json"
-    man_coll.export_file(p_man)
-    ImmigrationManifestCollection().import_file(p_man)
+    assert len(man_coll) == 2
 
     # 2. NaturalizationCollection
-    nat_coll = NaturalizationCollection.from_database(seeded_session)
+    nat_coll = NaturalizationCollection(
+        repository=NaturalizationCollection.from_database(seeded_session).repository
+    )
     nat = NaturalizationRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000132"),
         source_urn=SourceURN("URN:SRC:1888:US_PA:NAT_132"),
@@ -120,6 +156,78 @@ def test_immigration_collections_indexing_and_roundtrip(
             court_location_id=None,
         )
     )
+    assert len(nat_coll) == 2
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Placeholder group for boundary parity.
+# ==============================================================================
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Placeholder group for negative parity.
+# ==============================================================================
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: JSON export/import round-trips for Immigration collections.
+# ==============================================================================
+
+
+@pytest.mark.integration
+def test_immigration_collections_json_export_import_roundtrip(
+    seeded_session: DatabaseSessionManager,
+    tmp_path: Path,
+) -> None:
+    """Verify GDAJsonIO export and import round-trips for Immigration collections."""
+    man_coll = ImmigrationManifestCollection.from_database(seeded_session)
+    man_coll.add(
+        ImmigrationManifestRecord(
+            source_id=SourceID("00000000-0000-4000-8000-000000000131"),
+            source_urn=SourceURN("URN:SRC:1882:US_PA:MAN_131"),
+            record_type=SourceRecordType.PASSENGER_MANIFEST,
+            description="Manifest",
+            repository_id=RepositoryID("REP-000001"),
+            audit=_audit(),
+            port_of_arrival_raw="Philadelphia",
+            arrival_date=EventDate.from_dict("1882-05-14"),
+            manifest_locator="M425-102",
+            passengers=(
+                ManifestPassenger(
+                    full_name="Johann Lehman",
+                    individual_id=IndividualID("IND-000001"),
+                ),
+            ),
+        )
+    )
+    p_man = tmp_path / "man.json"
+    assert man_coll.export_file(p_man) == 1
+    assert ImmigrationManifestCollection().import_file(p_man) == 1
+
+    nat_coll = NaturalizationCollection.from_database(seeded_session)
+    nat_coll.add(
+        NaturalizationRecord(
+            source_id=SourceID("00000000-0000-4000-8000-000000000132"),
+            source_urn=SourceURN("URN:SRC:1888:US_PA:NAT_132"),
+            record_type=SourceRecordType.PETITION_FOR_NATURALIZATION,
+            description="Naturalization",
+            repository_id=RepositoryID("REP-000001"),
+            audit=_audit(),
+            court_name="Common Pleas",
+            docket_locator="Docket B, p. 44",
+            applicant_name_raw="John Lehman",
+            event_date=EventDate.from_dict("1888-09-10"),
+        )
+    )
     p_nat = tmp_path / "nat.json"
-    nat_coll.export_file(p_nat)
-    NaturalizationCollection().import_file(p_nat)
+    assert nat_coll.export_file(p_nat) == 1
+    assert NaturalizationCollection().import_file(p_nat) == 1
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Placeholder group for invariant parity.
+# ==============================================================================

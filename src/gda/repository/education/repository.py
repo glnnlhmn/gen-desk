@@ -16,9 +16,8 @@ from gda.db.session import DatabaseSessionManager
 from gda.model.atom.id import IndividualID, LocationID, SourceID
 from gda.model.source.education.credential import AcademicCredentialRecord
 from gda.repository.base import BaseSQLiteRepository
-from gda.repository.query import FilterOp, SortOrder
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = [
     "AcademicCredentialRepository",
@@ -71,11 +70,9 @@ class AcademicCredentialRepository(BaseSQLiteRepository[AcademicCredentialRecord
         end_year: int,
     ) -> list[AcademicCredentialRecord]:
         """Find academic credentials issued within an inclusive year range."""
-        qb = (
-            self.query()
-            .where("issued_year", start_year, FilterOp.GE)
-            .where("issued_year", end_year, FilterOp.LE)
-            .order_by("issued_date_sort", SortOrder.ASC)
-            .order_by("id", SortOrder.ASC)
+        return self._find_by_year_range(
+            "issued_year",
+            "issued_date_sort",
+            start_year,
+            end_year,
         )
-        return self.find_where(qb)

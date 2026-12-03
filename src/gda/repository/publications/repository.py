@@ -23,10 +23,9 @@ from gda.model.source.publications import (
     Publication,
 )
 from gda.repository.base import BaseSQLiteRepository
-from gda.repository.query import FilterOp, SortOrder
 from gda.util.text import clean_string
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = [
     "NewspaperClipRepository",
@@ -109,14 +108,7 @@ class NewspaperClipRepository(BaseSQLiteRepository[NewspaperClipRecord, SourceID
         end_year: int,
     ) -> list[NewspaperClipRecord]:
         """Find newspaper clippings within an inclusive issue year range."""
-        qb = (
-            self.query()
-            .where("issue_year", start_year, FilterOp.GE)
-            .where("issue_year", end_year, FilterOp.LE)
-            .order_by("issue_date_sort", SortOrder.ASC)
-            .order_by("id", SortOrder.ASC)
-        )
-        return self.find_where(qb)
+        return self._find_by_year_range("issue_year", "issue_date_sort", start_year, end_year)
 
 
 class PeriodicalArticleRepository(BaseSQLiteRepository[PeriodicalArticleRecord, SourceID]):
@@ -163,11 +155,9 @@ class PeriodicalArticleRepository(BaseSQLiteRepository[PeriodicalArticleRecord, 
         end_year: int,
     ) -> list[PeriodicalArticleRecord]:
         """Find periodical articles within an inclusive publication year range."""
-        qb = (
-            self.query()
-            .where("published_year", start_year, FilterOp.GE)
-            .where("published_year", end_year, FilterOp.LE)
-            .order_by("published_date_sort", SortOrder.ASC)
-            .order_by("id", SortOrder.ASC)
+        return self._find_by_year_range(
+            "published_year",
+            "published_date_sort",
+            start_year,
+            end_year,
         )
-        return self.find_where(qb)

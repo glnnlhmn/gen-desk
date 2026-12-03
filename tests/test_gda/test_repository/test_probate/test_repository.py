@@ -1,11 +1,18 @@
 """Path: tests/test_gda/test_repository/test_probate/test_repository.py
 
-Unit and integration tests for Probate domain SQLite repositories
-(src/gda/repository/probate/repository.py).
+Unit, integration, and regression tests for Probate domain SQLite repositories.
+
+Operational Role:
+    1:1 verification suite for src/gda/repository/probate/repository.py.
+    Validates CRUD and specialized analytical queries across
+    ProbateRepository and EstateInventoryRepository.
 """
 
 from __future__ import annotations
 
+import pytest
+
+import gda.repository.probate.repository as probate_repo_mod
 from gda.core.enums.probate import (
     BequestType,
     EstatePropertyCategory,
@@ -29,10 +36,13 @@ from gda.model.source.probate.inventory import (
     ProbateLedgerEntry,
 )
 from gda.model.source.probate.will import ProbateRecord, WillBequest
+from gda.repository.errors import RecordNotFoundError
 from gda.repository.probate.repository import (
     EstateInventoryRepository,
     ProbateRepository,
 )
+
+__version__ = "1.0.0+build.2"
 
 
 def _audit() -> AuditStamp:
@@ -40,7 +50,35 @@ def _audit() -> AuditStamp:
     return AuditStamp(created_at=ts, updated_at=ts)
 
 
-def test_probate_and_inventory_repositories(
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest and table name wiring smoke checks.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_probate_repositories_dunder_all_and_table_names(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify gda.repository.probate.repository.__all__ and table name bindings."""
+    assert probate_repo_mod.__all__ == sorted(probate_repo_mod.__all__)
+    assert ProbateRepository(session_manager=seeded_session).table_name == "probate_wills"
+    assert (
+        EstateInventoryRepository(session_manager=seeded_session).table_name
+        == "probate_inventories"
+    )
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: CRUD and specialized analytical queries across Probate repositories.
+# ==============================================================================
+
+
+@pytest.mark.integration
+def test_probate_and_inventory_repositories_crud_and_queries(
     seeded_session: DatabaseSessionManager,
 ) -> None:
     """Verify ProbateRepository and EstateInventoryRepository CRUD and specialized queries."""
@@ -121,3 +159,54 @@ def test_probate_and_inventory_repositories(
     assert len(inv_repo.find_by_parent_probate_source(will.source_id)) == 1
     assert len(inv_repo.find_by_court_location("LOC-000001")) == 1
     assert len(inv_repo.find_by_year_range(1870, 1875)) == 1
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Non-matching estate file number and year range queries return empty lists.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_probate_repositories_empty_query_results(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify Probate repository filters return empty lists for non-matching values."""
+    assert (
+        ProbateRepository(session_manager=seeded_session).find_by_estate_file_number("NONE") == []
+    )
+    assert (
+        EstateInventoryRepository(session_manager=seeded_session).find_by_year_range(1650, 1660)
+        == []
+    )
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Missing SourceID lookups raise RecordNotFoundError.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_probate_repositories_missing_id_raises_record_not_found(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify get_or_raise raises RecordNotFoundError on unknown Probate SourceIDs."""
+    with pytest.raises(RecordNotFoundError):
+        ProbateRepository(session_manager=seeded_session).get_or_raise(
+            "00000000-0000-4000-8000-999999999999"
+        )
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: Placeholder group for integration parity.
+# ==============================================================================
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Placeholder group for invariant parity.
+# ==============================================================================

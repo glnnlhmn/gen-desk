@@ -1,11 +1,19 @@
 """Path: tests/test_gda/test_repository/test_entity/test_repository.py
 
-Unit and integration tests for the 6 core entity SQLite repositories
-(src/gda/repository/entity/repository.py).
+Unit, integration, and regression tests for core entity SQLite repositories.
+
+Operational Role:
+    1:1 verification suite for src/gda/repository/entity/repository.py.
+    Validates CRUD and specialized analytical queries across LocationRepository,
+    SiteRepository, OrganizationRepository, IndividualRepository, FamilyRepository,
+    and FactRepository.
 """
 
 from __future__ import annotations
 
+import pytest
+
+import gda.repository.entity.repository as entity_repo_mod
 from gda.core.enums.core import FactType
 from gda.core.enums.location import JurisdictionCategory
 from gda.core.enums.orgs import OrganizationCategory
@@ -38,13 +46,45 @@ from gda.repository.entity.repository import (
     OrganizationRepository,
     SiteRepository,
 )
+from gda.repository.errors import RecordNotFoundError
+
+__version__ = "1.0.0+build.2"
 
 
-def test_core_entity_repositories_crud_and_queries(
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest and table name wiring smoke checks.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_entity_repositories_dunder_all_and_table_names(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify gda.repository.entity.repository.__all__ and table name bindings."""
+    assert entity_repo_mod.__all__ == sorted(entity_repo_mod.__all__)
+    assert LocationRepository(session_manager=seeded_session).table_name == "locations"
+    assert SiteRepository(session_manager=seeded_session).table_name == "sites"
+    assert OrganizationRepository(session_manager=seeded_session).table_name == "organizations"
+    assert IndividualRepository(session_manager=seeded_session).table_name == "individuals"
+    assert FamilyRepository(session_manager=seeded_session).table_name == "families"
+    assert FactRepository(session_manager=seeded_session).table_name == "facts"
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: CRUD and domain filter queries across all 6 core entity repositories.
+# ==============================================================================
+
+
+@pytest.mark.integration
+def test_place_and_organization_repositories_crud_and_queries(
     seeded_session: DatabaseSessionManager,
     golden_audit: AuditStamp,
 ) -> None:
-    """Verify Location, Site, Organization, Individual, Family, and Fact repositories."""
+    """Verify LocationRepository, SiteRepository, and OrganizationRepository CRUD and filters."""
     loc_repo = LocationRepository(session_manager=seeded_session)
     loc = Location(
         id=LocationID("LOC-000010"),
@@ -88,6 +128,13 @@ def test_core_entity_repositories_crud_and_queries(
     assert len(org_repo.find_by_location("LOC-000010")) == 1
     assert len(org_repo.find_by_category("RELIGIOUS")) >= 1
 
+
+@pytest.mark.integration
+def test_persona_and_fact_repositories_crud_and_queries(
+    seeded_session: DatabaseSessionManager,
+    golden_audit: AuditStamp,
+) -> None:
+    """Verify IndividualRepository, FamilyRepository, and FactRepository CRUD and filters."""
     ind_repo = IndividualRepository(session_manager=seeded_session)
     ind = Individual(
         id=IndividualID("IND-000010"),
@@ -126,10 +173,57 @@ def test_core_entity_repositories_crud_and_queries(
         fact_type=FactType.OCCUPATION,
         title="Blacksmith in Carlisle",
         primary_subject_id=IndividualID("IND-000001"),
-        location_id=LocationID("LOC-000010"),
+        location_id=LocationID("LOC-000001"),
         value="Blacksmith",
     )
     fact_repo.upsert(fact)
     assert fact_repo.get_or_raise("FID-000010") == fact
     assert len(fact_repo.find_by_primary_subject("IND-000001")) == 1
     assert len(fact_repo.find_by_fact_type("OCCUPATION")) == 1
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Non-matching domain filters return empty lists cleanly.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_entity_repositories_empty_query_results(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify domain query filters return empty lists when no rows match."""
+    assert IndividualRepository(session_manager=seeded_session).find_by_surname("Zzzzz") == []
+    assert FamilyRepository(session_manager=seeded_session).find_by_union_type("DIVORCED") == []
+    assert FactRepository(session_manager=seeded_session).find_by_fact_type("CENSUS") == []
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Missing primary key lookups raise RecordNotFoundError.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_entity_repositories_missing_id_raises_record_not_found(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify get_or_raise raises RecordNotFoundError on unknown entity SmartIDs."""
+    with pytest.raises(RecordNotFoundError):
+        LocationRepository(session_manager=seeded_session).get_or_raise("LOC-999999")
+    with pytest.raises(RecordNotFoundError):
+        IndividualRepository(session_manager=seeded_session).get_or_raise("IND-999999")
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: Placeholder group for integration parity.
+# ==============================================================================
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Placeholder group for invariant parity.
+# ==============================================================================

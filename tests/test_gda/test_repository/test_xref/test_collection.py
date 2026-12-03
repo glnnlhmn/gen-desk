@@ -1,7 +1,12 @@
 """Path: tests/test_gda/test_repository/test_xref/test_collection.py
 
-Unit and integration tests for BaseXRefCollection and all 9 XRef collections
-(src/gda/repository/xref/collection.py).
+Unit, integration, and regression tests for BaseXRefCollection and all 9 XRef collections.
+
+Operational Role:
+    1:1 verification suite for src/gda/repository/xref/_base.py and
+    src/gda/repository/xref/collection.py. Validates O(1) xref_key lookups,
+    secondary index buckets, dirty tracking, SQLite synchronization, and
+    GDAJsonIO export/import error handling (GAP-05).
 """
 
 from __future__ import annotations
@@ -11,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+import gda.repository.xref._base as xref_base_mod
+import gda.repository.xref.collection as xref_coll_mod
 from gda.core.enums.core import AssociatedRole, FactType
 from gda.core.enums.orgs import (
     AffiliationType,
@@ -60,24 +67,53 @@ from gda.repository.xref.collection import (
     SurnameXRefCollection,
 )
 
+__version__ = "1.0.0+build.2"
 
-def test_base_xref_collection_lifecycle_db_and_json_io(
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifests and empty XRef collection initialization smoke checks.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_xref_collections_dunder_all_and_base_init(
     seeded_session: DatabaseSessionManager,
-    tmp_path: Path,
 ) -> None:
-    """Verify BaseXRefCollection CRUD, dirty tracking, SQLite sync, and JSON export/import."""
+    """Verify XRef collection __all__ manifests and empty collection initialization."""
+    assert xref_base_mod.__all__ == sorted(xref_base_mod.__all__)
+    assert xref_coll_mod.__all__ == sorted(xref_coll_mod.__all__)
 
     class _BoundFactXRefCollection(FactParticipantXRefCollection):
         def _create_default_repository(self, session_manager=None):
             return super()._create_default_repository(session_manager or seeded_session)
 
-    _ = _BoundFactXRefCollection.from_database()
+    bound = _BoundFactXRefCollection.from_database()
+    assert len(bound) == 0
+
     coll = FactParticipantXRefCollection.from_database(session_manager=seeded_session)
     assert len(coll) == 0
     assert coll.table_name == "xref_fact_participants"
-    assert isinstance(coll.repository, object)
+    assert coll.repository.table_name == "xref_fact_participants"
     assert coll.is_dirty is False
 
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: CRUD, secondary index buckets, and domain lookup methods across all 9 collections.
+# ==============================================================================
+
+
+@pytest.mark.unit
+def test_base_xref_collection_crud_and_secondary_indexes(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify BaseXRefCollection add, update, remove, dirty tracking, and fact/individual queries."""
+    coll = FactParticipantXRefCollection(
+        repository=FactParticipantXRefCollection.from_database(seeded_session).repository
+    )
     fp1 = FactParticipantXRef(
         fact_id=FactID("FID-000001"),
         individual_id=IndividualID("IND-000001"),
@@ -104,71 +140,25 @@ def test_base_xref_collection_lifecycle_db_and_json_io(
     assert coll.is_dirty is True
     assert len(coll.dirty_records()) == 2
     assert coll.dirty_entities() == coll.dirty_records()
-
-    assert fp1.xref_key in coll
-    assert 12345 not in coll
-    assert "MISSING" not in coll
     assert coll[fp1.xref_key] == fp1
     assert coll.get(fp1.xref_key) == fp1
-    assert coll.get("MISSING") is None
-
-    with pytest.raises(RecordNotFoundError):
-        _ = coll["MISSING"]
-    with pytest.raises(DuplicateRecordError):
-        coll.add(fp1)
 
     fp1_updated = dataclasses.replace(fp1, temporal_year=HistoricalYear(1853))
     coll.update(fp1_updated)
     assert coll[fp1.xref_key].temporal_year == HistoricalYear(1853)
-
-    with pytest.raises(RecordNotFoundError):
-        coll.update(
-            FactParticipantXRef(
-                fact_id=FactID("FID-000099"),
-                individual_id=IndividualID("IND-000099"),
-                role=AssociatedRole.OTHER,
-                fact_type=FactType.DEATH,
-            )
-        )
-
     assert len(coll.find_by_fact("FID-000001")) == 2
     assert len(coll.find_by_individual("IND-000001")) == 1
 
     assert coll.remove(fp2.xref_key) is True
-    assert coll.remove("MISSING") is False
     assert len(coll) == 1
 
-    coll.add(fp2)
-    assert coll.save_to_db(session_manager=seeded_session, dirty_only=True) == 2
-    assert coll.is_dirty is False
-    assert coll.save_to_db() == 2
 
-    reloaded = FactParticipantXRefCollection.from_database(session_manager=seeded_session)
-    assert reloaded.load_from_db(session_manager=seeded_session) == 2
-    assert reloaded.refresh() == 2
-
-    json_path = tmp_path / "xref_fp.json"
-    assert reloaded.export_file(json_path, create_backup=False) == 2
-
-    fresh = FactParticipantXRefCollection(repository=reloaded.repository)
-    assert fresh.import_file(json_path, mark_dirty=False) == 2
-    assert fresh.is_dirty is False
-    assert fresh.import_file(json_path, mark_dirty=False) == 2
-    assert fresh.is_dirty is False
-    assert fresh.import_file(json_path, mark_dirty=True) == 2
-    assert fresh.is_dirty is True
-
-    bad_json = tmp_path / "bad_xref.json"
-    GDAJsonIO.write(bad_json, {"invalid": True})
-    with pytest.raises(RepositoryError, match="Invalid XRef export payload"):
-        fresh.import_file(bad_json)
-
-
-def test_all_nine_xref_collections_domain_buckets_and_roundtrip(
+@pytest.mark.integration
+def test_entity_bridge_xref_collections_indexing_and_roundtrip(
     seeded_session: DatabaseSessionManager,
     tmp_path: Path,
 ) -> None:
-    """Verify secondary index buckets and JSON round-trip across the remaining 8 XRef collections."""
+    """Verify IndividualFamily, IndividualOrg, IndividualSource, and IndividualSurname collections."""
     # 1. IndividualFamilyXRefCollection
     if_coll = IndividualFamilyXRefCollection.from_database(seeded_session)
     ifam = IndividualFamilyXRef(
@@ -183,7 +173,7 @@ def test_all_nine_xref_collections_domain_buckets_and_roundtrip(
     assert len(if_coll.find_by_individual("IND-000001")) == 1
     p_if = tmp_path / "ifam.json"
     if_coll.export_file(p_if)
-    IndividualFamilyXRefCollection().import_file(p_if)
+    assert IndividualFamilyXRefCollection().import_file(p_if) == 1
     if_coll.clear()
 
     # 2. IndividualOrganizationXRefCollection
@@ -200,7 +190,7 @@ def test_all_nine_xref_collections_domain_buckets_and_roundtrip(
     assert len(io_coll.find_by_individual("IND-000001")) == 1
     p_io = tmp_path / "iorg.json"
     io_coll.export_file(p_io)
-    IndividualOrganizationXRefCollection().import_file(p_io)
+    assert IndividualOrganizationXRefCollection().import_file(p_io) == 1
     io_coll.clear()
 
     # 3. IndividualSourceXRefCollection
@@ -217,7 +207,7 @@ def test_all_nine_xref_collections_domain_buckets_and_roundtrip(
     assert len(is_coll.find_by_individual("IND-000001")) == 1
     p_is = tmp_path / "isrc.json"
     is_coll.export_file(p_is)
-    IndividualSourceXRefCollection().import_file(p_is)
+    assert IndividualSourceXRefCollection().import_file(p_is) == 1
     is_coll.clear()
 
     # 4. IndividualSurnameXRefCollection
@@ -234,9 +224,16 @@ def test_all_nine_xref_collections_domain_buckets_and_roundtrip(
     assert len(isur_coll.find_by_individual("IND-000001")) == 1
     p_isur = tmp_path / "isur.json"
     isur_coll.export_file(p_isur)
-    IndividualSurnameXRefCollection().import_file(p_isur)
+    assert IndividualSurnameXRefCollection().import_file(p_isur) == 1
     isur_coll.clear()
 
+
+@pytest.mark.integration
+def test_spatial_media_and_surname_xref_collections_indexing_and_roundtrip(
+    seeded_session: DatabaseSessionManager,
+    tmp_path: Path,
+) -> None:
+    """Verify Location, Media, Site, and Surname XRef collections indexing and round-trips."""
     # 5. LocationXRefCollection
     loc_coll = LocationXRefCollection.from_database(seeded_session)
     loc_x = LocationXRef(
@@ -248,7 +245,7 @@ def test_all_nine_xref_collections_domain_buckets_and_roundtrip(
     assert len(loc_coll.find_by_target("IND-000001")) == 1
     p_loc = tmp_path / "loc_x.json"
     loc_coll.export_file(p_loc)
-    LocationXRefCollection().import_file(p_loc)
+    assert LocationXRefCollection().import_file(p_loc) == 1
     loc_coll.clear()
 
     # 6. MediaXRefCollection
@@ -262,7 +259,7 @@ def test_all_nine_xref_collections_domain_buckets_and_roundtrip(
     assert len(med_coll.find_by_target("00000000-0000-4000-8000-000000000001")) == 1
     p_med = tmp_path / "med_x.json"
     med_coll.export_file(p_med)
-    MediaXRefCollection().import_file(p_med)
+    assert MediaXRefCollection().import_file(p_med) == 1
     med_coll.clear()
 
     # 7. SiteXRefCollection
@@ -278,7 +275,7 @@ def test_all_nine_xref_collections_domain_buckets_and_roundtrip(
     assert len(site_coll.find_by_target("IND-000001")) == 1
     p_site = tmp_path / "site_x.json"
     site_coll.export_file(p_site)
-    SiteXRefCollection().import_file(p_site)
+    assert SiteXRefCollection().import_file(p_site) == 1
     site_coll.clear()
 
     # 8. SurnameXRefCollection
@@ -294,5 +291,140 @@ def test_all_nine_xref_collections_domain_buckets_and_roundtrip(
     assert len(sur_coll.find_by_variant_surname("lehmann")) == 1
     p_sur = tmp_path / "sur_x.json"
     sur_coll.export_file(p_sur)
-    SurnameXRefCollection().import_file(p_sur)
+    assert SurnameXRefCollection().import_file(p_sur) == 1
     sur_coll.clear()
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Non-string membership checks, missing remove(), and clear().
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_base_xref_collection_membership_and_clear_edge_cases(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify non-string __contains__ checks, missing remove(), and clear()."""
+    coll = FactParticipantXRefCollection(
+        repository=FactParticipantXRefCollection.from_database(seeded_session).repository
+    )
+    fp1 = FactParticipantXRef(
+        fact_id=FactID("FID-000001"),
+        individual_id=IndividualID("IND-000001"),
+        role=AssociatedRole.PRIMARY,
+        fact_type=FactType.BIRTH,
+        is_primary_subject=True,
+    )
+    coll.add(fp1)
+    assert fp1.xref_key in coll
+    assert 12345 not in coll
+    assert "MISSING" not in coll
+    assert coll.get("MISSING") is None
+    assert coll.remove("MISSING") is False
+    coll.clear()
+    assert len(coll) == 0
+    assert coll.is_dirty is False
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Duplicate key, missing key, and invalid JSON import payload guards (GAP-05).
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_base_xref_collection_error_guards_and_invalid_json_import(
+    seeded_session: DatabaseSessionManager,
+    tmp_path: Path,
+) -> None:
+    """Verify RecordNotFoundError, DuplicateRecordError, and invalid JSON payload guards (GAP-05)."""
+    coll = FactParticipantXRefCollection(
+        repository=FactParticipantXRefCollection.from_database(seeded_session).repository
+    )
+    fp1 = FactParticipantXRef(
+        fact_id=FactID("FID-000001"),
+        individual_id=IndividualID("IND-000001"),
+        role=AssociatedRole.PRIMARY,
+        fact_type=FactType.BIRTH,
+        is_primary_subject=True,
+    )
+    coll.add(fp1)
+
+    with pytest.raises(RecordNotFoundError):
+        _ = coll["MISSING"]
+    with pytest.raises(DuplicateRecordError):
+        coll.add(fp1)
+    with pytest.raises(RecordNotFoundError):
+        coll.update(
+            FactParticipantXRef(
+                fact_id=FactID("FID-000099"),
+                individual_id=IndividualID("IND-000099"),
+                role=AssociatedRole.OTHER,
+                fact_type=FactType.DEATH,
+            )
+        )
+
+    bad_json = tmp_path / "bad_xref.json"
+    GDAJsonIO.write(bad_json, {"invalid": True})
+    with pytest.raises(RepositoryError, match="Invalid XRef export payload"):
+        coll.import_file(bad_json)
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: SQLite save_to_db/load_from_db/refresh and mark_dirty=False import round-trips.
+# ==============================================================================
+
+
+@pytest.mark.integration
+def test_base_xref_collection_db_sync_and_json_export_import(
+    seeded_session: DatabaseSessionManager,
+    tmp_path: Path,
+) -> None:
+    """Verify XRef save_to_db, load_from_db, refresh, and mark_dirty=False import (GAP-05)."""
+    coll = FactParticipantXRefCollection.from_database(session_manager=seeded_session)
+    fp1 = FactParticipantXRef(
+        fact_id=FactID("FID-000001"),
+        individual_id=IndividualID("IND-000001"),
+        role=AssociatedRole.PRIMARY,
+        fact_type=FactType.BIRTH,
+        is_primary_subject=True,
+    )
+    fp2 = FactParticipantXRef(
+        fact_id=FactID("FID-000001"),
+        individual_id=IndividualID("IND-000002"),
+        role=AssociatedRole.WITNESS,
+        fact_type=FactType.BIRTH,
+        is_primary_subject=False,
+    )
+    coll.add(fp1)
+    coll.add(fp2)
+
+    assert coll.save_to_db(session_manager=seeded_session, dirty_only=True) == 2
+    assert coll.is_dirty is False
+    assert coll.save_to_db() == 2
+
+    reloaded = FactParticipantXRefCollection.from_database(session_manager=seeded_session)
+    assert reloaded.load_from_db(session_manager=seeded_session) == 2
+    assert reloaded.refresh() == 2
+
+    json_path = tmp_path / "xref_fp.json"
+    assert reloaded.export_file(json_path, create_backup=False) == 2
+
+    fresh = FactParticipantXRefCollection(repository=reloaded.repository)
+    assert fresh.import_file(json_path, mark_dirty=False) == 2
+    assert fresh.is_dirty is False
+    # Re-import existing records with mark_dirty=False preserves clean state (GAP-05)
+    assert fresh.import_file(json_path, mark_dirty=False) == 2
+    assert fresh.is_dirty is False
+    assert fresh.import_file(json_path, mark_dirty=True) == 2
+    assert fresh.is_dirty is True
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Placeholder group for invariant parity.
+# ==============================================================================

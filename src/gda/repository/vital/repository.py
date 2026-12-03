@@ -26,9 +26,8 @@ from gda.model.source.vital.death import DeathRecord
 from gda.model.source.vital.divorce import DivorceRecord
 from gda.model.source.vital.marriage import MarriageRecord
 from gda.repository.base import BaseSQLiteRepository
-from gda.repository.query import FilterOp, SortOrder
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = [
     "BaptismRepository",
@@ -76,14 +75,7 @@ class BaptismRepository(BaseSQLiteRepository[BaptismRecord, SourceID]):
 
     def find_by_year_range(self, start_year: int, end_year: int) -> list[BaptismRecord]:
         """Find baptism records within an inclusive baptism year range."""
-        qb = (
-            self.query()
-            .where("baptism_year", start_year, FilterOp.GE)
-            .where("baptism_year", end_year, FilterOp.LE)
-            .order_by("baptism_date_sort", SortOrder.ASC)
-            .order_by("id", SortOrder.ASC)
-        )
-        return self.find_where(qb)
+        return self._find_by_year_range("baptism_year", "baptism_date_sort", start_year, end_year)
 
 
 class BirthRepository(BaseSQLiteRepository[BirthRecord, SourceID]):
@@ -119,14 +111,7 @@ class BirthRepository(BaseSQLiteRepository[BirthRecord, SourceID]):
 
     def find_by_year_range(self, start_year: int, end_year: int) -> list[BirthRecord]:
         """Find birth records within an inclusive birth year range."""
-        qb = (
-            self.query()
-            .where("birth_year", start_year, FilterOp.GE)
-            .where("birth_year", end_year, FilterOp.LE)
-            .order_by("birth_date_sort", SortOrder.ASC)
-            .order_by("id", SortOrder.ASC)
-        )
-        return self.find_where(qb)
+        return self._find_by_year_range("birth_year", "birth_date_sort", start_year, end_year)
 
 
 class DeathRepository(BaseSQLiteRepository[DeathRecord, SourceID]):
@@ -166,14 +151,7 @@ class DeathRepository(BaseSQLiteRepository[DeathRecord, SourceID]):
 
     def find_by_year_range(self, start_year: int, end_year: int) -> list[DeathRecord]:
         """Find death records within an inclusive death year range."""
-        qb = (
-            self.query()
-            .where("death_year", start_year, FilterOp.GE)
-            .where("death_year", end_year, FilterOp.LE)
-            .order_by("death_date_sort", SortOrder.ASC)
-            .order_by("id", SortOrder.ASC)
-        )
-        return self.find_where(qb)
+        return self._find_by_year_range("death_year", "death_date_sort", start_year, end_year)
 
 
 class DivorceRepository(BaseSQLiteRepository[DivorceRecord, SourceID]):
@@ -213,14 +191,7 @@ class DivorceRepository(BaseSQLiteRepository[DivorceRecord, SourceID]):
 
     def find_by_year_range(self, start_year: int, end_year: int) -> list[DivorceRecord]:
         """Find divorce records within an inclusive decree year range."""
-        qb = (
-            self.query()
-            .where("decree_year", start_year, FilterOp.GE)
-            .where("decree_year", end_year, FilterOp.LE)
-            .order_by("decree_date_sort", SortOrder.ASC)
-            .order_by("id", SortOrder.ASC)
-        )
-        return self.find_where(qb)
+        return self._find_by_year_range("decree_year", "decree_date_sort", start_year, end_year)
 
 
 class MarriageRepository(BaseSQLiteRepository[MarriageRecord, SourceID]):
@@ -260,11 +231,4 @@ class MarriageRepository(BaseSQLiteRepository[MarriageRecord, SourceID]):
 
     def find_by_year_range(self, start_year: int, end_year: int) -> list[MarriageRecord]:
         """Find marriage records within an inclusive marriage year range."""
-        qb = (
-            self.query()
-            .where("marriage_year", start_year, FilterOp.GE)
-            .where("marriage_year", end_year, FilterOp.LE)
-            .order_by("marriage_date_sort", SortOrder.ASC)
-            .order_by("id", SortOrder.ASC)
-        )
-        return self.find_where(qb)
+        return self._find_by_year_range("marriage_year", "marriage_date_sort", start_year, end_year)

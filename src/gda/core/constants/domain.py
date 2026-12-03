@@ -5,14 +5,16 @@ Domain bounds, year limits, coordinate ranges, and score invariants.
 Operational Role:
     Centralizes immutable scalar bounds for biological gender codes,
     historical calendar years, WGS84 coordinates, QUAY certainty scores,
-    Ahnentafel numbering, and algorithmic confidence scores.
+    Ahnentafel numbering, algorithmic confidence scores, and collection
+    export schema versioning.
 """
 
 from __future__ import annotations
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
 
 __all__ = [
+    "EXPORT_SCHEMA_VERSION",
     "GENDER_CODES",
     "MAX_CONFIDENCE_SCORE",
     "MAX_HISTORICAL_YEAR",
@@ -26,6 +28,8 @@ __all__ = [
     "MIN_LONGITUDE",
     "MIN_QUAY_SCORE",
 ]
+
+EXPORT_SCHEMA_VERSION: str = "1.0.0"
 
 GENDER_CODES: frozenset[str] = frozenset({"M", "F", "U"})
 MIN_HISTORICAL_YEAR: int = 1000

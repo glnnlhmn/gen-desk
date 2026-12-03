@@ -28,6 +28,7 @@ from gda.repository.errors import (
     RepositoryError,
 )
 from gda.repository.query import (
+    FilterOp,
     QueryBuilder,
     SortOrder,
     build_insert_sql,
@@ -36,7 +37,7 @@ from gda.repository.query import (
 )
 from gda.util.text import clean_string
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
     "BaseSQLiteRepository",
@@ -162,13 +163,29 @@ class BaseSQLiteRepository[TModel, TID](IntrospectableMixin, ABC):
         qb.order_by(self.primary_key, SortOrder.ASC)
         return self.find_where(qb)
 
+    def _find_by_year_range(
+        self,
+        year_col: str,
+        sort_col: str,
+        start_year: int | None = None,
+        end_year: int | None = None,
+    ) -> list[TModel]:
+        """Find records matching an optional inclusive integer year range."""
+        qb = self.query()
+        if start_year is not None:
+            qb.where(year_col, start_year, FilterOp.GE)
+        if end_year is not None:
+            qb.where(year_col, end_year, FilterOp.LE)
+        qb.order_by(sort_col, SortOrder.ASC)
+        return self.find_where(qb)
+
     def find_where(self, query_builder: QueryBuilder) -> list[TModel]:
         """Execute a configured QueryBuilder SELECT and hydrate domain models."""
         sql, params = query_builder.build_select()
         try:
             with self._session.get_connection() as conn:
                 rows = conn.execute(sql, params).fetchall()
-            return [self._mapper.from_row(row) for row in rows]
+                return [self._mapper.from_row(row) for row in rows]
         except (DatabaseError, EntityMappingError) as err:
             raise RepositoryError(
                 f"Query execution failed on '{self.table_name}': {err.message}",

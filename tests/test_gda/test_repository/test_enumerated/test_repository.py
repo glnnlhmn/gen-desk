@@ -1,11 +1,19 @@
 """Path: tests/test_gda/test_repository/test_enumerated/test_repository.py
 
-Unit and integration tests for Enumerated domain SQLite repositories
-(src/gda/repository/enumerated/repository.py).
+Unit, integration, and regression tests for Enumerated domain SQLite repositories.
+
+Operational Role:
+    1:1 verification suite for src/gda/repository/enumerated/repository.py.
+    Validates CRUD and specialized analytical queries across
+    PopulationScheduleRepository, SupplementalScheduleRepository,
+    DirectoryRollRepository, and TaxAssessmentRepository.
 """
 
 from __future__ import annotations
 
+import pytest
+
+import gda.repository.enumerated.repository as enum_repo_mod
 from gda.core.enums.fiscal import ResidentialStatus, TaxpayerClassification
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.db.session import DatabaseSessionManager
@@ -36,6 +44,9 @@ from gda.repository.enumerated.repository import (
     SupplementalScheduleRepository,
     TaxAssessmentRepository,
 )
+from gda.repository.errors import RecordNotFoundError
+
+__version__ = "1.0.0+build.2"
 
 
 def _audit() -> AuditStamp:
@@ -43,6 +54,45 @@ def _audit() -> AuditStamp:
     return AuditStamp(created_at=ts, updated_at=ts)
 
 
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest and table name wiring smoke checks.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_enumerated_repositories_dunder_all_and_table_names(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify gda.repository.enumerated.repository.__all__ and table name bindings."""
+    assert enum_repo_mod.__all__ == sorted(enum_repo_mod.__all__)
+    assert (
+        PopulationScheduleRepository(session_manager=seeded_session).table_name
+        == "enumerated_population_schedules"
+    )
+    assert (
+        SupplementalScheduleRepository(session_manager=seeded_session).table_name
+        == "enumerated_supplemental_schedules"
+    )
+    assert (
+        DirectoryRollRepository(session_manager=seeded_session).table_name
+        == "enumerated_directories"
+    )
+    assert (
+        TaxAssessmentRepository(session_manager=seeded_session).table_name
+        == "enumerated_tax_assessments"
+    )
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: CRUD and specialized queries across all 4 Enumerated SQLite repositories.
+# ==============================================================================
+
+
+@pytest.mark.integration
 def test_population_and_supplemental_schedule_repositories(
     seeded_session: DatabaseSessionManager,
 ) -> None:
@@ -119,6 +169,7 @@ def test_population_and_supplemental_schedule_repositories(
     assert len(supp_repo.find_by_jurisdiction("LOC-000001")) == 1
 
 
+@pytest.mark.integration
 def test_directory_and_tax_repositories(
     seeded_session: DatabaseSessionManager,
 ) -> None:
@@ -200,3 +251,54 @@ def test_directory_and_tax_repositories(
     assert len(tax_repo.find_by_year(1835)) == 1
     assert len(tax_repo.find_by_taxpayer("IND-000001")) == 2
     assert len(tax_repo.find_by_jurisdiction("LOC-000001")) == 2
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Non-matching year and state/county filters return empty lists.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_enumerated_repositories_empty_query_results(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify Enumerated repository filters return empty lists for non-matching values."""
+    assert (
+        PopulationScheduleRepository(session_manager=seeded_session).find_by_state_and_county(
+            "ZZ", "Nowhere"
+        )
+        == []
+    )
+    assert TaxAssessmentRepository(session_manager=seeded_session).find_by_year(1700) == []
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Missing SourceID lookups raise RecordNotFoundError.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_enumerated_repositories_missing_id_raises_record_not_found(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify get_or_raise raises RecordNotFoundError on unknown Enumerated SourceIDs."""
+    with pytest.raises(RecordNotFoundError):
+        PopulationScheduleRepository(session_manager=seeded_session).get_or_raise(
+            "00000000-0000-4000-8000-999999999999"
+        )
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: Placeholder group for integration parity.
+# ==============================================================================
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Placeholder group for invariant parity.
+# ==============================================================================

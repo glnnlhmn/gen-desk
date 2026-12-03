@@ -1,12 +1,22 @@
 """Path: tests/test_gda/test_repository/test_query.py
 
-Unit tests for QueryBuilder, SQL identifier validation, and UPSERT/INSERT SQL helpers.
+Unit, property-based, and regression tests for QueryBuilder and SQL helpers.
+
+Operational Role:
+    1:1 verification suite for src/gda/repository/query.py. Validates SQL
+    identifier regex safety (including Hypothesis fuzzing), GDAStrEnum
+    inheritance on SortOrder/FilterOp, parameterized SELECT/COUNT/DELETE/INSERT/
+    UPSERT compilation, bool-as-int pagination guards, and PK-only UPSERTs.
 """
 
 from __future__ import annotations
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
+import gda.repository.query as query_mod
+from gda.core.enums.base import GDAStrEnum
 from gda.repository.errors import QueryValidationError
 from gda.repository.query import (
     FilterOp,
@@ -17,19 +27,24 @@ from gda.repository.query import (
     validate_sql_identifier,
 )
 
-
-def test_validate_sql_identifier_valid_and_invalid() -> None:
-    """Verify validate_sql_identifier accepts safe names and rejects unsafe input."""
-    assert validate_sql_identifier("locations") == "locations"
-    assert validate_sql_identifier("_private_col_1") == "_private_col_1"
-
-    for bad in ("", "123col", "users; DROP TABLE", "table.col", "col-name", None):
-        with pytest.raises(QueryValidationError):
-            validate_sql_identifier(bad)  # type: ignore[arg-type]
+__version__ = "1.0.0+build.2"
 
 
-def test_query_builder_init_and_properties() -> None:
-    """Verify QueryBuilder properties and empty column list validation."""
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__, GDAStrEnum inheritance, and QueryBuilder smoke checks.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_query_module_dunder_all_and_enum_contracts() -> None:
+    """Verify query.__all__ sorting, GDAStrEnum inheritance, and basic QueryBuilder init."""
+    assert query_mod.__all__ == sorted(query_mod.__all__)
+    assert issubclass(SortOrder, GDAStrEnum)
+    assert issubclass(FilterOp, GDAStrEnum)
+
     qb_all = QueryBuilder("sites")
     assert qb_all.table_name == "sites"
     assert qb_all.columns == ()
@@ -37,10 +52,14 @@ def test_query_builder_init_and_properties() -> None:
     qb_cols = QueryBuilder("sites", columns=["id", "canonical_urn"])
     assert qb_cols.columns == ("id", "canonical_urn")
 
-    with pytest.raises(QueryValidationError, match="cannot be empty"):
-        QueryBuilder("sites", columns=[])
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: SELECT, COUNT, DELETE, INSERT, and multi-column UPSERT SQL compilation.
+# ==============================================================================
 
 
+@pytest.mark.unit
 def test_query_builder_select_where_order_limit_offset() -> None:
     """Verify full SELECT compilation with filters, IN, NULL, ORDER BY, LIMIT, and OFFSET."""
     qb = (
@@ -65,37 +84,112 @@ def test_query_builder_select_where_order_limit_offset() -> None:
     assert params == (1850, "Lehman", "A", "B", 25, 50)
 
 
-def test_query_builder_unfiltered_select_and_count() -> None:
-    """Verify unfiltered SELECT * and SELECT COUNT(*) compilation."""
+@pytest.mark.unit
+def test_query_builder_unfiltered_select_count_and_delete() -> None:
+    """Verify unfiltered SELECT *, SELECT COUNT(*), and conditional/unconditional DELETE."""
     qb = QueryBuilder("organizations")
-    select_sql, select_params = qb.build_select()
-    assert select_sql == "SELECT * FROM organizations;"
-    assert select_params == ()
+    assert qb.build_select() == ("SELECT * FROM organizations;", ())
+    assert qb.build_count() == ("SELECT COUNT(*) FROM organizations;", ())
 
-    count_sql, count_params = qb.build_count()
-    assert count_sql == "SELECT COUNT(*) FROM organizations;"
-    assert count_params == ()
-
-
-def test_query_builder_delete_safety_guards() -> None:
-    """Verify build_delete blocks unconditional deletes unless explicitly allowed."""
     qb_empty = QueryBuilder("facts")
-    with pytest.raises(QueryValidationError, match="unconditional DELETE"):
-        qb_empty.build_delete()
-
-    sql_all, params_all = qb_empty.build_delete(allow_unconditional=True)
-    assert sql_all == "DELETE FROM facts;"
-    assert params_all == ()
+    assert qb_empty.build_delete(allow_unconditional=True) == ("DELETE FROM facts;", ())
 
     qb_filtered = QueryBuilder("facts").where("id", "fac_123")
-    sql_del, params_del = qb_filtered.build_delete()
-    assert sql_del == "DELETE FROM facts WHERE id = ?;"
-    assert params_del == ("fac_123",)
+    assert qb_filtered.build_delete() == ("DELETE FROM facts WHERE id = ?;", ("fac_123",))
 
 
+@pytest.mark.unit
+def test_build_insert_and_upsert_sql_multi_column() -> None:
+    """Verify build_insert_sql and multi-column build_upsert_sql SQL generation."""
+    assert (
+        build_insert_sql("sites", ["id", "name"])
+        == "INSERT INTO sites (id, name) VALUES (:id, :name);"
+    )
+    assert build_upsert_sql("sites", ["id", "name", "urn"], primary_key="id") == (
+        "INSERT INTO sites (id, name, urn) VALUES (:id, :name, :urn) "
+        "ON CONFLICT(id) DO UPDATE SET name = excluded.name, urn = excluded.urn;"
+    )
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: PK-only UPSERT (RARE-01), bool-as-int (RARE-02), and Hypothesis fuzzing.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_build_upsert_sql_pk_only_table_edge_case() -> None:
+    """Verify PK-only table emits ON CONFLICT(pk) DO NOTHING without empty SET (RARE-01)."""
+    pk_only_sql = build_upsert_sql("tags", ["id"], primary_key="id")
+    assert pk_only_sql == "INSERT INTO tags (id) VALUES (:id) ON CONFLICT(id) DO NOTHING;"
+
+
+@pytest.mark.unit
+@pytest.mark.integrity
+@given(
+    ident=st.from_regex(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$", fullmatch=True),
+)
+def test_hypothesis_validate_sql_identifier_accepts_valid_identifiers(ident: str) -> None:
+    """Verify validate_sql_identifier accepts arbitrary valid SQL identifiers."""
+    assert validate_sql_identifier(ident) == ident
+
+
+@pytest.mark.unit
+@pytest.mark.integrity
+@given(
+    unsafe=st.text().filter(
+        lambda s: not s or s[0].isdigit() or any(not (c.isalnum() or c == "_") for c in s)
+    ),
+)
+def test_hypothesis_validate_sql_identifier_rejects_unsafe_strings(unsafe: str) -> None:
+    """Verify validate_sql_identifier rejects SQL injection and non-identifier strings."""
+    with pytest.raises(QueryValidationError):
+        validate_sql_identifier(unsafe)
+
+
+@pytest.mark.unit
+@pytest.mark.integrity
+@given(
+    lim=st.integers(min_value=0, max_value=10_000),
+    off=st.integers(min_value=0, max_value=10_000),
+)
+def test_hypothesis_query_builder_pagination_bounds(lim: int, off: int) -> None:
+    """Verify QueryBuilder binds non-negative integer LIMIT and OFFSET parameters."""
+    sql, params = QueryBuilder("sites").limit(lim).offset(off).build_select()
+    assert sql == "SELECT * FROM sites LIMIT ? OFFSET ?;"
+    assert params == (lim, off)
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Validation failures for identifiers, operators, sort order, and bool bounds.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "bad_ident",
+    ["", "123col", "users; DROP TABLE", "table.col", "col-name", None],
+    ids=["empty", "leading-digit", "semicolon-injection", "dotted", "hyphenated", "none"],
+)
+def test_validate_sql_identifier_rejects_known_bad_inputs(bad_ident: object) -> None:
+    """Verify validate_sql_identifier rejects known malformed and injection inputs."""
+    with pytest.raises(QueryValidationError):
+        validate_sql_identifier(bad_ident)  # type: ignore[arg-type]
+
+
+@pytest.mark.unit
+@pytest.mark.regression
 def test_query_builder_validation_errors() -> None:
-    """Verify QueryBuilder raises QueryValidationError on invalid operators and bounds."""
-    qb = QueryBuilder("locations")
+    """Verify QueryBuilder raises QueryValidationError on invalid operators, bounds, and deletes."""
+    with pytest.raises(QueryValidationError, match="cannot be empty"):
+        QueryBuilder("sites", columns=[])
+
+    qb = QueryBuilder("facts")
+    with pytest.raises(QueryValidationError, match="unconditional DELETE"):
+        qb.build_delete()
 
     with pytest.raises(QueryValidationError, match="Unsupported filter operator"):
         qb.where("id", "loc_1", op="BETWEEN")
@@ -109,42 +203,33 @@ def test_query_builder_validation_errors() -> None:
     with pytest.raises(QueryValidationError, match="Invalid sort direction"):
         qb.order_by("id", "SIDEWAYS")
 
-    with pytest.raises(QueryValidationError, match="LIMIT must be a non-negative integer"):
-        qb.limit(-1)
+    # Bool-as-int traps (RARE-02) and negative bounds
+    for bad_bound in (-1, True, False):
+        with pytest.raises(QueryValidationError, match="LIMIT must be a non-negative integer"):
+            qb.limit(bad_bound)
+        with pytest.raises(QueryValidationError, match="OFFSET must be a non-negative integer"):
+            qb.offset(bad_bound)
 
-    with pytest.raises(QueryValidationError, match="LIMIT must be a non-negative integer"):
-        qb.limit(True)
-
-    with pytest.raises(QueryValidationError, match="OFFSET must be a non-negative integer"):
-        qb.offset(-5)
-
-    with pytest.raises(QueryValidationError, match="OFFSET must be a non-negative integer"):
-        qb.offset(False)
-
-    qb_offset_only = QueryBuilder("locations").offset(10)
     with pytest.raises(QueryValidationError, match="OFFSET cannot be specified without"):
-        qb_offset_only.build_select()
-
-
-def test_build_insert_and_upsert_sql() -> None:
-    """Verify build_insert_sql and build_upsert_sql handle multi-column and PK-only tables."""
-    insert_sql = build_insert_sql("sites", ["id", "name"])
-    assert insert_sql == "INSERT INTO sites (id, name) VALUES (:id, :name);"
+        QueryBuilder("locations").offset(10).build_select()
 
     with pytest.raises(QueryValidationError, match="empty column list"):
         build_insert_sql("sites", [])
-
-    upsert_sql = build_upsert_sql("sites", ["id", "name", "urn"], primary_key="id")
-    assert upsert_sql == (
-        "INSERT INTO sites (id, name, urn) VALUES (:id, :name, :urn) "
-        "ON CONFLICT(id) DO UPDATE SET name = excluded.name, urn = excluded.urn;"
-    )
-
-    pk_only_sql = build_upsert_sql("tags", ["id"], primary_key="id")
-    assert pk_only_sql == "INSERT INTO tags (id) VALUES (:id) ON CONFLICT(id) DO NOTHING;"
 
     with pytest.raises(QueryValidationError, match="empty column list"):
         build_upsert_sql("sites", [])
 
     with pytest.raises(QueryValidationError, match="Primary key 'id' must be present"):
         build_upsert_sql("sites", ["name", "urn"], primary_key="id")
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: Placeholder group for integration parity.
+# ==============================================================================
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Placeholder group for invariant parity.
+# ==============================================================================

@@ -24,6 +24,7 @@ from gda.core.constants.census import (
     US_VETERANS_SCHEDULE_YEAR,
 )
 from gda.core.constants.domain import (
+    EXPORT_SCHEMA_VERSION,
     GENDER_CODES,
     MAX_CONFIDENCE_SCORE,
     MAX_HISTORICAL_YEAR,
@@ -57,13 +58,14 @@ from gda.core.constants.military import (
     WWII_DRAFT_YEARS,
 )
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
 
 __all__ = [
     "CENSUS_SHEET_SIDES",
     "CIVIL_WAR_DRAFT_YEARS",
     "COLONIAL_MILITIA_MAX_YEAR",
     "COLONIAL_MILITIA_MIN_YEAR",
+    "EXPORT_SCHEMA_VERSION",
     "GENDER_CODES",
     "MAX_BOUNTY_LAND_ACREAGE",
     "MAX_CENSUS_LINE_NUMBER",

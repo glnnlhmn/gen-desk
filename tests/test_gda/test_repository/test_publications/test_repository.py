@@ -1,11 +1,19 @@
 """Path: tests/test_gda/test_repository/test_publications/test_repository.py
 
-Unit and integration tests for Publications domain SQLite repositories
-(src/gda/repository/publications/repository.py).
+Unit, integration, and regression tests for Publications SQLite repositories.
+
+Operational Role:
+    1:1 verification suite for src/gda/repository/publications/repository.py.
+    Validates CRUD and specialized analytical queries across
+    PublicationRepository, NewspaperClipRepository, and
+    PeriodicalArticleRepository.
 """
 
 from __future__ import annotations
 
+import pytest
+
+import gda.repository.publications.repository as pub_repo_mod
 from gda.core.enums.archival import PublicationFrequency
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.db.session import DatabaseSessionManager
@@ -27,11 +35,14 @@ from gda.model.source.publications import (
     Publication,
     PublicationEntry,
 )
+from gda.repository.errors import RecordNotFoundError
 from gda.repository.publications.repository import (
     NewspaperClipRepository,
     PeriodicalArticleRepository,
     PublicationRepository,
 )
+
+__version__ = "1.0.0+build.2"
 
 
 def _audit() -> AuditStamp:
@@ -39,7 +50,41 @@ def _audit() -> AuditStamp:
     return AuditStamp(created_at=ts, updated_at=ts)
 
 
-def test_publications_repositories(
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest and table name wiring smoke checks.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_publications_repositories_dunder_all_and_table_names(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify gda.repository.publications.repository.__all__ and table name bindings."""
+    assert pub_repo_mod.__all__ == sorted(pub_repo_mod.__all__)
+    assert (
+        PublicationRepository(session_manager=seeded_session).table_name == "publications_catalog"
+    )
+    assert (
+        NewspaperClipRepository(session_manager=seeded_session).table_name
+        == "publications_newspaper_clips"
+    )
+    assert (
+        PeriodicalArticleRepository(session_manager=seeded_session).table_name
+        == "publications_periodical_articles"
+    )
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: CRUD and domain filter queries across all 3 Publications repositories.
+# ==============================================================================
+
+
+@pytest.mark.integration
+def test_publications_repositories_crud_and_queries(
     seeded_session: DatabaseSessionManager,
 ) -> None:
     """Verify PublicationRepository, NewspaperClipRepository, and PeriodicalArticleRepository."""
@@ -116,3 +161,52 @@ def test_publications_repositories(
     assert len(art_repo.find_by_parent_source(pub.source_id)) == 1
     assert len(art_repo.find_by_institution_org("ORG-000001")) == 1
     assert len(art_repo.find_by_year_range(1910, 1920)) == 1
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Non-matching pub_code and year range filters return empty lists.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_publications_repositories_empty_query_results(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify Publications repository filters return empty lists for non-matching values."""
+    assert NewspaperClipRepository(session_manager=seeded_session).find_by_pub_code("NONE") == []
+    assert (
+        PeriodicalArticleRepository(session_manager=seeded_session).find_by_year_range(1700, 1710)
+        == []
+    )
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Missing SourceID lookups raise RecordNotFoundError.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_publications_repositories_missing_id_raises_record_not_found(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify get_or_raise raises RecordNotFoundError on unknown Publications SourceIDs."""
+    with pytest.raises(RecordNotFoundError):
+        PublicationRepository(session_manager=seeded_session).get_or_raise(
+            "00000000-0000-4000-8000-999999999999"
+        )
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: Placeholder group for integration parity.
+# ==============================================================================
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Placeholder group for invariant parity.
+# ==============================================================================

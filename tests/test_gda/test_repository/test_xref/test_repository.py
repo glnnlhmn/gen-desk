@@ -1,11 +1,18 @@
 """Path: tests/test_gda/test_repository/test_xref/test_repository.py
 
-Unit and integration tests for all 9 Cross-Reference SQLite repositories
-(src/gda/repository/xref/repository.py).
+Unit, integration, and regression tests for all 9 Cross-Reference repositories.
+
+Operational Role:
+    1:1 verification suite for src/gda/repository/xref/repository.py.
+    Validates CRUD and specialized foreign-key / onomastic lookups across all 9
+    SQLite cross-reference bridge repositories.
 """
 
 from __future__ import annotations
 
+import pytest
+
+import gda.repository.xref.repository as xref_repo_mod
 from gda.core.enums.core import AssociatedRole, FactType
 from gda.core.enums.orgs import (
     AffiliationType,
@@ -37,6 +44,7 @@ from gda.model.xref import (
     SiteXRef,
     SurnameXRef,
 )
+from gda.repository.errors import RecordNotFoundError
 from gda.repository.xref.repository import (
     FactParticipantXRefRepository,
     IndividualFamilyXRefRepository,
@@ -49,11 +57,60 @@ from gda.repository.xref.repository import (
     SurnameXRefRepository,
 )
 
+__version__ = "1.0.0+build.2"
 
-def test_xref_repositories_crud_and_queries(
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest and xref_* table binding smoke checks.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_xref_repositories_dunder_all_and_table_names(
     seeded_session: DatabaseSessionManager,
 ) -> None:
-    """Verify CRUD and specialized lookup methods across all 9 XRef repositories."""
+    """Verify gda.repository.xref.repository.__all__ and table name bindings."""
+    assert xref_repo_mod.__all__ == sorted(xref_repo_mod.__all__)
+    assert (
+        FactParticipantXRefRepository(session_manager=seeded_session).table_name
+        == "xref_fact_participants"
+    )
+    assert (
+        IndividualFamilyXRefRepository(session_manager=seeded_session).table_name
+        == "xref_individual_families"
+    )
+    assert (
+        IndividualOrganizationXRefRepository(session_manager=seeded_session).table_name
+        == "xref_individual_organizations"
+    )
+    assert (
+        IndividualSourceXRefRepository(session_manager=seeded_session).table_name
+        == "xref_individual_sources"
+    )
+    assert (
+        IndividualSurnameXRefRepository(session_manager=seeded_session).table_name
+        == "xref_individual_surnames"
+    )
+    assert LocationXRefRepository(session_manager=seeded_session).table_name == "xref_locations"
+    assert MediaXRefRepository(session_manager=seeded_session).table_name == "xref_media"
+    assert SiteXRefRepository(session_manager=seeded_session).table_name == "xref_sites"
+    assert SurnameXRefRepository(session_manager=seeded_session).table_name == "xref_surnames"
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: CRUD and specialized lookups across all 9 XRef SQLite repositories.
+# ==============================================================================
+
+
+@pytest.mark.integration
+def test_entity_bridge_xref_repositories_crud_and_queries(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify FactParticipant, IndividualFamily, IndividualOrg, and IndividualSource XRef repos."""
     fp_repo = FactParticipantXRefRepository(session_manager=seeded_session)
     fp = FactParticipantXRef(
         fact_id=FactID("FID-000001"),
@@ -109,6 +166,12 @@ def test_xref_repositories_crud_and_queries(
     assert len(is_repo.find_by_source("00000000-0000-4000-8000-000000000001")) == 1
     assert len(is_repo.find_by_individual("IND-000001")) == 1
 
+
+@pytest.mark.integration
+def test_spatial_media_and_surname_xref_repositories_crud_and_queries(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify IndividualSurname, Location, Media, Site, and Surname XRef repositories."""
     isur_repo = IndividualSurnameXRefRepository(session_manager=seeded_session)
     isur = IndividualSurnameXRef(
         surname="LEHMAN",
@@ -164,3 +227,52 @@ def test_xref_repositories_crud_and_queries(
     assert sur_repo.get_or_raise(sur_x.xref_key) == sur_x
     assert len(sur_repo.find_by_canonical_surname("lehman")) == 1
     assert len(sur_repo.find_by_variant_surname("lehmann")) == 1
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Non-matching lookup keys return empty collections.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_xref_repositories_empty_query_results(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify XRef lookup queries return empty lists for non-existent foreign keys."""
+    assert (
+        SurnameXRefRepository(session_manager=seeded_session).find_by_canonical_surname("UNKNOWN")
+        == []
+    )
+    assert (
+        LocationXRefRepository(session_manager=seeded_session).find_by_location("LOC-999999") == []
+    )
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Missing xref_key lookups raise RecordNotFoundError.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_xref_repositories_missing_key_raises_record_not_found(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify get_or_raise raises RecordNotFoundError on unknown xref_keys."""
+    with pytest.raises(RecordNotFoundError):
+        LocationXRefRepository(session_manager=seeded_session).get_or_raise("MISSING_KEY")
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: Placeholder group for integration parity.
+# ==============================================================================
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Placeholder group for invariant parity.
+# ==============================================================================

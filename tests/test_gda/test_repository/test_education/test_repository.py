@@ -1,11 +1,18 @@
 """Path: tests/test_gda/test_repository/test_education/test_repository.py
 
-Unit and integration tests for AcademicCredentialRepository
-(src/gda/repository/education/repository.py).
+Unit, integration, and regression tests for AcademicCredentialRepository.
+
+Operational Role:
+    1:1 verification suite for src/gda/repository/education/repository.py.
+    Validates CRUD and specialized analytical queries for
+    AcademicCredentialRecord sources.
 """
 
 from __future__ import annotations
 
+import pytest
+
+import gda.repository.education.repository as edu_repo_mod
 from gda.core.enums.sources import SourceRecordType
 from gda.core.enums.vital import EducationLevel
 from gda.db.session import DatabaseSessionManager
@@ -15,8 +22,38 @@ from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.source.education.credential import AcademicCredentialRecord
 from gda.repository.education.repository import AcademicCredentialRepository
+from gda.repository.errors import RecordNotFoundError
+
+__version__ = "1.0.0+build.2"
 
 
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest and table name wiring smoke checks.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_education_repository_dunder_all_and_table_name(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify gda.repository.education.repository.__all__ and table name binding."""
+    assert edu_repo_mod.__all__ == sorted(edu_repo_mod.__all__)
+    assert (
+        AcademicCredentialRepository(session_manager=seeded_session).table_name
+        == "education_credentials"
+    )
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: CRUD and specialized analytical queries for AcademicCredentialRepository.
+# ==============================================================================
+
+
+@pytest.mark.integration
 def test_academic_credential_repository_crud_and_queries(
     seeded_session: DatabaseSessionManager,
     golden_audit: AuditStamp,
@@ -50,3 +87,50 @@ def test_academic_credential_repository_crud_and_queries(
     assert len(repo.find_by_graduation_year(1874)) == 1
     assert len(repo.find_by_issued_year_range(1870, 1875)) == 1
     assert len(repo.find_by_issued_year_range(1880, 1885)) == 0
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Non-matching graduation year and location filters return empty lists.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_education_repository_empty_query_results(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify Education repository filters return empty lists for non-matching values."""
+    repo = AcademicCredentialRepository(session_manager=seeded_session)
+    assert repo.find_by_graduation_year(1650) == []
+    assert repo.find_by_institution_location("LOC-999999") == []
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Missing SourceID lookups raise RecordNotFoundError.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_education_repository_missing_id_raises_record_not_found(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify get_or_raise raises RecordNotFoundError on unknown Education SourceIDs."""
+    with pytest.raises(RecordNotFoundError):
+        AcademicCredentialRepository(session_manager=seeded_session).get_or_raise(
+            "00000000-0000-4000-8000-999999999999"
+        )
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: Placeholder group for integration parity.
+# ==============================================================================
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Placeholder group for invariant parity.
+# ==============================================================================

@@ -14,7 +14,7 @@ Lossless bidirectional relational row-to-model mappers translating the six core 
 | :--- | :--- | :--- |
 | `base.py` | `1.0.0+build.6` | Base contract and shared serialization helpers for GDA SQLite row mappers. |
 | `education_manuscripts_orgs_other.py` | `1.0.0+build.2` | Bidirectional SQLite row mappers for Education, Manuscripts, Orgs, and Other |
-| `enumerated_publications.py` | `1.0.0+build.4` | Bidirectional SQLite row mappers for Enumerated and Publications source records. |
+| `enumerated_publications.py` | `1.0.0+build.5` | Bidirectional SQLite row mappers for Enumerated and Publications source records. |
 | `facts.py` | `1.0.0+build.3` | Bidirectional SQLite row mapper for Fact domain entities. |
 | `immigration_military.py` | `1.0.0+build.8` | Bidirectional and polymorphic SQLite row mappers for Immigration and Military sources. |
 | `organizations.py` | `1.0.0+build.2` | Bidirectional SQLite row mapper for Organization domain entities. |
@@ -29,4 +29,4 @@ Exports: `AcademicCredentialRecordMapper`, `BaptismRecordMapper`, `BaseRowMapper
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: cdaf52276cb77af5 -->
+<!-- gdrm-hash: c87275b3c55988cf -->

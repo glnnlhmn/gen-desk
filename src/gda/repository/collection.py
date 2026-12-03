@@ -21,12 +21,19 @@ from typing import Any, Self
 from gda.core.dates import utc_now_iso
 from gda.core.introspectable import IntrospectableMixin
 from gda.db.session import DatabaseSessionManager
-from gda.io.json import GDAJsonIO
 from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import SourceID
 from gda.model.base.audit import AuditStamp
 from gda.model.base.source import SourceRecord
 from gda.model.base.tombstone import Tombstone
+from gda.repository._collection_io import (
+    read_collection_import,
+    resolve_active_chain,
+    to_source_id,
+    validate_tombstone_target,
+    validate_undelete_target,
+    write_collection_export,
+)
 from gda.repository.base import BaseSQLiteRepository
 from gda.repository.errors import (
     DuplicateRecordError,
@@ -35,16 +42,11 @@ from gda.repository.errors import (
 )
 from gda.util.id import source
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "BaseSourceCollection",
 ]
-
-
-def _to_source_id(identifier: SourceID | str) -> SourceID:
-    """Coerce a SourceID or UUID string into a validated SourceID."""
-    return identifier if isinstance(identifier, SourceID) else SourceID(str(identifier))
 
 
 class BaseSourceCollection[
@@ -131,6 +133,27 @@ class BaseSourceCollection[
         """Iterate over all records in the collection, including tombstoned records."""
         yield from self._registry.values()
 
+    def _lookup_registered_id(
+        self,
+        sid: SourceID,
+        *,
+        include_graveyard: bool,
+    ) -> SourceID | None:
+        """Return sid if present in registry and permitted by include_graveyard."""
+        rec = self._registry.get(sid)
+        if rec is None:
+            return None
+        if not include_graveyard and self._is_deprecated(rec):
+            return None
+        return sid
+
+    def _find_graveyard_urn(self, urn_str: str) -> SourceID | None:
+        """Scan registry (including tombstoned records) for a matching URN string."""
+        for cand_id, cand in self._registry.items():
+            if str(cand.source_urn.value) == urn_str:
+                return cand_id
+        return None
+
     def _resolve_lookup_id(
         self,
         key: SourceID | str,
@@ -139,30 +162,19 @@ class BaseSourceCollection[
     ) -> SourceID | None:
         """Resolve a SourceID, UUID string, or URN string to a registered SourceID."""
         if isinstance(key, SourceID):
-            rec = self._registry.get(key)
-            if rec is None:
-                return None
-            if not include_graveyard and self._is_deprecated(rec):
-                return None
-            return key
+            return self._lookup_registered_id(key, include_graveyard=include_graveyard)
 
         key_str = str(key)
         if key_str in self._urn_index:
             return self._urn_index[key_str]
 
         if source.verify(key_str):
-            sid = SourceID(key_str)
-            if sid in self._registry:
-                rec = self._registry[sid]
-                if include_graveyard or not self._is_deprecated(rec):
-                    return sid
-            return None
+            return self._lookup_registered_id(
+                SourceID(key_str),
+                include_graveyard=include_graveyard,
+            )
 
-        if include_graveyard:
-            for cand_id, cand in self._registry.items():
-                if str(cand.source_urn.value) == key_str:
-                    return cand_id
-        return None
+        return self._find_graveyard_urn(key_str) if include_graveyard else None
 
     def __contains__(self, key: object) -> bool:
         """Return True if an active record with the given SourceID or URN exists."""
@@ -243,7 +255,7 @@ class BaseSourceCollection[
 
     def edit(self, target_id: SourceID | str, /, **changes: Any) -> TModel:
         """Create an updated copy of an existing record with modified fields."""
-        sid = _to_source_id(target_id)
+        sid = to_source_id(target_id)
         existing = self._registry.get(sid)
         if existing is None:
             raise RecordNotFoundError(self.table_name, sid.value)
@@ -267,33 +279,12 @@ class BaseSourceCollection[
         superseded_by: SourceID | str | None = None,
     ) -> tuple[bool, str | None]:
         """Verify whether a source record can be safely retired."""
-        sid = _to_source_id(source_id)
-        target = self._registry.get(sid)
-        if target is None:
-            return False, f"Source record '{sid}' does not exist in collection."
-        if self._is_deprecated(target):
-            return False, f"Source record '{sid}' is already tombstoned."
-
-        if superseded_by is not None:
-            rep_id = _to_source_id(superseded_by)
-            if rep_id == sid:
-                return (
-                    False,
-                    f"Replacement source '{rep_id}' cannot be the record itself.",
-                )
-            rep = self._registry.get(rep_id)
-            if rep is None:
-                return (
-                    False,
-                    f"Replacement source '{rep_id}' does not exist in collection.",
-                )
-            if self._is_deprecated(rep):
-                return (
-                    False,
-                    f"Replacement source '{rep_id}' is itself tombstoned.",
-                )
-
-        return True, None
+        return validate_tombstone_target(
+            self._registry,
+            self._is_deprecated,
+            source_id,
+            superseded_by,
+        )
 
     def soft_delete(
         self,
@@ -311,8 +302,8 @@ class BaseSourceCollection[
         if not ok:
             raise RepositoryError(err_msg or "Cannot tombstone source record.")
 
-        sid = _to_source_id(source_id)
-        rep_id = _to_source_id(superseded_by) if superseded_by is not None else None
+        sid = to_source_id(source_id)
+        rep_id = to_source_id(superseded_by) if superseded_by is not None else None
         if deprecated_at is None:
             ts = IsoTimestamp(utc_now_iso())
         elif isinstance(deprecated_at, IsoTimestamp):
@@ -329,19 +320,12 @@ class BaseSourceCollection[
 
     def can_undelete(self, source_id: SourceID | str) -> tuple[bool, str | None]:
         """Verify whether a tombstoned source record can be restored to active status."""
-        sid = _to_source_id(source_id)
-        target = self._registry.get(sid)
-        if target is None:
-            return False, f"Source record '{sid}' does not exist in collection."
-        if not self._is_deprecated(target):
-            return False, f"Source record '{sid}' is not tombstoned."
-        urn_str = str(target.source_urn.value)
-        if urn_str in self._urn_index:
-            return (
-                False,
-                f"Active URN '{urn_str}' is already claimed by another record.",
-            )
-        return True, None
+        return validate_undelete_target(
+            self._registry,
+            self._urn_index,
+            self._is_deprecated,
+            source_id,
+        )
 
     def undelete(self, source_id: SourceID | str) -> TModel:
         """Restore a tombstoned source record back to active status."""
@@ -349,7 +333,7 @@ class BaseSourceCollection[
         if not ok:
             raise RepositoryError(err_msg or "Cannot restore source record.")
 
-        sid = _to_source_id(source_id)
+        sid = to_source_id(source_id)
         active_tomb = Tombstone[SourceID](
             is_deprecated=False,
             deprecated_at=None,
@@ -367,27 +351,12 @@ class BaseSourceCollection[
 
     def resolve_active(self, source_id: SourceID | str) -> TModel:
         """Follow superseded_by links to return the current active replacement record."""
-        curr_id = _to_source_id(source_id)
-        visited: set[SourceID] = set()
-
-        while True:
-            if curr_id in visited:
-                raise RepositoryError(f"Supersession cycle detected while resolving '{curr_id}'.")
-            visited.add(curr_id)
-
-            rec = self._registry.get(curr_id)
-            if rec is None:
-                raise RecordNotFoundError(self.table_name, curr_id.value)
-
-            if not self._is_deprecated(rec):
-                return rec
-
-            next_id = rec.tombstone.superseded_by if rec.tombstone else None
-            if next_id is None:
-                raise RepositoryError(
-                    f"Source record '{curr_id}' is tombstoned without a replacement."
-                )
-            curr_id = next_id
+        return resolve_active_chain(
+            self._registry,
+            self.table_name,
+            self._is_deprecated,
+            source_id,
+        )
 
     def load_from_db(
         self,
@@ -457,29 +426,17 @@ class BaseSourceCollection[
     ) -> int:
         """Export collection records to a formatted JSON file via GDAJsonIO."""
         records = list(self.iter_all() if include_graveyard else self)
-        serialized = [rec.to_dict() for rec in records]
-        payload = {
-            "schema_version": "1.0.0",
-            "table_name": self.table_name,
-            "total_count": len(serialized),
-            "records": serialized,
-        }
-        GDAJsonIO.write(
-            Path(path),
-            payload,
+        return write_collection_export(
+            path,
+            self.table_name,
+            records,
             create_backup=create_backup,
             backup_dir=backup_dir,
         )
-        return len(serialized)
 
     def import_file(self, path: Path | str, *, mark_dirty: bool = True) -> int:
         """Import source records from a formatted JSON file into the collection."""
-        raw = GDAJsonIO.read(Path(path))
-        if not isinstance(raw, dict) or not isinstance(raw.get("records"), list):
-            raise RepositoryError(
-                f"Invalid source export payload in '{path}': missing 'records' list."
-            )
-        items: list[dict[str, Any]] = raw["records"]
+        items = read_collection_import(path, label="source")
         for item_dict in items:
             rec = self._deserialize_record(item_dict)
             if rec.source_id in self._registry:

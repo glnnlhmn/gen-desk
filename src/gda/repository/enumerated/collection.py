@@ -10,8 +10,8 @@ from collections import defaultdict
 from typing import Any
 
 from gda.db.mapper.enumerated_publications import (
-    _POPULATION_SCHEDULE_REGISTRY,
-    _SUPPLEMENTAL_SCHEDULE_REGISTRY,
+    POPULATION_SCHEDULE_REGISTRY,
+    SUPPLEMENTAL_SCHEDULE_REGISTRY,
 )
 from gda.db.session import DatabaseSessionManager
 from gda.model.atom.id import IndividualID, LocationID, SourceID
@@ -30,7 +30,7 @@ from gda.repository.enumerated.repository import (
     TaxAssessmentRepository,
 )
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "DirectoryRollCollection",
@@ -66,7 +66,7 @@ class PopulationScheduleCollection(
     ) -> PopulationScheduleRecord[Any]:
         year = int(data.get("enumeration_year", 0))
         if 1790 <= year <= 1840:
-            cls = _POPULATION_SCHEDULE_REGISTRY["PopulationSchedule1790_1840"]
+            cls = POPULATION_SCHEDULE_REGISTRY["PopulationSchedule1790_1840"]
             normalized_entries = [
                 {
                     **entry,
@@ -80,13 +80,13 @@ class PopulationScheduleCollection(
             ]
             data = {**data, "entries": normalized_entries}
         elif 1850 <= year <= 1870:
-            cls = _POPULATION_SCHEDULE_REGISTRY["PopulationSchedule1850_1870"]
+            cls = POPULATION_SCHEDULE_REGISTRY["PopulationSchedule1850_1870"]
         elif year == 1880:
-            cls = _POPULATION_SCHEDULE_REGISTRY["PopulationSchedule1880"]
+            cls = POPULATION_SCHEDULE_REGISTRY["PopulationSchedule1880"]
         elif year in (1900, 1910):
-            cls = _POPULATION_SCHEDULE_REGISTRY["PopulationSchedule1900_1910"]
+            cls = POPULATION_SCHEDULE_REGISTRY["PopulationSchedule1900_1910"]
         elif year in (1920, 1930, 1940, 1950):
-            cls = _POPULATION_SCHEDULE_REGISTRY[f"PopulationSchedule{year}"]
+            cls = POPULATION_SCHEDULE_REGISTRY[f"PopulationSchedule{year}"]
         else:
             cls = PopulationScheduleRecord
         return cls.from_dict(data)
@@ -146,7 +146,7 @@ class SupplementalScheduleCollection(
             "VETERANS_SCHEDULE": "Veterans1890ScheduleRecord",
         }
         cls_name = type_map.get(rec_type, "AgriculturalScheduleRecord")
-        return _SUPPLEMENTAL_SCHEDULE_REGISTRY[cls_name].from_dict(data)
+        return SUPPLEMENTAL_SCHEDULE_REGISTRY[cls_name].from_dict(data)
 
     def _index_domain_fields(self, record: CensusScheduleRecord[Any]) -> None:
         self._by_year[int(record.enumeration_year.value)].add(record.source_id)

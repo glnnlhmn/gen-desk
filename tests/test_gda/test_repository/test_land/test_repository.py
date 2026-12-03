@@ -1,11 +1,18 @@
 """Path: tests/test_gda/test_repository/test_land/test_repository.py
 
-Unit and integration tests for Land domain SQLite repositories
-(src/gda/repository/land/repository.py).
+Unit, integration, and regression tests for Land domain SQLite repositories.
+
+Operational Role:
+    1:1 verification suite for src/gda/repository/land/repository.py.
+    Validates CRUD and specialized analytical queries across
+    LandDeedRepository and LandGrantRepository.
 """
 
 from __future__ import annotations
 
+import pytest
+
+import gda.repository.land.repository as land_repo_mod
 from gda.core.enums.land import DeedPartyRole, LandGrantBasis
 from gda.core.enums.sources import SourceRecordType
 from gda.db.session import DatabaseSessionManager
@@ -21,10 +28,13 @@ from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate
 from gda.model.source.land.deed import DeedParty, LandDeedRecord, LandParcel
 from gda.model.source.land.grant import LandGrantRecord
+from gda.repository.errors import RecordNotFoundError
 from gda.repository.land.repository import (
     LandDeedRepository,
     LandGrantRepository,
 )
+
+__version__ = "1.0.0+build.2"
 
 
 def _audit() -> AuditStamp:
@@ -32,7 +42,32 @@ def _audit() -> AuditStamp:
     return AuditStamp(created_at=ts, updated_at=ts)
 
 
-def test_land_deed_and_grant_repositories(
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest and table name wiring smoke checks.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_land_repositories_dunder_all_and_table_names(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify gda.repository.land.repository.__all__ and table name bindings."""
+    assert land_repo_mod.__all__ == sorted(land_repo_mod.__all__)
+    assert LandDeedRepository(session_manager=seeded_session).table_name == "land_deeds"
+    assert LandGrantRepository(session_manager=seeded_session).table_name == "land_grants"
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: CRUD and specialized analytical queries across Land repositories.
+# ==============================================================================
+
+
+@pytest.mark.integration
+def test_land_deed_and_grant_repositories_crud_and_queries(
     seeded_session: DatabaseSessionManager,
 ) -> None:
     """Verify LandDeedRepository and LandGrantRepository CRUD and specialized queries."""
@@ -81,6 +116,7 @@ def test_land_deed_and_grant_repositories(
     assert len(deed_repo.find_by_grantee("IND-000002")) == 1
     assert len(deed_repo.find_by_parcel_location("LOC-000001")) == 1
     assert len(deed_repo.find_by_written_year_range(1855, 1865)) == 1
+    assert len(deed_repo.find_by_written_year_range(1870, 1880)) == 0
 
     grant = LandGrantRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000024"),
@@ -114,3 +150,55 @@ def test_land_deed_and_grant_repositories(
     assert len(grant_repo.find_by_assignee("IND-000002")) == 1
     assert len(grant_repo.find_by_parcel_location("LOC-000001")) == 1
     assert len(grant_repo.find_by_patented_year_range(1790, 1800)) == 1
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Non-matching parcel location and year range filters return empty lists.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_land_repositories_empty_query_results(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify Land repository filters return empty lists for non-matching values."""
+    assert (
+        LandDeedRepository(session_manager=seeded_session).find_by_parcel_location("LOC-999999")
+        == []
+    )
+    assert (
+        LandGrantRepository(session_manager=seeded_session).find_by_patented_year_range(1650, 1660)
+        == []
+    )
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Missing SourceID lookups raise RecordNotFoundError.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_land_repositories_missing_id_raises_record_not_found(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify get_or_raise raises RecordNotFoundError on unknown Land SourceIDs."""
+    with pytest.raises(RecordNotFoundError):
+        LandDeedRepository(session_manager=seeded_session).get_or_raise(
+            "00000000-0000-4000-8000-999999999999"
+        )
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: Placeholder group for integration parity.
+# ==============================================================================
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Placeholder group for invariant parity.
+# ==============================================================================

@@ -1,7 +1,11 @@
 """Path: tests/test_gda/test_repository/test_education/test_collection.py
 
-Unit and integration tests for AcademicCredentialCollection
-(src/gda/repository/education/collection.py).
+Unit and integration tests for AcademicCredentialCollection.
+
+Operational Role:
+    1:1 verification suite for src/gda/repository/education/collection.py.
+    Validates secondary index buckets, in-memory edit re-indexing, and
+    GDAJsonIO export/import round-trips for AcademicCredentialRecord sources.
 """
 
 from __future__ import annotations
@@ -9,6 +13,9 @@ from __future__ import annotations
 import dataclasses
 from pathlib import Path
 
+import pytest
+
+import gda.repository.education.collection as edu_coll_mod
 from gda.core.enums.sources import SourceRecordType
 from gda.db.session import DatabaseSessionManager
 from gda.model.atom.id import IndividualID, LocationID, RepositoryID, SourceID
@@ -18,17 +25,44 @@ from gda.model.base.date import EventDate
 from gda.model.source.education.credential import AcademicCredentialRecord
 from gda.repository.education.collection import AcademicCredentialCollection
 
+__version__ = "1.0.0+build.2"
 
-def test_academic_credential_collection_indexing_and_roundtrip(
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest and empty collection initialization smoke checks.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_education_collection_dunder_all_and_init(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify gda.repository.education.collection.__all__ and empty collection init."""
+    assert edu_coll_mod.__all__ == sorted(edu_coll_mod.__all__)
+    assert len(AcademicCredentialCollection.from_database(seeded_session)) == 0
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Secondary index buckets and edit re-indexing for AcademicCredentialCollection.
+# ==============================================================================
+
+
+@pytest.mark.unit
+def test_academic_credential_collection_indexing_and_edit(
     seeded_session: DatabaseSessionManager,
     golden_audit: AuditStamp,
     valid_repo_id: RepositoryID,
     sample_individual_id: IndividualID,
     sample_location_id: LocationID,
-    tmp_path: Path,
 ) -> None:
-    """Verify secondary index buckets, editing, and JSON round-tripping for AcademicCredentialCollection."""
-    coll = AcademicCredentialCollection.from_database(seeded_session)
+    """Verify secondary index buckets and edit() re-indexing for AcademicCredentialCollection."""
+    coll = AcademicCredentialCollection(
+        repository=AcademicCredentialCollection.from_database(seeded_session).repository
+    )
     cred = AcademicCredentialRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000141"),
         source_urn=SourceURN("URN:SRC:1874:US_PA:EDU_141"),
@@ -63,6 +97,59 @@ def test_academic_credential_collection_indexing_and_roundtrip(
             institution_location_id=None,
         )
     )
+    assert len(coll) == 2
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Placeholder group for boundary parity.
+# ==============================================================================
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Placeholder group for negative parity.
+# ==============================================================================
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: JSON export/import round-trips for AcademicCredentialCollection.
+# ==============================================================================
+
+
+@pytest.mark.integration
+def test_academic_credential_collection_json_export_import_roundtrip(
+    seeded_session: DatabaseSessionManager,
+    golden_audit: AuditStamp,
+    valid_repo_id: RepositoryID,
+    sample_individual_id: IndividualID,
+    sample_location_id: LocationID,
+    tmp_path: Path,
+) -> None:
+    """Verify GDAJsonIO export and import round-trips for AcademicCredentialCollection."""
+    coll = AcademicCredentialCollection.from_database(seeded_session)
+    coll.add(
+        AcademicCredentialRecord(
+            source_id=SourceID("00000000-0000-4000-8000-000000000141"),
+            source_urn=SourceURN("URN:SRC:1874:US_PA:EDU_141"),
+            record_type=SourceRecordType.DIPLOMA,
+            description="Diploma",
+            repository_id=valid_repo_id,
+            audit=golden_audit,
+            institution_name_raw="Dickinson College",
+            subject_name_raw="John Lehman",
+            date_issued_or_published=EventDate.from_dict("1874-06-25"),
+            institution_location_id=sample_location_id,
+            subject_id=sample_individual_id,
+        )
+    )
     p_edu = tmp_path / "edu.json"
-    coll.export_file(p_edu)
-    AcademicCredentialCollection().import_file(p_edu)
+    assert coll.export_file(p_edu) == 1
+    assert AcademicCredentialCollection().import_file(p_edu) == 1
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Placeholder group for invariant parity.
+# ==============================================================================

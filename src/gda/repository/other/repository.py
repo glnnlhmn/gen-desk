@@ -16,9 +16,8 @@ from gda.db.session import DatabaseSessionManager
 from gda.model.atom.id import LocationID, SourceID
 from gda.model.source.other.miscellaneous import OtherMiscellaneousRecord
 from gda.repository.base import BaseSQLiteRepository
-from gda.repository.query import FilterOp, SortOrder
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = [
     "OtherMiscellaneousRepository",
@@ -57,11 +56,9 @@ class OtherMiscellaneousRepository(BaseSQLiteRepository[OtherMiscellaneousRecord
         end_year: int,
     ) -> list[OtherMiscellaneousRecord]:
         """Find miscellaneous records dated within an inclusive year range."""
-        qb = (
-            self.query()
-            .where("item_year", start_year, FilterOp.GE)
-            .where("item_year", end_year, FilterOp.LE)
-            .order_by("item_date_sort", SortOrder.ASC)
-            .order_by("id", SortOrder.ASC)
+        return self._find_by_year_range(
+            "item_year",
+            "item_date_sort",
+            start_year,
+            end_year,
         )
-        return self.find_where(qb)

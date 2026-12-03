@@ -19,10 +19,9 @@ from gda.model.atom.id import IndividualID, LocationID, SourceID
 from gda.model.source.manuscripts.bible import FamilyBibleRecord
 from gda.model.source.manuscripts.narrative import NarrativeManuscriptRecord
 from gda.repository.base import BaseSQLiteRepository
-from gda.repository.query import FilterOp, SortOrder
 from gda.util.text import clean_string
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = [
     "FamilyBibleRepository",
@@ -110,11 +109,9 @@ class NarrativeManuscriptRepository(BaseSQLiteRepository[NarrativeManuscriptReco
         end_year: int,
     ) -> list[NarrativeManuscriptRecord]:
         """Find narrative manuscripts written within an inclusive year range."""
-        qb = (
-            self.query()
-            .where("written_year", start_year, FilterOp.GE)
-            .where("written_year", end_year, FilterOp.LE)
-            .order_by("written_date_sort", SortOrder.ASC)
-            .order_by("id", SortOrder.ASC)
+        return self._find_by_year_range(
+            "written_year",
+            "written_date_sort",
+            start_year,
+            end_year,
         )
-        return self.find_where(qb)

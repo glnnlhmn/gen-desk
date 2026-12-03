@@ -19,9 +19,8 @@ from gda.model.atom.id import IndividualID, LocationID, SourceID
 from gda.model.source.land.deed import LandDeedRecord
 from gda.model.source.land.grant import LandGrantRecord
 from gda.repository.base import BaseSQLiteRepository
-from gda.repository.query import FilterOp, SortOrder
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = [
     "LandDeedRepository",
@@ -75,14 +74,7 @@ class LandDeedRepository(BaseSQLiteRepository[LandDeedRecord, SourceID]):
         end_year: int,
     ) -> list[LandDeedRecord]:
         """Find deeds executed within an inclusive written year range."""
-        qb = (
-            self.query()
-            .where("written_year", start_year, FilterOp.GE)
-            .where("written_year", end_year, FilterOp.LE)
-            .order_by("written_date_sort", SortOrder.ASC)
-            .order_by("id", SortOrder.ASC)
-        )
-        return self.find_where(qb)
+        return self._find_by_year_range("written_year", "written_date_sort", start_year, end_year)
 
 
 class LandGrantRepository(BaseSQLiteRepository[LandGrantRecord, SourceID]):
@@ -131,11 +123,9 @@ class LandGrantRepository(BaseSQLiteRepository[LandGrantRecord, SourceID]):
         end_year: int,
     ) -> list[LandGrantRecord]:
         """Find land grants patented within an inclusive year range."""
-        qb = (
-            self.query()
-            .where("patented_year", start_year, FilterOp.GE)
-            .where("patented_year", end_year, FilterOp.LE)
-            .order_by("patented_date_sort", SortOrder.ASC)
-            .order_by("id", SortOrder.ASC)
+        return self._find_by_year_range(
+            "patented_year",
+            "patented_date_sort",
+            start_year,
+            end_year,
         )
-        return self.find_where(qb)

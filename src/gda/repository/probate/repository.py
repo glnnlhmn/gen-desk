@@ -19,9 +19,8 @@ from gda.model.atom.id import IndividualID, LocationID, SourceID
 from gda.model.source.probate.inventory import EstateInventoryRecord
 from gda.model.source.probate.will import ProbateRecord
 from gda.repository.base import BaseSQLiteRepository
-from gda.repository.query import FilterOp, SortOrder
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = [
     "EstateInventoryRepository",
@@ -75,14 +74,12 @@ class ProbateRepository(BaseSQLiteRepository[ProbateRecord, SourceID]):
         end_year: int,
     ) -> list[ProbateRecord]:
         """Find probate records admitted to probate within an inclusive year range."""
-        qb = (
-            self.query()
-            .where("probated_year", start_year, FilterOp.GE)
-            .where("probated_year", end_year, FilterOp.LE)
-            .order_by("probated_date_sort", SortOrder.ASC)
-            .order_by("id", SortOrder.ASC)
+        return self._find_by_year_range(
+            "probated_year",
+            "probated_date_sort",
+            start_year,
+            end_year,
         )
-        return self.find_where(qb)
 
 
 class EstateInventoryRepository(BaseSQLiteRepository[EstateInventoryRecord, SourceID]):
@@ -131,11 +128,9 @@ class EstateInventoryRepository(BaseSQLiteRepository[EstateInventoryRecord, Sour
         end_year: int,
     ) -> list[EstateInventoryRecord]:
         """Find estate inventories appraised within an inclusive year range."""
-        qb = (
-            self.query()
-            .where("appraised_year", start_year, FilterOp.GE)
-            .where("appraised_year", end_year, FilterOp.LE)
-            .order_by("appraised_date_sort", SortOrder.ASC)
-            .order_by("id", SortOrder.ASC)
+        return self._find_by_year_range(
+            "appraised_year",
+            "appraised_date_sort",
+            start_year,
+            end_year,
         )
-        return self.find_where(qb)

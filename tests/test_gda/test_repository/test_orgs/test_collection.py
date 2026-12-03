@@ -1,7 +1,12 @@
 """Path: tests/test_gda/test_repository/test_orgs/test_collection.py
 
-Unit and integration tests for Orgs domain collections
-(src/gda/repository/orgs/collection.py).
+Unit and integration tests for Orgs domain collections.
+
+Operational Role:
+    1:1 verification suite for src/gda/repository/orgs/collection.py.
+    Validates secondary index buckets, in-memory edit re-indexing, and
+    GDAJsonIO export/import round-trips across OrganizationMembershipCollection
+    and OrganizationRosterCollection.
 """
 
 from __future__ import annotations
@@ -9,6 +14,9 @@ from __future__ import annotations
 import dataclasses
 from pathlib import Path
 
+import pytest
+
+import gda.repository.orgs.collection as orgs_coll_mod
 from gda.core.enums.orgs import OrganizationCategory
 from gda.core.enums.sources import SourceRecordType
 from gda.db.session import DatabaseSessionManager
@@ -32,19 +40,47 @@ from gda.repository.orgs.collection import (
     OrganizationRosterCollection,
 )
 
+__version__ = "1.0.0+build.2"
 
-def test_orgs_collections_indexing_and_roundtrip(
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest and empty collection initialization smoke checks.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_orgs_collections_dunder_all_and_init(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify gda.repository.orgs.collection.__all__ and empty collection init."""
+    assert orgs_coll_mod.__all__ == sorted(orgs_coll_mod.__all__)
+    assert len(OrganizationMembershipCollection.from_database(seeded_session)) == 0
+    assert len(OrganizationRosterCollection.from_database(seeded_session)) == 0
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Secondary index buckets and edit re-indexing for Orgs collections.
+# ==============================================================================
+
+
+@pytest.mark.unit
+def test_orgs_collections_indexing_and_edit(
     seeded_session: DatabaseSessionManager,
     golden_audit: AuditStamp,
     valid_repo_id: RepositoryID,
     sample_individual_id: IndividualID,
     sample_location_id: LocationID,
     sample_organization_id: OrganizationID,
-    tmp_path: Path,
 ) -> None:
-    """Verify secondary index buckets, editing, and JSON round-tripping for Orgs collections."""
+    """Verify secondary index buckets and edit() re-indexing for Orgs collections."""
     # 1. OrganizationMembershipCollection
-    mem_coll = OrganizationMembershipCollection.from_database(seeded_session)
+    mem_coll = OrganizationMembershipCollection(
+        repository=OrganizationMembershipCollection.from_database(seeded_session).repository
+    )
     membership = OrganizationMembershipRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000144"),
         source_urn=SourceURN("URN:SRC:1880:US_PA:MEM_144"),
@@ -70,12 +106,12 @@ def test_orgs_collections_indexing_and_roundtrip(
             org_id=None,
         )
     )
-    p_mem = tmp_path / "mem.json"
-    mem_coll.export_file(p_mem)
-    OrganizationMembershipCollection().import_file(p_mem)
+    assert len(mem_coll) == 2
 
     # 2. OrganizationRosterCollection
-    ros_coll = OrganizationRosterCollection.from_database(seeded_session)
+    ros_coll = OrganizationRosterCollection(
+        repository=OrganizationRosterCollection.from_database(seeded_session).repository
+    )
     roster = OrganizationRosterRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000145"),
         source_urn=SourceURN("URN:SRC:1885:US_PA:ROS_145"),
@@ -113,6 +149,86 @@ def test_orgs_collections_indexing_and_roundtrip(
             jurisdiction_id=None,
         )
     )
+    assert len(ros_coll) == 2
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Placeholder group for boundary parity.
+# ==============================================================================
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Placeholder group for negative parity.
+# ==============================================================================
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: JSON export/import round-trips for Orgs collections.
+# ==============================================================================
+
+
+@pytest.mark.integration
+def test_orgs_collections_json_export_import_roundtrip(
+    seeded_session: DatabaseSessionManager,
+    golden_audit: AuditStamp,
+    valid_repo_id: RepositoryID,
+    sample_individual_id: IndividualID,
+    sample_location_id: LocationID,
+    sample_organization_id: OrganizationID,
+    tmp_path: Path,
+) -> None:
+    """Verify GDAJsonIO export and import round-trips for Orgs collections."""
+    mem_coll = OrganizationMembershipCollection.from_database(seeded_session)
+    mem_coll.add(
+        OrganizationMembershipRecord(
+            source_id=SourceID("00000000-0000-4000-8000-000000000144"),
+            source_urn=SourceURN("URN:SRC:1880:US_PA:MEM_144"),
+            record_type=SourceRecordType.LODGE_RECORD,
+            description="Membership",
+            repository_id=valid_repo_id,
+            audit=golden_audit,
+            individual_id=sample_individual_id,
+            organization_name_raw="Zion",
+            org_id=sample_organization_id,
+        )
+    )
+    p_mem = tmp_path / "mem.json"
+    assert mem_coll.export_file(p_mem) == 1
+    assert OrganizationMembershipCollection().import_file(p_mem) == 1
+
+    ros_coll = OrganizationRosterCollection.from_database(seeded_session)
+    ros_coll.add(
+        OrganizationRosterRecord(
+            source_id=SourceID("00000000-0000-4000-8000-000000000145"),
+            source_urn=SourceURN("URN:SRC:1885:US_PA:ROS_145"),
+            record_type=SourceRecordType.MEMBERSHIP_ROSTER,
+            description="Roster",
+            repository_id=valid_repo_id,
+            audit=golden_audit,
+            enumeration_year=HistoricalYear(1885),
+            jurisdiction_raw="Carlisle",
+            jurisdiction_id=sample_location_id,
+            organization_name_raw="Zion",
+            org_id=sample_organization_id,
+            org_category=OrganizationCategory.RELIGIOUS,
+            entries=(
+                OrganizationRosterEntry(
+                    entry_urn=SourceURN("URN:SRC:1885:US_PA:ROS_145_L1"),
+                    line_number=1,
+                    member_name_verbatim="John Lehman",
+                ),
+            ),
+        )
+    )
     p_ros = tmp_path / "ros.json"
-    ros_coll.export_file(p_ros)
-    OrganizationRosterCollection().import_file(p_ros)
+    assert ros_coll.export_file(p_ros) == 1
+    assert OrganizationRosterCollection().import_file(p_ros) == 1
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Placeholder group for invariant parity.
+# ==============================================================================

@@ -1,11 +1,20 @@
 """Path: tests/test_gda/test_repository/test_military/test_repository.py
 
-Unit and integration tests for Military domain SQLite repositories
-(src/gda/repository/military/repository.py).
+Unit, integration, and regression tests for Military domain SQLite repositories.
+
+Operational Role:
+    1:1 verification suite for src/gda/repository/military/repository.py.
+    Validates CRUD and specialized analytical queries across
+    MilitaryDraftRepository, MilitaryServiceRepository,
+    MilitaryPensionRepository, BountyLandWarrantRepository,
+    MilitaryCasualtyRepository, and MilitaryAwardRepository.
 """
 
 from __future__ import annotations
 
+import pytest
+
+import gda.repository.military.repository as mil_repo_mod
 from gda.core.enums.military import (
     AwardScope,
     BountyLandAct,
@@ -39,6 +48,7 @@ from gda.model.source.military import (
     PensionVeteranClaimRecord,
     WwiDraftCardRecord,
 )
+from gda.repository.errors import RecordNotFoundError
 from gda.repository.military.repository import (
     BountyLandWarrantRepository,
     MilitaryAwardRepository,
@@ -48,22 +58,68 @@ from gda.repository.military.repository import (
     MilitaryServiceRepository,
 )
 
+__version__ = "1.0.0+build.3"
+
 
 def _audit() -> AuditStamp:
     ts = IsoTimestamp("2026-01-01T00:00:00Z")
     return AuditStamp(created_at=ts, updated_at=ts)
 
 
-def test_military_repositories_crud_and_queries(
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest and table name wiring smoke checks.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_military_repositories_dunder_all_and_table_names(
     seeded_session: DatabaseSessionManager,
 ) -> None:
-    """Verify all 6 Military repositories CRUD and specialized query methods."""
+    """Verify gda.repository.military.repository.__all__ and table name bindings."""
+    assert mil_repo_mod.__all__ == sorted(mil_repo_mod.__all__)
+    assert (
+        MilitaryDraftRepository(session_manager=seeded_session).table_name
+        == "military_draft_records"
+    )
+    assert (
+        MilitaryServiceRepository(session_manager=seeded_session).table_name
+        == "military_service_records"
+    )
+    assert (
+        MilitaryPensionRepository(session_manager=seeded_session).table_name
+        == "military_pension_records"
+    )
+    assert (
+        BountyLandWarrantRepository(session_manager=seeded_session).table_name
+        == "military_bounty_land_warrants"
+    )
+    assert (
+        MilitaryCasualtyRepository(session_manager=seeded_session).table_name
+        == "military_casualty_records"
+    )
+    assert (
+        MilitaryAwardRepository(session_manager=seeded_session).table_name
+        == "military_award_records"
+    )
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: CRUD and specialized lookup queries across all 6 Military repositories.
+# ==============================================================================
+
+
+@pytest.mark.integration
+def test_military_draft_service_and_pension_repositories(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify MilitaryDraft, MilitaryService, and MilitaryPension repositories CRUD and queries."""
     draft_repo = MilitaryDraftRepository(session_manager=seeded_session)
     srv_repo = MilitaryServiceRepository(session_manager=seeded_session)
     pen_repo = MilitaryPensionRepository(session_manager=seeded_session)
-    blw_repo = BountyLandWarrantRepository(session_manager=seeded_session)
-    cas_repo = MilitaryCasualtyRepository(session_manager=seeded_session)
-    awd_repo = MilitaryAwardRepository(session_manager=seeded_session)
 
     draft = WwiDraftCardRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000033"),
@@ -131,6 +187,16 @@ def test_military_repositories_crud_and_queries(
     assert len(pen_repo.find_by_veteran("IND-000001")) == 1
     assert len(pen_repo.find_by_claimant("IND-000001")) == 1
     assert len(pen_repo.find_by_application_year(1890)) == 1
+
+
+@pytest.mark.integration
+def test_military_bounty_casualty_and_award_repositories(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify BountyLandWarrant, MilitaryCasualty, and MilitaryAward repositories CRUD."""
+    blw_repo = BountyLandWarrantRepository(session_manager=seeded_session)
+    cas_repo = MilitaryCasualtyRepository(session_manager=seeded_session)
+    awd_repo = MilitaryAwardRepository(session_manager=seeded_session)
 
     warrant = BountyLandWarrantRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000036"),
@@ -200,3 +266,52 @@ def test_military_repositories_crud_and_queries(
     assert len(awd_repo.find_by_recipient("IND-000001")) == 1
     assert len(awd_repo.find_by_award_year(1918)) == 1
     assert len(awd_repo.find_by_award_tier("PURPLE_HEART")) == 1
+
+
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Non-matching branch and award tier queries return empty lists.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_military_repositories_empty_query_results(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify Military repository filters return empty lists for non-matching values."""
+    assert MilitaryServiceRepository(session_manager=seeded_session).find_by_branch("NAVY") == []
+    assert (
+        MilitaryAwardRepository(session_manager=seeded_session).find_by_award_tier("MEDAL_OF_HONOR")
+        == []
+    )
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Missing SourceID lookups raise RecordNotFoundError.
+# ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_military_repositories_missing_id_raises_record_not_found(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify get_or_raise raises RecordNotFoundError on unknown Military SourceIDs."""
+    with pytest.raises(RecordNotFoundError):
+        MilitaryDraftRepository(session_manager=seeded_session).get_or_raise(
+            "00000000-0000-4000-8000-999999999999"
+        )
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: Placeholder group for integration parity.
+# ==============================================================================
+
+
+# ==============================================================================
+# GROUP 6: Integrity & Invariants
+# Note: Placeholder group for invariant parity.
+# ==============================================================================
