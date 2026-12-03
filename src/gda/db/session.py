@@ -1,12 +1,13 @@
 """Path: src/gda/db/session.py
 
-SQLite connection lifecycle and atomic transaction management for GDA.
+SQLite connection lifecycle, atomic transaction management, and WAL-safe utilities.
 
-Provides the DatabaseSessionManager class, enforcing WAL journal mode, foreign key
-integrity, busy timeouts, and atomic transaction / savepoint boundaries. Consumes
-DatabaseConfig and AppConfig from gda.core.config as the single source of truth
-for connection strings, environment database targets, and PRAGMA settings, and
-translates low-level sqlite3 exceptions into the canonical gda.db.exceptions hierarchy.
+Operational Role:
+    Provides DatabaseSessionManager enforcing WAL journal mode, foreign key
+    integrity, busy timeouts, atomic transaction / savepoint boundaries,
+    PRAGMA integrity/FK health checks, and WAL-safe online backups. Consumes
+    DatabaseConfig and AppConfig from gda.core.config as the single source of
+    truth and translates low-level sqlite3 exceptions into gda.db.exceptions.
 """
 
 from __future__ import annotations
@@ -29,18 +30,20 @@ from gda.db.exceptions import (
 )
 from gda.io.atomic import AtomicWriter
 
-__version__ = "1.0.0+build.9"
+__version__ = "1.0.0+build.10"
 
 __all__ = [
     "DatabaseSessionManager",
 ]
 
+_LOCK_ERROR_TOKENS: tuple[str, ...] = ("locked", "busy")
+
 
 class DatabaseSessionManager(IntrospectableMixin):
-    """Manages SQLite connections, PRAGMA enforcement, and nested transactions.
+    """Manages SQLite connections, PRAGMA enforcement, nested transactions, and backups.
 
     Supports both physical disk databases (with automatic parent directory creation
-    and WAL mode) and ephemeral in-memory databases (`:memory:`). All configuration
+    and WAL mode) and ephemeral in-memory databases (``:memory:``). All configuration
     and connection URI metadata is sourced from gda.core.config.DatabaseConfig.
     """
 
@@ -101,6 +104,10 @@ class DatabaseSessionManager(IntrospectableMixin):
         """Return the canonical connection URI string from DatabaseConfig."""
         return self._config.connection_string
 
+    # ==========================================================================
+    # INTERNAL CONNECTION & ERROR TRANSLATION HELPERS
+    # ==========================================================================
+
     def _ensure_parent_directory(self) -> None:
         """Ensure parent directory exists on disk for file-backed databases."""
         if not self.is_in_memory:
@@ -133,7 +140,7 @@ class DatabaseSessionManager(IntrospectableMixin):
             ) from exc
 
         if isinstance(exc, sqlite3.OperationalError):
-            if "locked" in lower_msg or "busy" in lower_msg:
+            if any(token in lower_msg for token in _LOCK_ERROR_TOKENS):
                 raise ConnectionTimeoutError(
                     message=f"Database locked or busy during {context}: {msg}",
                     details=details,
@@ -154,6 +161,18 @@ class DatabaseSessionManager(IntrospectableMixin):
             details=details,
         ) from exc
 
+    def _rethrow_tx_error(self, exc: Exception, context: str) -> NoReturn:
+        """Re-raise DatabaseError/domain exceptions or translate sqlite3.Error after rollback."""
+        if isinstance(exc, DatabaseError):
+            raise exc
+        if isinstance(exc, sqlite3.Error):
+            self._translate_and_raise(exc, context=context)
+        raise exc
+
+    # ==========================================================================
+    # CONNECTION & TRANSACTION LIFECYCLE
+    # ==========================================================================
+
     def connect(self) -> sqlite3.Connection:
         """Open and configure a new SQLite connection with Row factory and PRAGMAs.
 
@@ -165,6 +184,7 @@ class DatabaseSessionManager(IntrospectableMixin):
             ConnectionTimeoutError: If pragma application times out under lock contention.
             DatabaseOperationalError: If pragma execution fails.
         """
+        conn: sqlite3.Connection | None = None
         try:
             self._ensure_parent_directory()
             timeout_sec = self._config.busy_timeout / 1000.0
@@ -177,8 +197,12 @@ class DatabaseSessionManager(IntrospectableMixin):
             self._apply_pragmas(conn)
             return conn
         except sqlite3.Error as exc:
+            if conn is not None:
+                conn.close()
             self._translate_and_raise(exc, context="connection")
         except Exception as exc:
+            if conn is not None:
+                conn.close()
             raise DatabaseConnectionError(
                 message=f"Filesystem error preparing database at '{self._db_path}': {exc}",
                 details={"db_path": str(self._db_path), "os_error": str(exc)},
@@ -203,12 +227,12 @@ class DatabaseSessionManager(IntrospectableMixin):
     ) -> Iterator[sqlite3.Connection]:
         """Execute an atomic transaction or nested savepoint.
 
-        If `connection` is None, opens a new connection and begins an immediate
-        transaction (`BEGIN IMMEDIATE`), committing on clean exit or rolling back
+        If ``connection`` is None, opens a new connection and begins an immediate
+        transaction (``BEGIN IMMEDIATE``), committing on clean exit or rolling back
         on exception.
 
-        If `connection` is provided and already inside a transaction (`in_transaction`),
-        creates a nested `SAVEPOINT`, releasing it on success or rolling back to the
+        If ``connection`` is provided and already inside a transaction (``in_transaction``),
+        creates a nested ``SAVEPOINT``, releasing it on success or rolling back to the
         savepoint on exception.
 
         Args:
@@ -247,12 +271,7 @@ class DatabaseSessionManager(IntrospectableMixin):
                     message=f"Failed to roll back transaction: {rb_exc}",
                     details={"db_path": str(self._db_path), "original_error": str(exc)},
                 ) from rb_exc
-
-            if isinstance(exc, DatabaseError):
-                raise
-            if isinstance(exc, sqlite3.Error):
-                self._translate_and_raise(exc, context="transaction")
-            raise
+            self._rethrow_tx_error(exc, context="transaction")
         else:
             try:
                 if conn.in_transaction:
@@ -282,14 +301,73 @@ class DatabaseSessionManager(IntrospectableMixin):
                     message=f"Failed to roll back savepoint '{sp_name}': {rb_exc}",
                     details={"savepoint": sp_name, "original_error": str(exc)},
                 ) from rb_exc
-
-            if isinstance(exc, DatabaseError):
-                raise
-            if isinstance(exc, sqlite3.Error):
-                self._translate_and_raise(exc, context=f"savepoint:{sp_name}")
-            raise
+            self._rethrow_tx_error(exc, context=f"savepoint:{sp_name}")
         else:
             try:
                 conn.execute(f"RELEASE SAVEPOINT {sp_name};")
             except sqlite3.Error as rel_exc:
                 self._translate_and_raise(rel_exc, context=f"savepoint_release:{sp_name}")
+
+    # ==========================================================================
+    # HEALTH CHECKS & WAL-SAFE ONLINE BACKUP
+    # ==========================================================================
+
+    def check_integrity(self) -> tuple[bool, list[str]]:
+        """Run PRAGMA integrity_check and PRAGMA foreign_key_check on the database.
+
+        Returns:
+            Tuple of ``(is_healthy, diagnostic_messages)``. When healthy, returns
+            ``(True, [])``.
+        """
+        issues: list[str] = []
+        with self.get_connection() as conn:
+            integrity_rows = conn.execute("PRAGMA integrity_check;").fetchall()
+            for row in integrity_rows:
+                status = str(row[0])
+                if status.lower() != "ok":
+                    issues.append(f"Integrity check: {status}")
+
+            fk_rows = conn.execute("PRAGMA foreign_key_check;").fetchall()
+            for row in fk_rows:
+                issues.append(
+                    f"FK violation in table '{row[0]}' (rowid={row[1]}) "
+                    f"referencing '{row[2]}' (fkid={row[3]})"
+                )
+        return (len(issues) == 0, issues)
+
+    def backup_to(self, target_path: Path | str) -> Path:
+        """Create a consistent, WAL-safe online SQLite backup at target_path.
+
+        Uses SQLite's native ``Connection.backup()`` API so active WAL sidecars
+        (``-wal``/``-shm``) are safely consolidated into a standalone database file.
+
+        Args:
+            target_path: Destination filesystem path for the backup database file.
+
+        Returns:
+            Resolved destination Path of the completed backup.
+
+        Raises:
+            DatabaseConnectionError: If the target directory cannot be prepared.
+            DatabaseOperationalError: If SQLite online backup fails.
+        """
+        dest = Path(target_path)
+        try:
+            AtomicWriter.ensure_directory(dest.parent)
+        except Exception as exc:
+            raise DatabaseConnectionError(
+                message=f"Failed to prepare backup directory for '{dest}': {exc}",
+                details={"target_path": str(dest), "os_error": str(exc)},
+            ) from exc
+
+        with self.get_connection() as src_conn:
+            dst_conn: sqlite3.Connection | None = None
+            try:
+                dst_conn = sqlite3.connect(str(dest))
+                src_conn.backup(dst_conn)
+            except sqlite3.Error as exc:
+                self._translate_and_raise(exc, context="backup")
+            finally:
+                if dst_conn is not None:
+                    dst_conn.close()
+        return dest

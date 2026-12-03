@@ -1,13 +1,21 @@
 """Path: tests/test_gda/test_db/test_mapper/test_education_manuscripts_orgs_other.py
 
-Unit tests for Education, Manuscripts, Orgs, and Other row mappers
-(src/gda/db/mapper/education_manuscripts_orgs_other.py).
+Unit, integration, and regression tests for Education, Manuscripts, Orgs, and Other row mappers.
+
+Operational Role:
+    1:1 verification suite for src/gda/db/mapper/education_manuscripts_orgs_other.py.
+    Validates bidirectional to_row()/from_row() round-trips across all 6 mappers
+    and EntityMappingError wrapping on invalid objects or corrupt payloads.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 import pytest
 
+import gda.db.mapper.education_manuscripts_orgs_other as emoo_mod
 from gda.core.enums.core import FactType
 from gda.core.enums.orgs import (
     AffiliationType,
@@ -17,6 +25,7 @@ from gda.core.enums.orgs import (
 from gda.core.enums.sources import SourceRecordType
 from gda.core.enums.vital import EducationLevel
 from gda.db.exceptions import EntityMappingError
+from gda.db.mapper.base import BaseRowMapper
 from gda.db.mapper.education_manuscripts_orgs_other import (
     AcademicCredentialRecordMapper,
     FamilyBibleRecordMapper,
@@ -25,7 +34,6 @@ from gda.db.mapper.education_manuscripts_orgs_other import (
     OrganizationRosterRecordMapper,
     OtherMiscellaneousRecordMapper,
 )
-from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import (
     IndividualID,
     LocationID,
@@ -50,14 +58,32 @@ from gda.model.source.orgs.roster import (
 )
 from gda.model.source.other.miscellaneous import OtherMiscellaneousRecord
 
-
-def _audit() -> AuditStamp:
-    ts = IsoTimestamp("2026-01-01T00:00:00Z")
-    return AuditStamp(created_at=ts, updated_at=ts)
+__version__ = "1.0.0+build.2"
 
 
-def test_education_manuscripts_orgs_other_mappers_roundtrip() -> None:
-    """Verify to_row and from_row round-trip across all 6 Batch 4 mappers."""
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest smoke check.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_education_manuscripts_orgs_other_dunder_all() -> None:
+    """Verify gda.db.mapper.education_manuscripts_orgs_other.__all__ is sorted."""
+    assert emoo_mod.__all__ == sorted(emoo_mod.__all__)
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Round-trip mapping across Education, Manuscripts, Orgs, and Other mappers.
+# ==============================================================================
+
+
+@pytest.mark.integration
+def test_education_and_manuscripts_mappers_roundtrip(valid_audit: AuditStamp) -> None:
+    """Verify AcademicCredential, FamilyBible, and NarrativeManuscript mappers round-trip."""
     edu_mapper = AcademicCredentialRecordMapper()
     cred = AcademicCredentialRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000041"),
@@ -65,7 +91,7 @@ def test_education_manuscripts_orgs_other_mappers_roundtrip() -> None:
         record_type=SourceRecordType.DIPLOMA,
         description="Bachelor of Arts Diploma, Dickinson College",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         institution_name_raw="Dickinson College",
         subject_name_raw="John Lehman",
         date_issued_or_published=EventDate.from_dict("1874-06-25"),
@@ -84,7 +110,7 @@ def test_education_manuscripts_orgs_other_mappers_roundtrip() -> None:
         record_type=SourceRecordType.BIBLE_RECORD,
         description="Lehman Family Bible Register",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         family_surname="Lehman",
         edition_imprint="Kimber & Sharpless, Philadelphia",
         publication_year=1848,
@@ -110,7 +136,7 @@ def test_education_manuscripts_orgs_other_mappers_roundtrip() -> None:
         record_type=SourceRecordType.PERSONAL_LETTER,
         description="Letter from John Lehman to Mary Miller",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         title_or_subject="Camp near Falmouth, Virginia Letter",
         author_or_sender_raw="John Lehman",
         author_or_sender_id=IndividualID("IND-000001"),
@@ -122,6 +148,10 @@ def test_education_manuscripts_orgs_other_mappers_roundtrip() -> None:
     )
     assert narr_mapper.from_row(narr_mapper.to_row(narr)) == narr
 
+
+@pytest.mark.integration
+def test_orgs_and_other_mappers_roundtrip(valid_audit: AuditStamp) -> None:
+    """Verify OrganizationMembership, OrganizationRoster, and OtherMiscellaneous mappers round-trip."""
     mem_mapper = OrganizationMembershipRecordMapper()
     membership = OrganizationMembershipRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000044"),
@@ -129,7 +159,7 @@ def test_education_manuscripts_orgs_other_mappers_roundtrip() -> None:
         record_type=SourceRecordType.LODGE_RECORD,
         description="St. John's Lodge No. 260 Membership Entry",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         individual_id=IndividualID("IND-000001"),
         organization_name_raw="St. John's Lodge No. 260, F. & A. M.",
         org_id=OrganizationID("ORG-000001"),
@@ -147,7 +177,7 @@ def test_education_manuscripts_orgs_other_mappers_roundtrip() -> None:
         record_type=SourceRecordType.MEMBERSHIP_ROSTER,
         description="Zion Lutheran Church Roll of Communicants",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         enumeration_year=HistoricalYear(1885),
         jurisdiction_raw="Carlisle, PA",
         jurisdiction_id=LocationID("LOC-000001"),
@@ -173,7 +203,7 @@ def test_education_manuscripts_orgs_other_mappers_roundtrip() -> None:
         record_type=SourceRecordType.RECEIPT,
         description="Blacksmith Shop Account Receipt",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         item_date=EventDate.from_dict("1892-07-14"),
         organization_or_entity_name="Lehman & Son Blacksmithing",
         organization_location_id=LocationID("LOC-000001"),
@@ -182,21 +212,36 @@ def test_education_manuscripts_orgs_other_mappers_roundtrip() -> None:
     assert misc_mapper.from_row(misc_mapper.to_row(misc)) == misc
 
 
-def test_education_manuscripts_orgs_other_mapper_error_branches() -> None:
-    """Verify EntityMappingError branches across all 6 Batch 4 mappers."""
-    for mapper in (
-        AcademicCredentialRecordMapper(),
-        FamilyBibleRecordMapper(),
-        NarrativeManuscriptRecordMapper(),
-        OrganizationMembershipRecordMapper(),
-        OrganizationRosterRecordMapper(),
-        OtherMiscellaneousRecordMapper(),
-    ):
-        with pytest.raises(EntityMappingError):
-            mapper.to_row(object())  # type: ignore[arg-type]
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Parametrized EntityMappingError guards across all 6 mappers (GAP-03).
+# ==============================================================================
 
-        with pytest.raises(EntityMappingError, match="Missing or invalid 'payload_json'"):
-            mapper.from_row({"payload_json": ""})
 
-        with pytest.raises(EntityMappingError, match="Failed to hydrate"):
-            mapper.from_row({"payload_json": "{bad-json"})
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "mapper_cls",
+    [
+        AcademicCredentialRecordMapper,
+        FamilyBibleRecordMapper,
+        NarrativeManuscriptRecordMapper,
+        OrganizationMembershipRecordMapper,
+        OrganizationRosterRecordMapper,
+        OtherMiscellaneousRecordMapper,
+    ],
+    ids=lambda cls: cls.__name__,
+)
+def test_education_manuscripts_orgs_other_mapper_error_branches(
+    mapper_cls: Callable[[], BaseRowMapper[Any]],
+) -> None:
+    """Verify invalid entities and missing/corrupt payload_json raise EntityMappingError."""
+    mapper = mapper_cls()
+    with pytest.raises(EntityMappingError):
+        mapper.to_row(object())
+
+    with pytest.raises(EntityMappingError, match="Missing or invalid 'payload_json'"):
+        mapper.from_row({"payload_json": ""})
+
+    with pytest.raises(EntityMappingError, match="Failed to hydrate"):
+        mapper.from_row({"payload_json": "{bad-json"})

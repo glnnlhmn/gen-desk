@@ -25,12 +25,13 @@ import pytest
 if TYPE_CHECKING:
     from gda.core.config import LoggingConfig
     from gda.core.logging import GDALogger
+    from gda.db.session import DatabaseSessionManager
     from gda.model.atom.date import IsoTimestamp
     from gda.model.base.audit import AuditStamp
     from gda.model.source.cemetery.marker import CemeteryMarkerRecord
     from gda.model.source.vital.birth import BirthRecord
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 __all__ = [
     "INVALID_BOOL_VALUES",
@@ -38,6 +39,7 @@ __all__ = [
     "INVALID_NON_STRING_VALUES",
     "PADDED_WHITESPACE_SAMPLES",
     "clean_gda_env",
+    "disk_session",
     "fixed_utc_datetime",
     "fixed_utc_iso_str",
     "fixed_utc_timestamp",
@@ -45,9 +47,11 @@ __all__ = [
     "make_birth_record",
     "make_cemetery_marker_record",
     "managed_gda_logger",
+    "migrated_db_session",
     "mock_db_session",
     "sample_uuid_v4",
     "sample_uuid_v4_2",
+    "seeded_session",
     "valid_audit",
 ]
 
@@ -248,8 +252,9 @@ def make_cemetery_marker_record(
 
 
 # ==============================================================================
-# SECTION 4: TIER 5 COMPATIBILITY FIXTURES (MOCK DB SESSION)
-# Note: Lightweight mock session for unit tests that do not touch SQLite.
+# SECTION 4: TIER 5 COMPATIBILITY FIXTURES (SQLITE SESSIONS & MOCKS)
+# Note: Lazy-imported SQLite session builders shared across test_db,
+# test_repository, and CLI/system suites without breaking Tier 0 isolation.
 # ==============================================================================
 
 
@@ -257,3 +262,82 @@ def make_cemetery_marker_record(
 def mock_db_session() -> MagicMock:
     """Provide a MagicMock standing in for a GDA SQLite database session."""
     return MagicMock()
+
+
+@pytest.fixture
+def disk_session(tmp_path: Path) -> DatabaseSessionManager:
+    """Provision an unmigrated disk-backed DatabaseSessionManager under tmp_path."""
+    from gda.db.session import DatabaseSessionManager
+
+    return DatabaseSessionManager(db_path=tmp_path / "gda_test.db")
+
+
+@pytest.fixture
+def migrated_db_session(disk_session: DatabaseSessionManager) -> DatabaseSessionManager:
+    """Provision a disk-backed DatabaseSessionManager initialized to latest schema."""
+    from gda.db.schema import SchemaManager
+
+    SchemaManager(session_manager=disk_session).init_db()
+    return disk_session
+
+
+@pytest.fixture
+def seeded_session(migrated_db_session: DatabaseSessionManager) -> DatabaseSessionManager:
+    """Provision an initialized SQLite DB seeded with core FK reference rows."""
+    with migrated_db_session.transaction() as tx:
+        tx.execute(
+            """
+            INSERT INTO locations (
+                id, canonical_urn, raw_name, canonical_name, category, created_at, updated_at
+            ) VALUES
+                ('LOC-000001', 'urn:gda:loc:us:pa:cumberland', 'Cumberland County', 'Cumberland County', 'COUNTY_EQUIVALENT', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'),
+                ('LOC-000002', 'urn:gda:loc:us:pa:lancaster', 'Lancaster County', 'Lancaster County', 'COUNTY_EQUIVALENT', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+            """
+        )
+        tx.execute(
+            """
+            INSERT INTO sites (
+                id, canonical_urn, raw_name, canonical_name, category,
+                location_id, created_at, updated_at
+            ) VALUES (
+                'SID-000001', 'urn:gda:site:us:pa:cumberland:zion_s000001',
+                'Zion Lutheran Cemetery', 'Zion Lutheran Cemetery', 'CEMETERY',
+                'LOC-000001', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+            );
+            """
+        )
+        tx.execute(
+            """
+            INSERT INTO organizations (
+                id, canonical_urn, raw_name, canonical_name, category,
+                location_id, meeting_site_id, created_at, updated_at
+            ) VALUES (
+                'ORG-000001', 'urn:gda:org:pa:zion_lutheran',
+                'Zion Lutheran Church', 'Zion Lutheran Church', 'RELIGIOUS',
+                'LOC-000001', 'SID-000001',
+                '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+            );
+            """
+        )
+        for idx, (given, sur, sex) in enumerate(
+            [("John", "Lehman", "MALE"), ("Mary", "Miller", "FEMALE")],
+            start=1,
+        ):
+            tx.execute(
+                """
+                INSERT INTO individuals (
+                    id, canonical_urn, raw_name, canonical_name,
+                    given_name, surname, gender, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+                """,
+                (
+                    f"IND-{idx:06d}",
+                    f"urn:gda:ind:{idx:06d}",
+                    f"{given} {sur}",
+                    f"{given} {sur}",
+                    given,
+                    sur,
+                    sex,
+                ),
+            )
+    return migrated_db_session

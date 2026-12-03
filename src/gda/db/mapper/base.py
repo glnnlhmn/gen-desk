@@ -4,15 +4,15 @@ Base contract and shared serialization helpers for GDA SQLite row mappers.
 
 Operational Role:
     Defines the generic BaseRowMapper[T] abstract class and shared helper
-    functions for flattening and hydrating NameThing, Note lists, Tombstone
-    records, SmartIDs, calendar years, EventDates, and SourceRecord envelopes
-    across all entity, archival source, and cross-reference row mappers.
+    functions for flattening and hydrating BaseEntity envelopes, Coordinates,
+    NameThing, Note lists, Tombstone records, SmartIDs, calendar years,
+    EventDates, and SourceRecord envelopes across all entity, archival source,
+    and cross-reference row mappers.
 """
 
 from __future__ import annotations
 
 import json
-import re
 import sqlite3
 from abc import ABC, abstractmethod
 from typing import Any
@@ -20,39 +20,51 @@ from typing import Any
 from gda.core.dates import parse_iso_date_parts
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
+from gda.core.types import FOUR_DIGIT_YEAR_REGEX
 from gda.db.exceptions import EntityMappingError
 from gda.model.atom.date import IsoTimestamp
+from gda.model.atom.geo import Latitude, Longitude
 from gda.model.atom.id import AtomID
 from gda.model.base.date import EventDate
+from gda.model.base.entity import BaseEntity
+from gda.model.base.geo import Coordinates
 from gda.model.base.name import HistoricVariant, NameThing
 from gda.model.base.note import Note
 from gda.model.base.source import SourceRecord
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "BaseRowMapper",
     "_base_source_columns",
     "_date_sort",
     "_date_year",
+    "_deserialize_coordinates",
     "_deserialize_name_thing",
     "_deserialize_notes",
     "_deserialize_tombstone",
     "_extract_id_str",
     "_extract_year_from_text",
     "_hydrate_from_payload",
+    "_load_json_list",
     "_opt_bool_int",
+    "_opt_json_dump",
     "_opt_val",
     "_opt_year",
+    "_serialize_coordinates",
+    "_serialize_entity_envelope",
     "_serialize_name_thing",
 ]
 
-_YEAR_PATTERN: re.Pattern[str] = re.compile(r"\b(\d{4})\b")
+
+# ==============================================================================
+# 1. SCALAR, TEMPORAL & JSON EXTRACTION HELPERS
+# ==============================================================================
 
 
 def _extract_id_str(val: Any) -> str | None:
-    """Extract plain ID string from raw string, dict dump, or AtomID via normalize_id."""
+    """Extract plain ID string from raw string, dict dump, or AtomID."""
     if val is None:
         return None
     if isinstance(val, dict):
@@ -81,6 +93,21 @@ def _opt_bool_int(val: bool | None) -> int | None:
     return 1 if val else 0
 
 
+def _opt_json_dump(obj: Any) -> str | None:
+    """Serialize an optional object supporting to_dict() into a JSON string, or None."""
+    if obj is None:
+        return None
+    payload = obj.to_dict() if hasattr(obj, "to_dict") else obj
+    return json.dumps(payload, ensure_ascii=False)
+
+
+def _load_json_list(raw: str | None) -> list[Any]:
+    """Parse an optional JSON array string into a Python list, defaulting to []."""
+    if not raw:
+        return []
+    return list(json.loads(raw))
+
+
 def _date_year(ev_date: EventDate | None) -> int | None:
     """Extract integer year from an optional EventDate using parse_iso_date_parts."""
     if ev_date is None:
@@ -94,6 +121,62 @@ def _date_sort(ev_date: EventDate | None) -> str | None:
     if ev_date is None:
         return None
     return str(ev_date.date.value)
+
+
+def _extract_year_from_text(date_text: str | None) -> int | None:
+    """Extract 4-digit calendar year via parse_iso_date_parts with regex fallback for free text."""
+    if not date_text:
+        return None
+    try:
+        year, _, _ = parse_iso_date_parts(date_text)
+        return year
+    except ModelFormatError:
+        match = FOUR_DIGIT_YEAR_REGEX.search(date_text)
+        return int(match.group(1)) if match else None
+
+
+# ==============================================================================
+# 2. ENTITY, COORDINATES, NAME & SOURCE ENVELOPE HELPERS
+# ==============================================================================
+
+
+def _serialize_entity_envelope(entity: BaseEntity[Any]) -> dict[str, Any]:
+    """Flatten shared BaseEntity tombstone, notes, and audit columns for SQLite."""
+    tomb = entity.tombstone
+    return {
+        "is_deprecated": 1 if tomb.is_deprecated else 0,
+        "deprecated_at": tomb.deprecated_at.value if tomb.deprecated_at else None,
+        "superseded_by": tomb.superseded_by.value if tomb.superseded_by else None,
+        "notes_json": json.dumps([n.to_dict() for n in entity.notes], ensure_ascii=False),
+        "created_at": entity.audit.created_at.value,
+        "updated_at": entity.audit.updated_at.value,
+    }
+
+
+def _serialize_coordinates(
+    coords: Coordinates | None,
+    prefix: str = "",
+) -> dict[str, float | None]:
+    """Flatten an optional Coordinates value object into prefixed latitude/longitude columns."""
+    return {
+        f"{prefix}latitude": coords.latitude.value if coords else None,
+        f"{prefix}longitude": coords.longitude.value if coords else None,
+    }
+
+
+def _deserialize_coordinates(
+    data: dict[str, Any],
+    prefix: str = "",
+) -> Coordinates | None:
+    """Reconstruct an optional Coordinates value object from prefixed latitude/longitude columns."""
+    lat_val = data.get(f"{prefix}latitude")
+    lon_val = data.get(f"{prefix}longitude")
+    if lat_val is None or lon_val is None:
+        return None
+    return Coordinates(
+        latitude=Latitude(float(lat_val)),
+        longitude=Longitude(float(lon_val)),
+    )
 
 
 def _base_source_columns(entity: SourceRecord) -> dict[str, Any]:
@@ -134,18 +217,6 @@ def _hydrate_from_payload[TSource: SourceRecord](
         raise EntityMappingError(f"Failed to hydrate {model_cls.__name__} from row: {err}") from err
 
 
-def _extract_year_from_text(date_text: str | None) -> int | None:
-    """Extract 4-digit calendar year via parse_iso_date_parts with regex fallback for free text."""
-    if not date_text:
-        return None
-    try:
-        year, _, _ = parse_iso_date_parts(date_text)
-        return year
-    except ModelFormatError:
-        match = _YEAR_PATTERN.search(date_text)
-        return int(match.group(1)) if match else None
-
-
 def _serialize_name_thing(name: NameThing) -> dict[str, Any]:
     """Flatten a NameThing into analytical SQLite column values."""
     return {
@@ -162,11 +233,9 @@ def _serialize_name_thing(name: NameThing) -> dict[str, Any]:
 
 def _deserialize_name_thing(data: dict[str, Any]) -> NameThing:
     """Reconstruct a NameThing from flattened SQLite columns."""
-    aliases = json.loads(data["aliases_json"]) if data.get("aliases_json") else []
-    alt_spellings = json.loads(data["alt_spellings_json"]) if data.get("alt_spellings_json") else []
-    historic_raw = (
-        json.loads(data["historical_names_json"]) if data.get("historical_names_json") else []
-    )
+    aliases = _load_json_list(data.get("aliases_json"))
+    alt_spellings = _load_json_list(data.get("alt_spellings_json"))
+    historic_raw = _load_json_list(data.get("historical_names_json"))
     historic_objs = [HistoricVariant.from_dict(h) for h in historic_raw if isinstance(h, dict)]
     return NameThing(
         raw=data["raw_name"],
@@ -192,17 +261,22 @@ def _deserialize_tombstone[IDType: AtomID](
     """Reconstruct a typed Tombstone from flattened SQLite columns."""
     is_dep = bool(data.get("is_deprecated", 0))
     if not is_dep:
-        return Tombstone[id_cls]()  # type: ignore[valid-type]
+        return Tombstone[IDType]()
 
     dep_raw = data.get("deprecated_at") or data.get("updated_at")
     dep_ts = IsoTimestamp(str(dep_raw)) if dep_raw else None
     sup_str = _extract_id_str(data.get("superseded_by"))
     sup_id = id_cls(sup_str) if sup_str else None
-    return Tombstone[id_cls](  # type: ignore[valid-type]
+    return Tombstone[IDType](
         is_deprecated=True,
         deprecated_at=dep_ts,
         superseded_by=sup_id,
     )
+
+
+# ==============================================================================
+# 3. BASE ROW MAPPER CONTRACT
+# ==============================================================================
 
 
 class BaseRowMapper[T](IntrospectableMixin, ABC):

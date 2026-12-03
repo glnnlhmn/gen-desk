@@ -15,11 +15,11 @@ Governs SQLite schema version discovery, idempotent migration execution, and ato
 ## Module Inventory & Descriptions
 | Module | Version | Canonical Description |
 | :--- | :--- | :--- |
-| `manager.py` | `1.0.0+build.5` | Schema migration engine and DDL execution coordinator for GDA DB. |
+| `manager.py` | `1.0.0+build.7` | Schema migration engine and DDL execution coordinator for GDA DB. |
 
 ## Public Exports & Consumption Contract
 Exports: `MIGRATION_REGISTRY`, `Migration`, `SchemaManager`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 353cf1d3bfc90644 -->
+<!-- gdrm-hash: 998a29fe9ed23a12 -->

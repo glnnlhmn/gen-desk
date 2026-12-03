@@ -19,7 +19,7 @@ import re
 from types import MappingProxyType
 from typing import Any
 
-__version__ = "1.0.0+build.13"
+__version__ = "1.0.0+build.14"
 
 __all__ = [
     "ALPHA_FILTER_PATTERN",
@@ -38,6 +38,8 @@ __all__ = [
     "ENTITY_URN_REGEXES",
     "ENUM_KEY_SEPARATOR_PATTERN",
     "ENUM_KEY_SEPARATOR_REGEX",
+    "FOUR_DIGIT_YEAR_PATTERN",
+    "FOUR_DIGIT_YEAR_REGEX",
     "ISO_DATE_FMT",
     "ISO_DATE_PATTERN",
     "ISO_DATE_REGEX",
@@ -97,6 +99,10 @@ UUID_V4_REGEX: re.Pattern[str] = re.compile(UUID_V4_PATTERN)
 # ------------------------------------------------------------------------------
 # 3. ISO-8601 Temporal Patterns
 # ------------------------------------------------------------------------------
+# Matches a standalone 4-digit calendar year token within free-form date text
+FOUR_DIGIT_YEAR_PATTERN: str = r"\b(\d{4})\b"
+FOUR_DIGIT_YEAR_REGEX: re.Pattern[str] = re.compile(FOUR_DIGIT_YEAR_PATTERN)
+
 # Matches YYYY, YYYY-MM (01-12), or YYYY-MM-DD (01-31)
 ISO_DATE_PATTERN: str = r"^\d{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12]\d|3[01]))?)?$"
 ISO_DATE_REGEX: re.Pattern[str] = re.compile(ISO_DATE_PATTERN)

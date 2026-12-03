@@ -12,14 +12,14 @@ Lossless bidirectional relational row-to-model mappers translating the six core 
 ## Module Inventory & Descriptions
 | Module | Version | Canonical Description |
 | :--- | :--- | :--- |
-| `base.py` | `1.0.0+build.5` | Base contract and shared serialization helpers for GDA SQLite row mappers. |
+| `base.py` | `1.0.0+build.6` | Base contract and shared serialization helpers for GDA SQLite row mappers. |
 | `education_manuscripts_orgs_other.py` | `1.0.0+build.2` | Bidirectional SQLite row mappers for Education, Manuscripts, Orgs, and Other |
 | `enumerated_publications.py` | `1.0.0+build.4` | Bidirectional SQLite row mappers for Enumerated and Publications source records. |
-| `facts.py` | `1.0.0+build.2` | Bidirectional SQLite row mapper for Fact domain entities. |
+| `facts.py` | `1.0.0+build.3` | Bidirectional SQLite row mapper for Fact domain entities. |
 | `immigration_military.py` | `1.0.0+build.8` | Bidirectional and polymorphic SQLite row mappers for Immigration and Military sources. |
-| `organizations.py` | `1.0.0+build.1` | Bidirectional SQLite row mapper for Organization domain entities. |
-| `personas.py` | `1.0.0+build.1` | Bidirectional SQLite row mappers for Individual and Family entities. |
-| `places.py` | `1.0.0+build.1` | Bidirectional SQLite row mappers for Location and Site place entities. |
+| `organizations.py` | `1.0.0+build.2` | Bidirectional SQLite row mapper for Organization domain entities. |
+| `personas.py` | `1.0.0+build.2` | Bidirectional SQLite row mappers for Individual and Family entities. |
+| `places.py` | `1.0.0+build.2` | Bidirectional SQLite row mappers for Location and Site place entities. |
 | `probate_land.py` | `1.0.0+build.3` | Bidirectional SQLite row mappers for Probate and Land archival source records. |
 | `vital_cemetery.py` | `1.0.0+build.6` | Bidirectional SQLite row mappers for Vital and Cemetery archival source records. |
 | `xref.py` | `1.0.0+build.2` | Bidirectional SQLite row mappers for Cross-Reference (gda.model.xref) models. |
@@ -29,4 +29,4 @@ Exports: `AcademicCredentialRecordMapper`, `BaptismRecordMapper`, `BaseRowMapper
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 5509f526e58a8727 -->
+<!-- gdrm-hash: cdaf52276cb77af5 -->

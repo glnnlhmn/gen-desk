@@ -2,9 +2,10 @@
 
 Behavioral contract and verification test suite for database exception hierarchy.
 
-Validates default messages, error code taxonomies, structured detail dictionaries,
-exit codes, inheritance relationships, __all__ export surface, and JSON-compatible
-serialization contracts.
+Operational Role:
+    Validates default messages, error code taxonomies, structured detail
+    dictionaries, exit codes, inheritance relationships, __all__ export surface,
+    and JSON-compatible serialization contracts.
 """
 
 from __future__ import annotations
@@ -26,17 +27,20 @@ from gda.db.exceptions import (
     TransactionError,
 )
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 
 # ==============================================================================
-# GROUP 1: INHERITANCE HIERARCHY & ROOT CONTRACTS
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest and root GenealogyDeskError inheritance.
 # ==============================================================================
 
 
 @pytest.mark.unit
-def test_database_exceptions_dunder_all_contract() -> None:
-    """Verify gda.db.exceptions.__all__ is sorted and exports all 10 exception classes."""
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_database_exceptions_dunder_all_and_root_inheritance() -> None:
+    """Verify gda.db.exceptions.__all__ is sorted and DatabaseError extends GenealogyDeskError."""
     expected = [
         "ConnectionTimeoutError",
         "ConstraintViolationError",
@@ -52,13 +56,15 @@ def test_database_exceptions_dunder_all_contract() -> None:
     assert db_exc_mod.__all__ == expected
     assert db_exc_mod.__all__ == sorted(db_exc_mod.__all__)
 
-
-@pytest.mark.unit
-def test_database_error_inherits_from_genealogy_desk_error() -> None:
-    """Verify DatabaseError inherits directly from the canonical GenealogyDeskError."""
     err = DatabaseError()
     assert isinstance(err, GenealogyDeskError)
     assert isinstance(err, Exception)
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Subclass hierarchy, default codes/messages, and to_dict() contracts.
+# ==============================================================================
 
 
 @pytest.mark.unit
@@ -84,11 +90,6 @@ def test_database_exceptions_subclass_relationships(
     assert isinstance(err, parent_cls)
     assert isinstance(err, DatabaseError)
     assert isinstance(err, GenealogyDeskError)
-
-
-# ==============================================================================
-# GROUP 2: DEFAULT MESSAGES & CANONICAL ERROR CODES
-# ==============================================================================
 
 
 @pytest.mark.unit
@@ -120,51 +121,6 @@ def test_database_exceptions_default_instantiation(
     assert err.details == {}
     assert err.exit_code == 1
     assert err.timestamp.endswith("Z")
-
-
-# ==============================================================================
-# GROUP 3: CUSTOM PAYLOADS & CONTEXTUAL DETAILS
-# ==============================================================================
-
-
-@pytest.mark.regression
-def test_database_error_custom_parameters_binding() -> None:
-    """Verify callers can pass custom diagnostic messages, error codes, details, and exit_code."""
-    custom_msg = "Corrupted header on database partition"
-    custom_code = "ERR_DB_CORRUPTED_PARTITION"
-    custom_details = {"partition": "main", "sector": 4096}
-
-    err = DatabaseError(
-        message=custom_msg,
-        error_code=custom_code,
-        details=custom_details,
-        exit_code=2,
-    )
-
-    assert err.message == custom_msg
-    assert err.error_code == custom_code
-    assert err.details == custom_details
-    assert err.exit_code == 2
-    assert str(err) == custom_msg
-
-
-@pytest.mark.regression
-def test_constraint_violation_error_contextual_details() -> None:
-    """Verify ConstraintViolationError accepts table and column violation metadata."""
-    details = {"table": "locations", "column": "canonical_urn", "value": "urn:gda:loc:us"}
-    err = ConstraintViolationError(
-        message="Duplicate canonical_urn encountered.",
-        details=details,
-    )
-
-    assert err.error_code == "ERR_DB_CONSTRAINT"
-    assert err.details["table"] == "locations"
-    assert err.details["column"] == "canonical_urn"
-
-
-# ==============================================================================
-# GROUP 4: SERIALIZATION & LOGGING PAYLOAD CONTRACTS
-# ==============================================================================
 
 
 @pytest.mark.unit
@@ -203,3 +159,33 @@ def test_database_exceptions_to_dict_contract(
     assert payload["details"] == {"attempt": 1}
     assert payload["timestamp"] == err.timestamp
     assert payload["exit_code"] == 1
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Custom diagnostic payload and contextual metadata binding.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_database_error_custom_parameters_and_contextual_details() -> None:
+    """Verify callers can pass custom diagnostic messages, error codes, details, and exit_code."""
+    err = DatabaseError(
+        message="Corrupted header on database partition",
+        error_code="ERR_DB_CORRUPTED_PARTITION",
+        details={"partition": "main", "sector": 4096},
+        exit_code=2,
+    )
+    assert err.message == "Corrupted header on database partition"
+    assert err.error_code == "ERR_DB_CORRUPTED_PARTITION"
+    assert err.details == {"partition": "main", "sector": 4096}
+    assert err.exit_code == 2
+    assert str(err) == err.message
+
+    c_err = ConstraintViolationError(
+        message="Duplicate canonical_urn encountered.",
+        details={"table": "locations", "column": "canonical_urn", "value": "urn:gda:loc:us"},
+    )
+    assert c_err.error_code == "ERR_DB_CONSTRAINT"
+    assert c_err.details["table"] == "locations"

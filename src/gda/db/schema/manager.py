@@ -3,8 +3,10 @@
 Schema migration engine and DDL execution coordinator for GDA DB.
 
 Operational Role:
-    Inspects applied migration versions against schema_migrations and applies
-    pending DDL scripts sequentially inside atomic DatabaseSessionManager transactions.
+    Inspects applied and pending migration versions against schema_migrations
+    and applies multi-statement DDL scripts atomically inside
+    DatabaseSessionManager transactions without sqlite3 executescript()
+    implicit commits.
 
 Classes:
     SchemaManager: Governs DDL provisioning, version inspection, and migrations.
@@ -16,15 +18,44 @@ import sqlite3
 
 from gda.core.dates import utc_now_iso
 from gda.core.introspectable import IntrospectableMixin
-from gda.db.exceptions import DatabaseOperationalError
-from gda.db.schema.migrations import MIGRATION_REGISTRY
+from gda.db.exceptions import DatabaseError, SchemaMigrationError
+from gda.db.schema.migrations import MIGRATION_REGISTRY, Migration
 from gda.db.session import DatabaseSessionManager
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
+    "SCHEMA_MIGRATIONS_TABLE",
     "SchemaManager",
 ]
+
+SCHEMA_MIGRATIONS_TABLE: str = "schema_migrations"
+
+
+def _split_sql_statements(sql: str) -> list[str]:
+    """Split a multi-statement SQL script into executable statements.
+
+    Uses ``sqlite3.complete_statement()`` so semicolons inside string literals
+    or trigger bodies are preserved while avoiding ``executescript()``'s
+    implicit pre-execution COMMIT.
+    """
+    statements: list[str] = []
+    buffer: list[str] = []
+
+    for line in sql.splitlines():
+        stripped = line.strip()
+        if not buffer and (not stripped or stripped.startswith("--")):
+            continue
+        buffer.append(line)
+        candidate = "\n".join(buffer)
+        if sqlite3.complete_statement(candidate):
+            statements.append(candidate.strip())
+            buffer.clear()
+
+    remainder = "\n".join(buffer).strip()
+    if remainder:
+        statements.append(remainder)
+    return statements
 
 
 class SchemaManager(IntrospectableMixin):
@@ -51,8 +82,8 @@ class SchemaManager(IntrospectableMixin):
             conn: Active sqlite3.Connection.
         """
         conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS schema_migrations (
+            f"""
+            CREATE TABLE IF NOT EXISTS {SCHEMA_MIGRATIONS_TABLE} (
                 version INTEGER PRIMARY KEY,
                 name TEXT NOT NULL,
                 applied_at TEXT NOT NULL
@@ -72,7 +103,7 @@ class SchemaManager(IntrospectableMixin):
         self.ensure_migration_table(conn)
         cursor = conn.cursor()
         try:
-            rows = cursor.execute("SELECT version FROM schema_migrations;").fetchall()
+            rows = cursor.execute(f"SELECT version FROM {SCHEMA_MIGRATIONS_TABLE};").fetchall()
             return {int(row[0]) for row in rows}
         finally:
             cursor.close()
@@ -87,19 +118,36 @@ class SchemaManager(IntrospectableMixin):
             applied = self.get_applied_versions(conn)
             return max(applied) if applied else 0
 
+    def get_pending_migrations(self) -> list[Migration]:
+        """Return all unapplied Migration descriptors in ascending version order.
+
+        Returns:
+            Ordered list of Migration objects not yet recorded in schema_migrations.
+        """
+        with self._session.get_connection() as conn:
+            already_applied = self.get_applied_versions(conn)
+            return [
+                mig
+                for mig in sorted(MIGRATION_REGISTRY, key=lambda m: m.version)
+                if mig.version not in already_applied
+            ]
+
     def migrate(self) -> list[int]:
-        """Apply all outstanding schema migrations idempotently.
+        """Apply all outstanding schema migrations idempotently and atomically.
+
+        Each migration executes all of its DDL statements via ``tx_conn.execute()``
+        inside a single ``BEGIN IMMEDIATE`` transaction so any mid-script failure
+        rolls back the entire migration cleanly.
 
         Returns:
             List of newly applied migration versions.
 
         Raises:
-            DatabaseOperationalError: On SQL migration execution failure.
+            SchemaMigrationError: On SQL migration execution failure.
         """
         applied_versions: list[int] = []
 
         with self._session.get_connection() as conn:
-            self.ensure_migration_table(conn)
             already_applied = self.get_applied_versions(conn)
 
             for mig in sorted(MIGRATION_REGISTRY, key=lambda m: m.version):
@@ -108,19 +156,20 @@ class SchemaManager(IntrospectableMixin):
 
                 try:
                     with self._session.transaction(connection=conn) as tx_conn:
-                        tx_conn.executescript(mig.up_sql)
+                        for statement in _split_sql_statements(mig.up_sql):
+                            tx_conn.execute(statement)
                         now_iso = utc_now_iso()
                         tx_conn.execute(
-                            """
-                            INSERT INTO schema_migrations (version, name, applied_at)
+                            f"""
+                            INSERT INTO {SCHEMA_MIGRATIONS_TABLE} (version, name, applied_at)
                             VALUES (?, ?, ?);
                             """,
                             (mig.version, mig.name, now_iso),
                         )
                     applied_versions.append(mig.version)
-                except (sqlite3.Error, DatabaseOperationalError) as err:
-                    err_msg = err.message if isinstance(err, DatabaseOperationalError) else str(err)
-                    raise DatabaseOperationalError(
+                except (sqlite3.Error, DatabaseError) as err:
+                    err_msg = err.message if isinstance(err, DatabaseError) else str(err)
+                    raise SchemaMigrationError(
                         f"Migration {mig.version} ('{mig.name}') failed: {err_msg}",
                         details={"version": mig.version, "name": mig.name},
                     ) from err

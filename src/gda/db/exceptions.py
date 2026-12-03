@@ -2,9 +2,12 @@
 
 Database persistence exception hierarchy for the Genealogy Digital Archive.
 
-Defines specialized persistence and database error types rooted in the canonical
-GenealogyDeskError hierarchy. Every exception provides a deterministic error_code,
-human-readable message, optional structured details, exit_code, and UTC timestamping.
+Operational Role:
+    Defines specialized persistence and database error types rooted in the
+    canonical GenealogyDeskError hierarchy. Every exception provides a
+    deterministic error_code, human-readable message, optional structured
+    details, exit_code, and UTC timestamping for uniform CLI and repository
+    error translation.
 """
 
 from __future__ import annotations
@@ -13,7 +16,7 @@ from typing import Any
 
 from gda.core.errors import GenealogyDeskError
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "ConnectionTimeoutError",
@@ -29,6 +32,11 @@ __all__ = [
 ]
 
 
+# ==============================================================================
+# 1. BASE DATABASE EXCEPTION
+# ==============================================================================
+
+
 class DatabaseError(GenealogyDeskError):
     """Base exception for all database and persistence operations."""
 
@@ -39,12 +47,18 @@ class DatabaseError(GenealogyDeskError):
         details: dict[str, Any] | None = None,
         exit_code: int = 1,
     ) -> None:
+        """Initialize DatabaseError with canonical code and structured details."""
         super().__init__(
             message=message,
             error_code=error_code,
             details=details,
             exit_code=exit_code,
         )
+
+
+# ==============================================================================
+# 2. CONNECTION & TRANSACTION EXCEPTIONS
+# ==============================================================================
 
 
 class DatabaseConnectionError(DatabaseError):
@@ -57,6 +71,7 @@ class DatabaseConnectionError(DatabaseError):
         details: dict[str, Any] | None = None,
         exit_code: int = 1,
     ) -> None:
+        """Initialize DatabaseConnectionError."""
         super().__init__(
             message=message,
             error_code=error_code,
@@ -75,6 +90,7 @@ class ConnectionTimeoutError(DatabaseConnectionError):
         details: dict[str, Any] | None = None,
         exit_code: int = 1,
     ) -> None:
+        """Initialize ConnectionTimeoutError."""
         super().__init__(
             message=message,
             error_code=error_code,
@@ -93,12 +109,18 @@ class TransactionError(DatabaseError):
         details: dict[str, Any] | None = None,
         exit_code: int = 1,
     ) -> None:
+        """Initialize TransactionError."""
         super().__init__(
             message=message,
             error_code=error_code,
             details=details,
             exit_code=exit_code,
         )
+
+
+# ==============================================================================
+# 3. SCHEMA, INTEGRITY & MAPPING EXCEPTIONS
+# ==============================================================================
 
 
 class ConstraintViolationError(DatabaseError):
@@ -111,6 +133,7 @@ class ConstraintViolationError(DatabaseError):
         details: dict[str, Any] | None = None,
         exit_code: int = 1,
     ) -> None:
+        """Initialize ConstraintViolationError."""
         super().__init__(
             message=message,
             error_code=error_code,
@@ -129,6 +152,7 @@ class RecordNotFoundError(DatabaseError):
         details: dict[str, Any] | None = None,
         exit_code: int = 1,
     ) -> None:
+        """Initialize RecordNotFoundError."""
         super().__init__(
             message=message,
             error_code=error_code,
@@ -147,6 +171,7 @@ class SchemaMigrationError(DatabaseError):
         details: dict[str, Any] | None = None,
         exit_code: int = 1,
     ) -> None:
+        """Initialize SchemaMigrationError."""
         super().__init__(
             message=message,
             error_code=error_code,
@@ -165,6 +190,7 @@ class DatabaseOperationalError(DatabaseError):
         details: dict[str, Any] | None = None,
         exit_code: int = 1,
     ) -> None:
+        """Initialize DatabaseOperationalError."""
         super().__init__(
             message=message,
             error_code=error_code,
@@ -183,6 +209,7 @@ class EntityMappingError(DatabaseError):
         details: dict[str, Any] | None = None,
         exit_code: int = 1,
     ) -> None:
+        """Initialize EntityMappingError."""
         super().__init__(
             message=message,
             error_code=error_code,
@@ -201,6 +228,7 @@ class DirtyStateError(DatabaseError):
         details: dict[str, Any] | None = None,
         exit_code: int = 1,
     ) -> None:
+        """Initialize DirtyStateError."""
         super().__init__(
             message=message,
             error_code=error_code,

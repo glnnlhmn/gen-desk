@@ -1,12 +1,22 @@
 """Path: tests/test_gda/test_db/test_mapper/test_probate_land.py
 
-Unit tests for Probate and Land row mappers (src/gda/db/mapper/probate_land.py).
+Unit, integration, and regression tests for Probate and Land row mappers.
+
+Operational Role:
+    1:1 verification suite for src/gda/db/mapper/probate_land.py. Validates
+    bidirectional to_row()/from_row() round-trips across ProbateRecord,
+    EstateInventoryRecord, LandDeedRecord, and LandGrantRecord mappers,
+    shared boolean helpers, and EntityMappingError wrapping.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 import pytest
 
+import gda.db.mapper.probate_land as pl_mod
 from gda.core.enums.land import DeedPartyRole, LandGrantBasis
 from gda.core.enums.probate import (
     BequestType,
@@ -15,6 +25,7 @@ from gda.core.enums.probate import (
 )
 from gda.core.enums.sources import SourceRecordType
 from gda.db.exceptions import EntityMappingError
+from gda.db.mapper.base import BaseRowMapper
 from gda.db.mapper.probate_land import (
     EstateInventoryRecordMapper,
     LandDeedRecordMapper,
@@ -22,7 +33,6 @@ from gda.db.mapper.probate_land import (
     ProbateRecordMapper,
     _opt_bool_int,
 )
-from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import (
     IndividualID,
     LocationID,
@@ -41,26 +51,42 @@ from gda.model.source.probate.inventory import (
 )
 from gda.model.source.probate.will import ProbateRecord, WillBequest
 
-
-def _audit() -> AuditStamp:
-    ts = IsoTimestamp("2026-01-01T00:00:00Z")
-    return AuditStamp(created_at=ts, updated_at=ts)
+__version__ = "1.0.0+build.3"
 
 
-def test_probate_and_land_mappers_roundtrip() -> None:
-    """Verify to_row and from_row round-trip across all 4 Probate and Land mappers."""
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest and _opt_bool_int helper smoke check.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_probate_land_dunder_all_and_helpers() -> None:
+    """Verify gda.db.mapper.probate_land.__all__ is sorted and _opt_bool_int behaves."""
+    assert pl_mod.__all__ == sorted(pl_mod.__all__)
     assert _opt_bool_int(None) is None
     assert _opt_bool_int(True) == 1
     assert _opt_bool_int(False) == 0
 
-    prob_mapper = ProbateRecordMapper()
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Round-trip mapping for Probate (2) and Land (2) mappers.
+# ==============================================================================
+
+
+@pytest.mark.integration
+def test_probate_will_and_inventory_mappers_roundtrip(valid_audit: AuditStamp) -> None:
+    """Verify ProbateRecordMapper and EstateInventoryRecordMapper round-trip losslessly."""
     will = ProbateRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000021"),
         source_urn=SourceURN("URN:SRC:1874:US_PA:WILL_021"),
         record_type=SourceRecordType.LAST_WILL_AND_TESTAMENT,
         description="Last Will and Testament of John Lehman",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         court_name="Cumberland County Orphans' Court",
         filing_locator="Will Book P, Page 112",
         decedent_name_raw="John Lehman",
@@ -83,16 +109,16 @@ def test_probate_and_land_mappers_roundtrip() -> None:
             ),
         ),
     )
+    prob_mapper = ProbateRecordMapper()
     assert prob_mapper.from_row(prob_mapper.to_row(will)) == will
 
-    inv_mapper = EstateInventoryRecordMapper()
     inv = EstateInventoryRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000022"),
         source_urn=SourceURN("URN:SRC:1874:US_PA:INV_022"),
         record_type=SourceRecordType.ESTATE_INVENTORY,
         description="Inventory and Appraisement of John Lehman Estate",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         court_name="Cumberland County Orphans' Court",
         filing_locator="Inventory File 1874-19",
         decedent_name_raw="John Lehman",
@@ -119,16 +145,20 @@ def test_probate_and_land_mappers_roundtrip() -> None:
             ),
         ),
     )
+    inv_mapper = EstateInventoryRecordMapper()
     assert inv_mapper.from_row(inv_mapper.to_row(inv)) == inv
 
-    deed_mapper = LandDeedRecordMapper()
+
+@pytest.mark.integration
+def test_land_deed_and_grant_mappers_roundtrip(valid_audit: AuditStamp) -> None:
+    """Verify LandDeedRecordMapper and LandGrantRecordMapper round-trip losslessly."""
     deed = LandDeedRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000023"),
         source_urn=SourceURN("URN:SRC:1860:US_PA:DEED_023"),
         record_type=SourceRecordType.DEED_INDENTURE,
         description="Deed from John Lehman to Mary Miller",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         office_title="Recorder of Deeds, Cumberland County",
         recording_locator="Deed Book 2Z, Page 410",
         date_written=EventDate.from_dict("1860-04-01"),
@@ -157,16 +187,16 @@ def test_probate_and_land_mappers_roundtrip() -> None:
             acreage_numeric=85.5,
         ),
     )
+    deed_mapper = LandDeedRecordMapper()
     assert deed_mapper.from_row(deed_mapper.to_row(deed)) == deed
 
-    grant_mapper = LandGrantRecordMapper()
     grant = LandGrantRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000024"),
         source_urn=SourceURN("URN:SRC:1795:US_PA:PAT_024"),
         record_type=SourceRecordType.PATENT,
         description="Commonwealth of Pennsylvania Land Patent to John Lehman",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         issuing_authority="Commonwealth of Pennsylvania",
         instrument_locator="Patent Book P-26, Page 88",
         patentee_name_raw="John Lehman",
@@ -185,24 +215,38 @@ def test_probate_and_land_mappers_roundtrip() -> None:
             acreage_numeric=212.0,
         ),
     )
+    grant_mapper = LandGrantRecordMapper()
     assert grant_mapper.from_row(grant_mapper.to_row(grant)) == grant
 
 
-def test_probate_and_land_mapper_error_branches() -> None:
-    """Verify EntityMappingError branches across all 4 Batch 3A mappers."""
-    for mapper in (
-        ProbateRecordMapper(),
-        EstateInventoryRecordMapper(),
-        LandDeedRecordMapper(),
-        LandGrantRecordMapper(),
-    ):
-        with pytest.raises(EntityMappingError):
-            mapper.to_row(object())  # type: ignore[arg-type]
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Parametrized EntityMappingError guards across all 4 mappers (GAP-03).
+# ==============================================================================
 
-        with pytest.raises(EntityMappingError, match="Missing or invalid 'payload_json'"):
-            mapper.from_row({"id": "00000000-0000-4000-8000-000000000021", "payload_json": ""})
 
-        with pytest.raises(EntityMappingError, match="Failed to hydrate"):
-            mapper.from_row(
-                {"id": "00000000-0000-4000-8000-000000000021", "payload_json": "{bad-json"}
-            )
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "mapper_cls",
+    [
+        ProbateRecordMapper,
+        EstateInventoryRecordMapper,
+        LandDeedRecordMapper,
+        LandGrantRecordMapper,
+    ],
+    ids=lambda cls: cls.__name__,
+)
+def test_probate_and_land_mapper_error_branches(
+    mapper_cls: Callable[[], BaseRowMapper[Any]],
+) -> None:
+    """Verify invalid entities and missing/corrupt payload_json raise EntityMappingError."""
+    mapper = mapper_cls()
+    with pytest.raises(EntityMappingError):
+        mapper.to_row(object())
+
+    with pytest.raises(EntityMappingError, match="Missing or invalid 'payload_json'"):
+        mapper.from_row({"id": "00000000-0000-4000-8000-000000000021", "payload_json": ""})
+
+    with pytest.raises(EntityMappingError, match="Failed to hydrate"):
+        mapper.from_row({"id": "00000000-0000-4000-8000-000000000021", "payload_json": "{bad-json"})

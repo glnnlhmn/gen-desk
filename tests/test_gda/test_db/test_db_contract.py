@@ -46,10 +46,18 @@ from gda.db import (
 )
 from gda.entity import Facts, Families, Individuals, Locations, Organizations, Sites
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Root facade __all__ manifest and sorting verification.
+# ==============================================================================
 
 
 @pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
 def test_db_root_facade_dunder_all_and_sorting_contract() -> None:
     """Verify gda.db.__all__ is sorted and every exported symbol is resolvable."""
     expected = [
@@ -84,7 +92,14 @@ def test_db_root_facade_dunder_all_and_sorting_contract() -> None:
         assert hasattr(db_pkg, symbol), f"Missing exported symbol on gda.db: {symbol}"
 
 
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Submodule re-export identity checks.
+# ==============================================================================
+
+
 @pytest.mark.unit
+@pytest.mark.integrity
 def test_db_root_facade_reexport_identity() -> None:
     """Verify symbols imported from gda.db match their submodule definitions."""
     assert issubclass(ConnectionTimeoutError, DatabaseConnectionError)
@@ -106,6 +121,12 @@ def test_db_root_facade_reexport_identity() -> None:
     assert all(isinstance(m, Migration) for m in MIGRATION_REGISTRY)
     assert DatabaseSessionManager is not None
     assert SchemaManager is not None
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: Full 6-collection SQLite persistence round-trip.
+# ==============================================================================
 
 
 @pytest.mark.integration

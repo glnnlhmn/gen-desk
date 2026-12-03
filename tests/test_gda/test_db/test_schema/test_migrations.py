@@ -4,17 +4,16 @@ Unit, integration, and regression verification suite for GDA DB schema migration
 
 Operational Role:
     1:1 verification suite for src/gda/db/schema/migrations/. Validates
-    MIGRATION_REGISTRY ordering, version continuity, and SQLite DDL execution.
+    MIGRATION_REGISTRY ordering, version continuity, SQLite DDL execution,
+    v005 analytical index creation, and live FOREIGN KEY constraint enforcement.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 
 import gda.db.schema.migrations as migrations_mod
-from gda.db.schema import SchemaManager
+from gda.db.exceptions import ConstraintViolationError
 from gda.db.schema.migrations import (
     MIGRATION_REGISTRY,
     v001_places,
@@ -31,12 +30,20 @@ from gda.db.schema.migrations import (
 )
 from gda.db.session import DatabaseSessionManager
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest and sequential migration version continuity.
+# ==============================================================================
 
 
 @pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
 def test_migrations_dunder_all_and_registry_continuity() -> None:
-    """Verify __all__ exports and strictly sequential migration versions."""
+    """Verify __all__ exports and strictly sequential migration versions 1..11."""
     assert migrations_mod.__all__ == [
         "MIGRATION_REGISTRY",
         "Migration",
@@ -53,8 +60,7 @@ def test_migrations_dunder_all_and_registry_continuity() -> None:
         "v011_xrefs",
     ]
 
-    versions = [m.version for m in MIGRATION_REGISTRY]
-    assert versions == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    assert [m.version for m in MIGRATION_REGISTRY] == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 
     for mod, expected_ver in (
         (v001_places, 1),
@@ -75,68 +81,91 @@ def test_migrations_dunder_all_and_registry_continuity() -> None:
         assert isinstance(mod.UP_SQL, str) and mod.UP_SQL.strip()
 
 
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: Full 48-table DDL verification, v005 indexes, and FK enforcement (GAP-05).
+# ==============================================================================
+
+
 @pytest.mark.integration
-def test_migrations_ddl_creates_expected_tables_and_indexes(tmp_path: Path) -> None:
-    """Verify executing all migrations creates core, source, and xref tables."""
-    db_file = tmp_path / "test_migrations.db"
-    session = DatabaseSessionManager(db_path=db_file)
-    manager = SchemaManager(session_manager=session)
-
-    applied = manager.init_db()
-    assert applied == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-
-    with session.get_connection() as conn:
+@pytest.mark.integrity
+def test_migrations_ddl_creates_expected_tables_indexes_and_fk_constraints(
+    migrated_db_session: DatabaseSessionManager,
+) -> None:
+    """Verify all 11 migrations create core/source/xref tables, indexes, and enforce FKs."""
+    with migrated_db_session.get_connection() as conn:
         tables = {
             row["name"]
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table';").fetchall()
         }
-        assert {
-            "schema_migrations",
-            "locations",
-            "sites",
-            "organizations",
-            "individuals",
-            "families",
-            "facts",
-            "vital_baptisms",
-            "vital_births",
-            "vital_deaths",
-            "vital_divorces",
-            "vital_marriages",
-            "cemetery_markers",
-            "cemetery_registries",
-            "enumerated_population_schedules",
-            "enumerated_supplemental_schedules",
-            "enumerated_directories",
-            "enumerated_tax_assessments",
-            "publications_catalog",
-            "publications_newspaper_clips",
-            "publications_periodical_articles",
-            "probate_wills",
-            "probate_inventories",
-            "land_deeds",
-            "land_grants",
-            "immigration_manifests",
-            "immigration_naturalizations",
-            "military_draft_records",
-            "military_service_records",
-            "military_pension_records",
-            "military_bounty_land_warrants",
-            "military_casualty_records",
-            "military_award_records",
-            "education_credentials",
-            "manuscripts_family_bibles",
-            "manuscripts_narratives",
-            "orgs_memberships",
-            "orgs_rosters",
-            "other_miscellaneous_records",
-            "xref_fact_participants",
-            "xref_individual_families",
-            "xref_individual_organizations",
-            "xref_individual_sources",
-            "xref_individual_surnames",
-            "xref_locations",
-            "xref_media",
-            "xref_sites",
-            "xref_surnames",
-        }.issubset(tables)
+        indexes = {
+            row["name"]
+            for row in conn.execute("SELECT name FROM sqlite_master WHERE type='index';").fetchall()
+        }
+
+    assert {
+        "schema_migrations",
+        "locations",
+        "sites",
+        "organizations",
+        "individuals",
+        "families",
+        "facts",
+        "vital_baptisms",
+        "vital_births",
+        "vital_deaths",
+        "vital_divorces",
+        "vital_marriages",
+        "cemetery_markers",
+        "cemetery_registries",
+        "enumerated_population_schedules",
+        "enumerated_supplemental_schedules",
+        "enumerated_directories",
+        "enumerated_tax_assessments",
+        "publications_catalog",
+        "publications_newspaper_clips",
+        "publications_periodical_articles",
+        "probate_wills",
+        "probate_inventories",
+        "land_deeds",
+        "land_grants",
+        "immigration_manifests",
+        "immigration_naturalizations",
+        "military_draft_records",
+        "military_service_records",
+        "military_pension_records",
+        "military_bounty_land_warrants",
+        "military_casualty_records",
+        "military_award_records",
+        "education_credentials",
+        "manuscripts_family_bibles",
+        "manuscripts_narratives",
+        "orgs_memberships",
+        "orgs_rosters",
+        "other_miscellaneous_records",
+        "xref_fact_participants",
+        "xref_individual_families",
+        "xref_individual_organizations",
+        "xref_individual_sources",
+        "xref_individual_surnames",
+        "xref_locations",
+        "xref_media",
+        "xref_sites",
+        "xref_surnames",
+    }.issubset(tables)
+
+    assert len(indexes) > 0
+
+    with pytest.raises(ConstraintViolationError):
+        with migrated_db_session.transaction() as tx:
+            tx.execute(
+                """
+                INSERT INTO sites (
+                    id, canonical_urn, raw_name, canonical_name, category,
+                    location_id, created_at, updated_at
+                ) VALUES (
+                    'SID-999999', 'urn:gda:site:orphan', 'Orphan Site', 'Orphan Site',
+                    'CEMETERY', 'LOC-999999', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z'
+                );
+                """
+            )

@@ -1,17 +1,27 @@
 """Path: tests/test_gda/test_db/test_mapper/test_enumerated_publications.py
 
-Unit tests for Enumerated and Publications row mappers
-(src/gda/db/mapper/enumerated_publications.py).
+Unit, integration, and regression tests for Enumerated and Publications row mappers.
+
+Operational Role:
+    1:1 verification suite for src/gda/db/mapper/enumerated_publications.py.
+    Validates bidirectional to_row()/from_row() round-trips across all 7
+    Enumerated and Publications mappers, polymorphic discriminator guards
+    (RARE-04), and EntityMappingError wrapping (GAP-03).
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 import pytest
 
+import gda.db.mapper.enumerated_publications as ep_mod
 from gda.core.enums.archival import PublicationFrequency
 from gda.core.enums.fiscal import ResidentialStatus, TaxpayerClassification
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.db.exceptions import EntityMappingError
+from gda.db.mapper.base import BaseRowMapper
 from gda.db.mapper.enumerated_publications import (
     DirectoryRollRecordMapper,
     NewspaperClipRecordMapper,
@@ -22,7 +32,6 @@ from gda.db.mapper.enumerated_publications import (
     TaxAssessmentRecordMapper,
     _hydrate_polymorphic_payload,
 )
-from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import (
     IndividualID,
     LocationID,
@@ -53,14 +62,32 @@ from gda.model.source.publications import (
     PublicationEntry,
 )
 
-
-def _audit() -> AuditStamp:
-    ts = IsoTimestamp("2026-01-01T00:00:00Z")
-    return AuditStamp(created_at=ts, updated_at=ts)
+__version__ = "1.0.0+build.2"
 
 
-def test_enumerated_and_publications_mappers_roundtrip() -> None:
-    """Verify to_row and from_row round-trip across all 7 Enumerated and Publications mappers."""
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest smoke check.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_enumerated_publications_dunder_all() -> None:
+    """Verify gda.db.mapper.enumerated_publications.__all__ is sorted."""
+    assert ep_mod.__all__ == sorted(ep_mod.__all__)
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Round-trip mapping for Enumerated (4) and Publications (3) mappers.
+# ==============================================================================
+
+
+@pytest.mark.integration
+def test_enumerated_mappers_roundtrip(valid_audit: AuditStamp) -> None:
+    """Verify Population, Supplemental, DirectoryRoll, and TaxAssessment mappers round-trip."""
     pop_mapper = PopulationScheduleMapper()
     pop_1880 = PopulationSchedule1880(
         source_id=SourceID("00000000-0000-4000-8000-000000000011"),
@@ -68,7 +95,7 @@ def test_enumerated_and_publications_mappers_roundtrip() -> None:
         record_category=SourceRecordCategory.CENSUS,
         description="1880 US Federal Census, Carlisle, PA",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         enumeration_year=HistoricalYear(1880),
         jurisdiction_raw="Carlisle, Cumberland County, PA",
         jurisdiction_id=LocationID("LOC-000001"),
@@ -98,7 +125,7 @@ def test_enumerated_and_publications_mappers_roundtrip() -> None:
         record_category=SourceRecordCategory.CENSUS,
         description="1880 Agricultural Schedule, Cumberland County, PA",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         enumeration_year=HistoricalYear(1880),
         jurisdiction_raw="Cumberland County, PA",
         jurisdiction_id=LocationID("LOC-000001"),
@@ -125,7 +152,7 @@ def test_enumerated_and_publications_mappers_roundtrip() -> None:
         record_type=SourceRecordType.CITY_DIRECTORY,
         description="1890 Carlisle City Directory, p. 42",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         enumeration_year=HistoricalYear(1890),
         jurisdiction_raw="Carlisle, PA",
         jurisdiction_id=LocationID("LOC-000001"),
@@ -153,7 +180,7 @@ def test_enumerated_and_publications_mappers_roundtrip() -> None:
         record_type=SourceRecordType.REAL_ESTATE_TAX,
         description="1835 County Tax Roll, Carlisle",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         enumeration_year=HistoricalYear(1835),
         jurisdiction_raw="Carlisle, PA",
         jurisdiction_id=LocationID("LOC-000001"),
@@ -170,7 +197,7 @@ def test_enumerated_and_publications_mappers_roundtrip() -> None:
         source_urn=SourceURN("URN:SRC:1800:US_PA:SEPT_CUMB_015"),
         description="1800 PA Septennial Census, Carlisle",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         enumeration_year=HistoricalYear(1800),
         jurisdiction_raw="Carlisle, PA",
         jurisdiction_id=LocationID("LOC-000001"),
@@ -182,13 +209,17 @@ def test_enumerated_and_publications_mappers_roundtrip() -> None:
     assert tax_mapper.from_row(tax_mapper.to_row(tax)) == tax
     assert tax_mapper.from_row(tax_mapper.to_row(septennial)) == septennial
 
+
+@pytest.mark.integration
+def test_publications_mappers_roundtrip(valid_audit: AuditStamp) -> None:
+    """Verify Publication, NewspaperClip, and PeriodicalArticle mappers round-trip."""
     pub_mapper = PublicationMapper()
     pub = Publication(
         source_id=SourceID("00000000-0000-4000-8000-000000000016"),
         source_urn=SourceURN("URN:SRC:1850:US_PA:PUB_HERALD"),
         description="Carlisle Herald Master Entry",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         title=NameThing.create("The Carlisle Herald"),
         pub_code="PA-CARL-HERALD",
         frequency=PublicationFrequency.WEEKLY,
@@ -204,7 +235,7 @@ def test_enumerated_and_publications_mappers_roundtrip() -> None:
         record_type=SourceRecordType.MISCELLANEOUS,
         description="Obituary of John Lehman",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         newspaper_name_raw="The Carlisle Herald",
         issue_date=EventDate.from_dict("1922-11-10"),
         news_category="OBITUARY",
@@ -223,7 +254,7 @@ def test_enumerated_and_publications_mappers_roundtrip() -> None:
         record_type=SourceRecordType.CLASS_ROSTER,
         description="Dickinson Alumni Quarterly Roster",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         publication_title_raw="Dickinson Alumni Quarterly",
         date_published=EventDate.from_dict("1915-06-01"),
         publication_kind="Alumni Magazine",
@@ -242,43 +273,69 @@ def test_enumerated_and_publications_mappers_roundtrip() -> None:
     assert art_mapper.from_row(art_mapper.to_row(article)) == article
 
 
-def test_enumerated_and_publications_mapper_error_branches() -> None:
-    """Verify EntityMappingError branches across all 7 Batch 2B mappers."""
-    for mapper in (
-        PopulationScheduleMapper(),
-        SupplementalScheduleMapper(),
-        DirectoryRollRecordMapper(),
-        TaxAssessmentRecordMapper(),
-        PublicationMapper(),
-        NewspaperClipRecordMapper(),
-        PeriodicalArticleRecordMapper(),
-    ):
-        with pytest.raises(EntityMappingError):
-            mapper.to_row(object())  # type: ignore[arg-type]
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: EntityMappingError guards and unknown polymorphic discriminators (RARE-04).
+# ==============================================================================
 
-    for poly_mapper in (
-        PopulationScheduleMapper(),
-        SupplementalScheduleMapper(),
-        TaxAssessmentRecordMapper(),
-    ):
-        with pytest.raises(EntityMappingError, match="Unknown"):
-            poly_mapper.from_row({"schedule_class": "NonExistentClass", "payload_json": "{}"})
 
-        first_cls = next(
-            iter(
-                {
-                    PopulationScheduleMapper: ["PopulationSchedule1880"],
-                    SupplementalScheduleMapper: ["AgriculturalScheduleRecord"],
-                    TaxAssessmentRecordMapper: ["TaxAssessmentRecord"],
-                }[type(poly_mapper)]
-            )
-        )
-        with pytest.raises(EntityMappingError, match="Missing or invalid 'payload_json'"):
-            poly_mapper.from_row({"schedule_class": first_cls, "payload_json": ""})
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "mapper_cls",
+    [
+        PopulationScheduleMapper,
+        SupplementalScheduleMapper,
+        DirectoryRollRecordMapper,
+        TaxAssessmentRecordMapper,
+        PublicationMapper,
+        NewspaperClipRecordMapper,
+        PeriodicalArticleRecordMapper,
+    ],
+    ids=lambda cls: cls.__name__,
+)
+def test_enumerated_publications_to_row_invalid_entity_raises_error(
+    mapper_cls: Callable[[], BaseRowMapper[Any]],
+) -> None:
+    """Verify invalid entities passed to to_row raise EntityMappingError."""
+    with pytest.raises(EntityMappingError):
+        mapper_cls().to_row(object())
 
-        with pytest.raises(EntityMappingError, match="Failed to hydrate"):
-            poly_mapper.from_row({"schedule_class": first_cls, "payload_json": "{invalid"})
 
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("mapper_cls", "valid_class_name"),
+    [
+        (PopulationScheduleMapper, "PopulationSchedule1880"),
+        (SupplementalScheduleMapper, "AgriculturalScheduleRecord"),
+        (TaxAssessmentRecordMapper, "TaxAssessmentRecord"),
+    ],
+    ids=["population", "supplemental", "tax"],
+)
+def test_enumerated_polymorphic_mapper_error_branches(
+    mapper_cls: Callable[[], BaseRowMapper[Any]],
+    valid_class_name: str,
+) -> None:
+    """Verify unknown discriminator (RARE-04), empty payload, and corrupt JSON raise EntityMappingError."""
+    poly_mapper = mapper_cls()
+    with pytest.raises(EntityMappingError, match="Unknown"):
+        poly_mapper.from_row({"schedule_class": "NonExistentClass", "payload_json": "{}"})
+
+    with pytest.raises(EntityMappingError, match="Unknown"):
+        poly_mapper.from_row({"payload_json": "{}"})
+
+    with pytest.raises(EntityMappingError, match="Missing or invalid 'payload_json'"):
+        poly_mapper.from_row({"schedule_class": valid_class_name, "payload_json": ""})
+
+    with pytest.raises(EntityMappingError, match="Failed to hydrate"):
+        poly_mapper.from_row({"schedule_class": valid_class_name, "payload_json": "{invalid"})
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_hydrate_polymorphic_payload_none_raises_error() -> None:
+    """Verify _hydrate_polymorphic_payload rejects None payload_json."""
     with pytest.raises(EntityMappingError):
         _hydrate_polymorphic_payload(
             {"schedule_class": "TaxAssessmentRecord", "payload_json": None},

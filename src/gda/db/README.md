@@ -16,12 +16,12 @@ SQLite persistence foundation uniting DatabaseSessionManager (WAL mode, foreign 
 ## Module Inventory & Descriptions
 | Module | Version | Canonical Description |
 | :--- | :--- | :--- |
-| `exceptions.py` | `1.0.0+build.4` | Database persistence exception hierarchy for the Genealogy Digital Archive. |
-| `session.py` | `1.0.0+build.9` | SQLite connection lifecycle and atomic transaction management for GDA. |
+| `exceptions.py` | `1.0.0+build.5` | Database persistence exception hierarchy for the Genealogy Digital Archive. |
+| `session.py` | `1.0.0+build.10` | SQLite connection lifecycle, atomic transaction management, and WAL-safe utilities. |
 
 ## Public Exports & Consumption Contract
 Exports: `BaseRowMapper`, `ConnectionTimeoutError`, `ConstraintViolationError`, `DatabaseConnectionError`, `DatabaseError`, `DatabaseOperationalError`, `DatabaseSessionManager`, `DirtyStateError`, `EntityMappingError`, `FactRowMapper`, `FamilyRowMapper`, `IndividualRowMapper`, `LocationRowMapper`, `MIGRATION_REGISTRY`, `Migration`, `OrganizationRowMapper`, `RecordNotFoundError`, `SchemaManager`, `SchemaMigrationError`, `SiteRowMapper`, `TransactionError`, `get_mapper`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: a7ee715394315301 -->
+<!-- gdrm-hash: b6f53513c7bd71b9 -->

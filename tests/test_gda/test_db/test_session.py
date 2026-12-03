@@ -2,16 +2,19 @@
 
 Behavioral contract and verification test suite for DatabaseSessionManager.
 
-Validates AppConfig/DatabaseConfig binding, environment resolution, SQLite
-connection lifecycle, PRAGMA policies (WAL, foreign_keys, busy_timeout),
-atomic transaction boundaries with BEGIN IMMEDIATE, nested savepoint isolation,
-rollback semantics, and driver exception translation contracts.
+Operational Role:
+    Validates AppConfig/DatabaseConfig binding, environment resolution, SQLite
+    connection lifecycle, PRAGMA policies (WAL, foreign_keys, busy_timeout),
+    atomic transaction boundaries with BEGIN IMMEDIATE, nested savepoint
+    isolation, PRAGMA integrity/FK checks, WAL-safe online backups, and driver
+    exception translation contracts.
 """
 
 from __future__ import annotations
 
 import sqlite3
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -27,17 +30,21 @@ from gda.db.exceptions import (
 )
 from gda.db.session import DatabaseSessionManager
 
-__version__ = "1.0.0+build.9"
+__version__ = "1.0.0+build.12"
 
 
 # ==============================================================================
-# GROUP 1: INITIALIZATION, APPCONFIG BINDING & INTROSPECTION CONTRACTS
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__, default binding, and PRAGMA smoke check.
 # ==============================================================================
 
 
 @pytest.mark.unit
-def test_session_manager_dunder_all_and_initialization_defaults() -> None:
-    """Verify session manager __all__ and default binding to DatabaseConfig attributes."""
+@pytest.mark.smoke
+def test_session_manager_dunder_all_and_initialization_defaults(
+    memory_session: DatabaseSessionManager,
+) -> None:
+    """Verify session manager __all__, default binding, and IntrospectableMixin help()."""
     assert session_mod.__all__ == ["DatabaseSessionManager"]
 
     manager = DatabaseSessionManager()
@@ -47,22 +54,27 @@ def test_session_manager_dunder_all_and_initialization_defaults() -> None:
     assert manager.config.journal_mode == "WAL"
     assert manager.config.busy_timeout == 5000
 
+    assert memory_session.db_path == ":memory:"
+    assert memory_session.is_in_memory is True
+    assert memory_session.config.is_in_memory is True
+    assert memory_session.connection_string == "sqlite:///:memory:"
+
+    help_text = memory_session.help(as_str=True)
+    assert help_text is not None
+    assert "DatabaseSessionManager Public Directory" in help_text
+    assert "get_connection" in help_text
+    assert "transaction" in help_text
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Config/env resolution, PRAGMAs, Row factory, transactions, savepoints.
+# ==============================================================================
+
 
 @pytest.mark.unit
-def test_session_manager_initialization_with_explicit_memory_path() -> None:
-    """Verify session manager recognizes :memory: string identifiers and syncs config."""
-    manager = DatabaseSessionManager(db_path=":memory:")
-    assert manager.db_path == ":memory:"
-    assert manager.is_in_memory is True
-    assert manager.config.is_in_memory is True
-    assert manager.connection_string == "sqlite:///:memory:"
-
-
-@pytest.mark.unit
-def test_session_manager_initialization_with_custom_config_and_app_config(
-    tmp_path: Path,
-) -> None:
-    """Verify custom DatabaseConfig, AppConfig, and env_name are honored."""
+def test_session_manager_custom_config_app_config_and_env_resolution(tmp_path: Path) -> None:
+    """Verify custom DatabaseConfig, AppConfig, env_name, and db_path override."""
     custom_path = tmp_path / "custom.db"
     cfg = DatabaseConfig(db_path=custom_path, busy_timeout=2500, journal_mode="DELETE")
     manager = DatabaseSessionManager(config=cfg)
@@ -71,8 +83,11 @@ def test_session_manager_initialization_with_custom_config_and_app_config(
     assert manager.config.journal_mode == "DELETE"
 
     app_cfg = AppConfig(root_path=tmp_path, database=cfg)
-    app_mgr = DatabaseSessionManager(config=app_cfg)
-    assert app_mgr.db_path == custom_path
+    assert DatabaseSessionManager(config=app_cfg).db_path == custom_path
+
+    override_path = tmp_path / "override.db"
+    override_mgr = DatabaseSessionManager(db_path=override_path, config=cfg)
+    assert override_mgr.db_path == override_path
 
     pyproject = tmp_path / "pyproject.toml"
     pyproject.write_text(
@@ -91,89 +106,33 @@ timeout_seconds = 30.0
 
 
 @pytest.mark.unit
-def test_session_manager_initialization_path_overrides_config(tmp_path: Path) -> None:
-    """Verify explicit db_path argument takes precedence over config.db_path."""
-    cfg = DatabaseConfig(db_path=Path("data/ignored.db"))
-    override_path = tmp_path / "override.db"
-    manager = DatabaseSessionManager(db_path=override_path, config=cfg)
-    assert manager.db_path == override_path
-    assert manager.config.db_path == override_path
-
-
-@pytest.mark.unit
-def test_session_manager_introspectable_help() -> None:
-    """Verify IntrospectableMixin .help() produces directory output without errors."""
-    manager = DatabaseSessionManager(db_path=":memory:")
-    help_text = manager.help(as_str=True)
-    assert help_text is not None
-    assert "DatabaseSessionManager Public Directory" in help_text
-    assert "get_connection" in help_text
-    assert "transaction" in help_text
-
-
-# ==============================================================================
-# GROUP 2: PRAGMA ENFORCEMENT & CONNECTION LIFECYCLE
-# ==============================================================================
-
-
-@pytest.mark.integration
-def test_session_manager_applies_pragmas_on_disk(tmp_path: Path) -> None:
-    """Verify mandatory PRAGMAs are executed against physical disk database files."""
-    db_file = tmp_path / "nested" / "dir" / "pragma_test.db"
-    manager = DatabaseSessionManager(db_path=db_file)
-
-    with manager.get_connection() as conn:
-        cursor = conn.cursor()
-        try:
-            journal_mode = cursor.execute("PRAGMA journal_mode;").fetchone()[0]
-            foreign_keys = cursor.execute("PRAGMA foreign_keys;").fetchone()[0]
-            busy_timeout = cursor.execute("PRAGMA busy_timeout;").fetchone()[0]
-            synchronous = cursor.execute("PRAGMA synchronous;").fetchone()[0]
-
-            assert journal_mode.upper() == "WAL"
-            assert foreign_keys == 1
-            assert busy_timeout == 5000
-            assert synchronous in (1, "NORMAL")
-        finally:
-            cursor.close()
-
-
-@pytest.mark.unit
-def test_session_manager_foreign_keys_disabled_option() -> None:
-    """Verify PRAGMA foreign_keys can be set to OFF when explicitly configured."""
+def test_session_manager_foreign_keys_off_and_row_factory(
+    memory_session: DatabaseSessionManager,
+) -> None:
+    """Verify foreign_keys=False option and sqlite3.Row dict-like row access."""
     cfg = DatabaseConfig(db_path=":memory:", foreign_keys=False)
-    manager = DatabaseSessionManager(config=cfg)
+    fk_off_mgr = DatabaseSessionManager(config=cfg)
+    with fk_off_mgr.get_connection() as conn:
+        assert conn.execute("PRAGMA foreign_keys;").fetchone()[0] == 0
 
-    with manager.get_connection() as conn:
-        cursor = conn.cursor()
-        try:
-            fk = cursor.execute("PRAGMA foreign_keys;").fetchone()[0]
-            assert fk == 0
-        finally:
-            cursor.close()
-
-
-@pytest.mark.unit
-def test_session_manager_row_factory_configured() -> None:
-    """Verify connections return sqlite3.Row instances supporting dict-like access."""
-    manager = DatabaseSessionManager(db_path=":memory:")
-    with manager.get_connection() as conn:
+    with memory_session.get_connection() as conn:
         row = conn.execute("SELECT 42 AS answer, 'GDA' AS label;").fetchone()
         assert isinstance(row, sqlite3.Row)
         assert row["answer"] == 42
         assert row["label"] == "GDA"
 
 
-# ==============================================================================
-# GROUP 3: ATOMIC TRANSACTIONS & NESTED SAVEPOINTS
-# ==============================================================================
-
-
 @pytest.mark.integration
-def test_session_manager_root_transaction_commit_and_rollback(tmp_path: Path) -> None:
-    """Verify transaction() commits on clean exit and rolls back on exception."""
-    db_file = tmp_path / "tx_test.db"
+def test_session_manager_pragmas_transactions_and_savepoints(tmp_path: Path) -> None:
+    """Verify WAL PRAGMAs on disk, root commit/rollback, and nested SAVEPOINT isolation."""
+    db_file = tmp_path / "nested" / "dir" / "tx_test.db"
     manager = DatabaseSessionManager(db_path=db_file)
+
+    with manager.get_connection() as conn:
+        assert conn.execute("PRAGMA journal_mode;").fetchone()[0].upper() == "WAL"
+        assert conn.execute("PRAGMA foreign_keys;").fetchone()[0] == 1
+        assert conn.execute("PRAGMA busy_timeout;").fetchone()[0] == 5000
+        assert conn.execute("PRAGMA synchronous;").fetchone()[0] in (1, "NORMAL")
 
     with manager.transaction() as tx:
         tx.execute("CREATE TABLE items (id TEXT PRIMARY KEY, val TEXT);")
@@ -185,35 +144,23 @@ def test_session_manager_root_transaction_commit_and_rollback(tmp_path: Path) ->
             raise RuntimeError("abort")
 
     with manager.get_connection() as conn:
-        rows = conn.execute("SELECT id FROM items;").fetchall()
-        assert [r["id"] for r in rows] == ["1"]
-
-        # Also test passing an existing non-in_transaction connection to transaction()
+        assert [r["id"] for r in conn.execute("SELECT id FROM items;").fetchall()] == ["1"]
         with manager.transaction(conn) as shared_tx:
             shared_tx.execute("INSERT INTO items VALUES ('3', 'shared_conn_commit');")
-
-        rows_after = conn.execute("SELECT id FROM items ORDER BY id;").fetchall()
-        assert [r["id"] for r in rows_after] == ["1", "3"]
-
-
-@pytest.mark.integration
-def test_session_manager_nested_savepoint_isolation(tmp_path: Path) -> None:
-    """Verify nested transaction(conn) uses SAVEPOINT and isolates partial rollbacks."""
-    db_file = tmp_path / "savepoint_test.db"
-    manager = DatabaseSessionManager(db_path=db_file)
+        assert [r["id"] for r in conn.execute("SELECT id FROM items ORDER BY id;").fetchall()] == [
+            "1",
+            "3",
+        ]
 
     with manager.transaction() as outer_tx:
         outer_tx.execute("CREATE TABLE logs (id INTEGER PRIMARY KEY, msg TEXT);")
         outer_tx.execute("INSERT INTO logs (msg) VALUES ('outer_start');")
-
         with manager.transaction(outer_tx) as inner_ok:
             inner_ok.execute("INSERT INTO logs (msg) VALUES ('inner_committed');")
-
         with pytest.raises(ValueError, match="inner failure"):
             with manager.transaction(outer_tx) as inner_fail:
                 inner_fail.execute("INSERT INTO logs (msg) VALUES ('inner_rolled_back');")
                 raise ValueError("inner failure")
-
         outer_tx.execute("INSERT INTO logs (msg) VALUES ('outer_end');")
 
     with manager.get_connection() as conn:
@@ -222,61 +169,55 @@ def test_session_manager_nested_savepoint_isolation(tmp_path: Path) -> None:
 
 
 # ==============================================================================
-# GROUP 4: DRIVER ERROR TRANSLATION & DEFENSIVE BOUNDARIES
+# GROUP 4: Error Handling & Validation Failures
+# Note: Integrity, operational, lock contention (RARE-01), and connect/pragma faults.
 # ==============================================================================
 
 
+@pytest.mark.unit
 @pytest.mark.regression
-def test_session_manager_translates_integrity_and_operational_errors(
-    tmp_path: Path,
+def test_session_manager_translates_integrity_operational_and_lock_errors(
+    disk_session: DatabaseSessionManager,
+    memory_session: DatabaseSessionManager,
 ) -> None:
-    """Verify IntegrityError -> ConstraintViolationError, OperationalError, and DatabaseError passthrough."""
-    db_file = tmp_path / "errors.db"
-    manager = DatabaseSessionManager(db_path=db_file)
-
-    with manager.transaction() as tx:
+    """Verify IntegrityError, OperationalError, locked/busy (RARE-01), and connect faults."""
+    with disk_session.transaction() as tx:
         tx.execute("CREATE TABLE uniq_test (code TEXT PRIMARY KEY);")
         tx.execute("INSERT INTO uniq_test VALUES ('A');")
 
     with pytest.raises(ConstraintViolationError) as exc_int:
-        with manager.transaction() as tx:
+        with disk_session.transaction() as tx:
             tx.execute("INSERT INTO uniq_test VALUES ('A');")
     assert exc_int.value.error_code == "ERR_DB_CONSTRAINT"
 
     with pytest.raises(DatabaseOperationalError) as exc_op:
-        with manager.get_connection() as conn:
+        with disk_session.get_connection() as conn:
             conn.execute("SELECT * FROM non_existent_table;")
     assert exc_op.value.error_code == "ERR_DB_OPERATIONAL"
 
-    with pytest.raises(DatabaseOperationalError, match="explicit domain error in get_connection"):
-        with manager.get_connection():
-            raise DatabaseOperationalError("explicit domain error in get_connection")
+    with pytest.raises(DatabaseOperationalError, match="explicit domain error"):
+        with disk_session.get_connection():
+            raise DatabaseOperationalError("explicit domain error")
 
-    with pytest.raises(DatabaseOperationalError, match="explicit domain error in transaction"):
-        with manager.transaction():
-            raise DatabaseOperationalError("explicit domain error in transaction")
-
-
-@pytest.mark.regression
-def test_session_manager_translates_locked_busy_and_connection_errors() -> None:
-    """Verify locked/busy OperationalError -> ConnectionTimeoutError and connect faults."""
-    manager = DatabaseSessionManager(db_path=":memory:")
+    with pytest.raises(DatabaseOperationalError, match="explicit tx error"):
+        with disk_session.transaction():
+            raise DatabaseOperationalError("explicit tx error")
 
     with pytest.raises(ConnectionTimeoutError) as exc_lock:
-        manager._translate_and_raise(
+        memory_session._translate_and_raise(
             sqlite3.OperationalError("database is locked"), context="write"
         )
     assert exc_lock.value.error_code == "ERR_DB_TIMEOUT"
 
     with pytest.raises(DatabaseConnectionError):
-        manager._translate_and_raise(sqlite3.Error("driver failure"), context="connection")
+        memory_session._translate_and_raise(sqlite3.Error("driver failure"), context="connection")
 
     with pytest.raises(TransactionError):
-        manager._translate_and_raise(sqlite3.Error("generic tx error"), context="commit")
+        memory_session._translate_and_raise(sqlite3.Error("generic tx error"), context="commit")
 
     with patch("sqlite3.connect", side_effect=sqlite3.Error("cannot open")):
         with pytest.raises(DatabaseConnectionError, match="Failed to connect"):
-            manager.connect()
+            memory_session.connect()
 
     with patch.object(
         DatabaseSessionManager,
@@ -284,94 +225,175 @@ def test_session_manager_translates_locked_busy_and_connection_errors() -> None:
         side_effect=OSError("read-only filesystem"),
     ):
         with pytest.raises(DatabaseConnectionError, match="Filesystem error"):
-            manager.connect()
+            memory_session.connect()
 
 
+@pytest.mark.unit
 @pytest.mark.regression
-def test_session_manager_transaction_and_savepoint_driver_fault_branches() -> None:
-    """Verify defensive error branches in _root_transaction and _nested_savepoint."""
-    manager = DatabaseSessionManager(db_path=":memory:")
+def test_session_manager_closes_connection_on_pragma_fault_and_tx_driver_branches(
+    tmp_path: Path,
+    memory_session: DatabaseSessionManager,
+) -> None:
+    """Verify connection cleanup on pragma failure (RARE-02) and transaction/savepoint faults."""
+    nested_mgr = DatabaseSessionManager(db_path=tmp_path / "deep" / "sub" / "fault.db")
+    with patch.object(
+        DatabaseSessionManager,
+        "_apply_pragmas",
+        side_effect=sqlite3.OperationalError("pragma failed"),
+    ):
+        with pytest.raises(DatabaseOperationalError, match="pragma failed"):
+            nested_mgr.connect()
 
-    # 1. BEGIN IMMEDIATE fails
+    with patch.object(
+        DatabaseSessionManager,
+        "_apply_pragmas",
+        side_effect=RuntimeError("unexpected pragma error"),
+    ):
+        with pytest.raises(DatabaseConnectionError, match="unexpected pragma error"):
+            nested_mgr.connect()
+
+    # BEGIN IMMEDIATE lock contention (RARE-01)
     mock_conn = MagicMock(spec=sqlite3.Connection)
     mock_conn.in_transaction = False
-    mock_conn.execute.side_effect = sqlite3.OperationalError("cannot start transaction")
-    with pytest.raises(DatabaseOperationalError):
-        with manager._root_transaction(mock_conn):
+    mock_conn.execute.side_effect = sqlite3.OperationalError("database is locked")
+    with pytest.raises(ConnectionTimeoutError):
+        with memory_session._root_transaction(mock_conn):
             pass
 
-    # 2. ROLLBACK fails during exception handling in _root_transaction
+    # ROLLBACK fails
     mock_conn_rb = MagicMock(spec=sqlite3.Connection)
     mock_conn_rb.in_transaction = True
-
-    def _rb_side_effect(sql: str) -> None:
-        if sql == "ROLLBACK;":
-            raise sqlite3.Error("rollback failed")
-
-    mock_conn_rb.execute.side_effect = _rb_side_effect
+    mock_conn_rb.execute.side_effect = lambda sql: (
+        (_ for _ in ()).throw(sqlite3.Error("rb fail")) if sql == "ROLLBACK;" else None
+    )
     with pytest.raises(TransactionError, match="Failed to roll back transaction"):
-        with manager._root_transaction(mock_conn_rb):
+        with memory_session._root_transaction(mock_conn_rb):
             raise RuntimeError("trigger rollback")
 
-    # 3. COMMIT fails in _root_transaction
+    # COMMIT fails
     mock_conn_cm = MagicMock(spec=sqlite3.Connection)
     mock_conn_cm.in_transaction = True
-
-    def _cm_side_effect(sql: str) -> None:
-        if sql == "COMMIT;":
-            raise sqlite3.Error("commit failed")
-
-    mock_conn_cm.execute.side_effect = _cm_side_effect
-    with pytest.raises(TransactionError, match="Database error during commit_transaction"):
-        with manager._root_transaction(mock_conn_cm):
+    mock_conn_cm.execute.side_effect = lambda sql: (
+        (_ for _ in ()).throw(sqlite3.Error("cm fail")) if sql == "COMMIT;" else None
+    )
+    with pytest.raises(TransactionError, match="commit_transaction"):
+        with memory_session._root_transaction(mock_conn_cm):
             pass
 
-    # 4. Manual commit inside _root_transaction (so conn.in_transaction is False on exit/rollback)
+    # Manual commit/rollback (in_transaction False on exit)
     mock_conn_manual = MagicMock(spec=sqlite3.Connection)
     mock_conn_manual.in_transaction = False
-    with manager._root_transaction(mock_conn_manual):
+    with memory_session._root_transaction(mock_conn_manual):
         pass
     with pytest.raises(RuntimeError):
-        with manager._root_transaction(mock_conn_manual):
+        with memory_session._root_transaction(mock_conn_manual):
             raise RuntimeError("already rolled back")
 
-    # 5. SAVEPOINT begin fails in _nested_savepoint
+    # SAVEPOINT begin, rollback, body error, and release faults
     mock_sp_begin = MagicMock(spec=sqlite3.Connection)
-    mock_sp_begin.execute.side_effect = sqlite3.Error("savepoint begin error")
+    mock_sp_begin.execute.side_effect = sqlite3.Error("sp begin")
     with pytest.raises(TransactionError):
-        with manager._nested_savepoint(mock_sp_begin):
+        with memory_session._nested_savepoint(mock_sp_begin):
             pass
 
-    # 6. SAVEPOINT rollback fails in _nested_savepoint
     mock_sp_rb = MagicMock(spec=sqlite3.Connection)
-
-    def _sp_rb_side_effect(sql: str) -> None:
-        if sql.startswith("ROLLBACK TO SAVEPOINT"):
-            raise sqlite3.Error("sp rollback failed")
-
-    mock_sp_rb.execute.side_effect = _sp_rb_side_effect
+    mock_sp_rb.execute.side_effect = lambda sql: (
+        (_ for _ in ()).throw(sqlite3.Error("sp rb"))
+        if sql.startswith("ROLLBACK TO SAVEPOINT")
+        else None
+    )
     with pytest.raises(TransactionError, match="Failed to roll back savepoint"):
-        with manager._nested_savepoint(mock_sp_rb):
-            raise RuntimeError("trigger sp rollback")
+        with memory_session._nested_savepoint(mock_sp_rb):
+            raise RuntimeError("trigger sp rb")
 
-    # 7. SAVEPOINT body raises sqlite3.Error or DatabaseError
     mock_sp_err = MagicMock(spec=sqlite3.Connection)
     with pytest.raises(ConstraintViolationError):
-        with manager._nested_savepoint(mock_sp_err):
-            raise sqlite3.IntegrityError("duplicate in sp")
-
+        with memory_session._nested_savepoint(mock_sp_err):
+            raise sqlite3.IntegrityError("dup in sp")
     with pytest.raises(DatabaseOperationalError):
-        with manager._nested_savepoint(mock_sp_err):
-            raise DatabaseOperationalError("domain db error in sp")
+        with memory_session._nested_savepoint(mock_sp_err):
+            raise DatabaseOperationalError("domain err in sp")
 
-    # 8. RELEASE SAVEPOINT fails on clean exit
     mock_sp_rel = MagicMock(spec=sqlite3.Connection)
-
-    def _sp_rel_side_effect(sql: str) -> None:
-        if sql.startswith("RELEASE SAVEPOINT"):
-            raise sqlite3.Error("sp release failed")
-
-    mock_sp_rel.execute.side_effect = _sp_rel_side_effect
+    mock_sp_rel.execute.side_effect = lambda sql: (
+        (_ for _ in ()).throw(sqlite3.Error("sp rel"))
+        if sql.startswith("RELEASE SAVEPOINT")
+        else None
+    )
     with pytest.raises(TransactionError, match="savepoint_release"):
-        with manager._nested_savepoint(mock_sp_rel):
+        with memory_session._nested_savepoint(mock_sp_rel):
             pass
+
+
+# ==============================================================================
+# GROUP 5: Filesystem, CLI & Integration
+# Note: check_integrity() and WAL-safe backup_to() verification.
+# ==============================================================================
+
+
+@pytest.mark.integration
+def test_session_manager_check_integrity_and_backup_to(
+    disk_session: DatabaseSessionManager,
+    tmp_path: Path,
+) -> None:
+    """Verify check_integrity() reports healthy/FK issues and backup_to() creates WAL-safe copies."""
+    with disk_session.transaction() as tx:
+        tx.execute("CREATE TABLE parents (id INTEGER PRIMARY KEY);")
+        tx.execute(
+            "CREATE TABLE children (id INTEGER PRIMARY KEY, pid INTEGER REFERENCES parents(id));"
+        )
+        tx.execute("INSERT INTO parents VALUES (1);")
+        tx.execute("INSERT INTO children VALUES (10, 1);")
+
+    is_ok, issues = disk_session.check_integrity()
+    assert is_ok is True
+    assert issues == []
+
+    # Backup to a nested directory and verify contents are intact
+    backup_path = disk_session.backup_to(tmp_path / "backups" / "snapshot.db")
+    assert backup_path.exists()
+    backup_mgr = DatabaseSessionManager(db_path=backup_path)
+    with backup_mgr.get_connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM children;").fetchone()[0] == 1
+
+    # Simulate integrity_check anomaly and FK violation reporting
+    fk_off_mgr = DatabaseSessionManager(
+        config=DatabaseConfig(db_path=disk_session.db_path, foreign_keys=False)
+    )
+    with fk_off_mgr.transaction() as tx:
+        tx.execute("INSERT INTO children VALUES (20, 999);")
+    is_ok_fk, fk_issues = disk_session.check_integrity()
+    assert is_ok_fk is False
+    assert any("FK violation in table 'children'" in msg for msg in fk_issues)
+
+    # Mock integrity_check non-ok row
+    mock_conn = MagicMock(spec=sqlite3.Connection)
+    mock_conn.execute.side_effect = [
+        MagicMock(fetchall=lambda: [("corrupt page 2",)]),
+        MagicMock(fetchall=lambda: []),
+    ]
+    with patch.object(disk_session, "get_connection") as mock_get:
+        mock_get.return_value.__enter__.return_value = mock_conn
+        ok_corrupt, corrupt_issues = disk_session.check_integrity()
+    assert ok_corrupt is False
+    assert corrupt_issues == ["Integrity check: corrupt page 2"]
+
+    # Backup error handling: directory prep failure and dst_conn open failure
+    with patch("gda.db.session.AtomicWriter.ensure_directory", side_effect=OSError("no perms")):
+        with pytest.raises(DatabaseConnectionError, match="Failed to prepare backup directory"):
+            disk_session.backup_to(tmp_path / "bad_dir" / "fail.db")
+
+    real_connect = sqlite3.connect
+    call_count = 0
+
+    def _fail_on_dst_connect(database: Any, *args: Any, **kwargs: Any) -> sqlite3.Connection:
+        nonlocal call_count
+        call_count += 1
+        if call_count == 2:
+            raise sqlite3.OperationalError("disk full")
+        conn: sqlite3.Connection = real_connect(database, *args, **kwargs)
+        return conn
+
+    with patch("sqlite3.connect", side_effect=_fail_on_dst_connect):
+        with pytest.raises(DatabaseOperationalError, match="disk full"):
+            disk_session.backup_to(tmp_path / "backups" / "fail.db")

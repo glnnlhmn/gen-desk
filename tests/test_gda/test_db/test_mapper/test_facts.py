@@ -1,23 +1,24 @@
 """Path: tests/test_gda/test_db/test_mapper/test_facts.py
 
-Unit and regression verification suite for FactRowMapper.
+Unit, property, and regression verification suite for FactRowMapper.
 
 Operational Role:
     1:1 verification suite for src/gda/db/mapper/facts.py. Validates lossless
     round-trip mapping for Fact entities (with IndividualID or FamilyID
-    subjects, EventDate or TimePeriod or None dates, participants, and
-    citations) and EntityMappingError boundaries.
+    subjects, EventDate or TimePeriod or None dates, participants, citations,
+    Hypothesis property round-trips, and corrupt JSON guards).
 """
 
 from __future__ import annotations
 
 import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 import gda.db.mapper.facts as facts_mod
 from gda.core.enums.core import AssociatedRole, FactType
 from gda.db.exceptions import EntityMappingError
 from gda.db.mapper.facts import FactRowMapper
-from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import FactID
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate, TimePeriod
@@ -25,24 +26,38 @@ from gda.model.base.source import SourceReference
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.fact import Fact, FactParticipant
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
+
+_ST_TITLE = (
+    st.from_regex(r"[A-Za-z][A-Za-z0-9 '\-]{0,24}", fullmatch=True)
+    .map(lambda s: " ".join(s.split()))
+    .filter(bool)
+)
 
 
-def _make_audit() -> AuditStamp:
-    now = IsoTimestamp("2026-01-01T00:00:00Z")
-    return AuditStamp(created_at=now, updated_at=now)
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest smoke check.
+# ==============================================================================
 
 
 @pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
 def test_facts_mapper_dunder_all() -> None:
     """Verify gda.db.mapper.facts.__all__ is sorted."""
     assert facts_mod.__all__ == ["FactRowMapper"]
 
 
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: EventDate, TimePeriod, and undated Fact round-trip variants.
+# ==============================================================================
+
+
 @pytest.mark.integration
-def test_fact_row_mapper_round_trip_variants() -> None:
+def test_fact_row_mapper_round_trip_variants(valid_audit: AuditStamp) -> None:
     """Verify FactRowMapper round-trips EventDate, TimePeriod, and undated Fact entities."""
-    audit = _make_audit()
     cite = SourceReference.create("Town Marriage Records, Vol 1, p. 42")
     part = FactParticipant.create("IND-000002", AssociatedRole.SPOUSE)
 
@@ -58,10 +73,10 @@ def test_fact_row_mapper_round_trip_variants() -> None:
         value="Ceremony solemnized by Rev. Smith",
         participants=[part],
         citations=[cite],
-        audit=audit,
+        audit=valid_audit,
         tombstone=Tombstone(
             is_deprecated=True,
-            deprecated_at=audit.updated_at,
+            deprecated_at=valid_audit.updated_at,
             superseded_by=FactID("FID-000002"),
         ),
     )
@@ -84,7 +99,7 @@ def test_fact_row_mapper_round_trip_variants() -> None:
         primary_subject_id="FAM-000001",
         date=period,
         site_id="SID-000002",
-        audit=audit,
+        audit=valid_audit,
     )
     row_period = mapper.to_row(fact_period)
     assert row_period["fact_year"] == 1880
@@ -98,7 +113,7 @@ def test_fact_row_mapper_round_trip_variants() -> None:
         title="Blacksmith",
         primary_subject_id="IND-000001",
         date=None,
-        audit=audit,
+        audit=valid_audit,
     )
     row_undated = mapper.to_row(fact_undated)
     row_undated["participants_json"] = None
@@ -107,8 +122,64 @@ def test_fact_row_mapper_round_trip_variants() -> None:
     assert mapper.from_row(row_undated) == fact_undated
 
 
+# ==============================================================================
+# GROUP 3: Edge Cases & Boundary Conditions
+# Note: Hypothesis lossless round-trip property test (GAP-02).
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.integrity
+@given(
+    title=_ST_TITLE,
+    fact_type=st.sampled_from(list(FactType)),
+)
+@settings(max_examples=25)
+def test_fact_row_mapper_hypothesis_round_trip(
+    title: str,
+    fact_type: FactType,
+) -> None:
+    """Verify FactRowMapper lossless to_row -> from_row round-trip."""
+    fact = Fact.create(
+        fact_id="FID-000001",
+        canonical_urn="urn:gda:fact:prop_test",
+        fact_type=fact_type,
+        title=title,
+        primary_subject_id="IND-000001",
+    )
+    mapper = FactRowMapper()
+    assert mapper.from_row(mapper.to_row(fact)) == fact
+
+
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: Corrupt rows and malformed JSON columns wrapped in EntityMappingError (GAP-03).
+# ==============================================================================
+
+
+@pytest.mark.unit
 @pytest.mark.regression
-def test_fact_row_mapper_corrupt_row_raises_error() -> None:
-    """Verify FactRowMapper raises EntityMappingError on invalid row."""
+@pytest.mark.parametrize(
+    "corrupt_column",
+    ["date_json", "participants_json", "citations_json", "notes_json"],
+)
+def test_fact_row_mapper_corrupt_rows_and_json_raise_error(
+    valid_audit: AuditStamp,
+    corrupt_column: str,
+) -> None:
+    """Verify FactRowMapper wraps corrupt rows and JSON columns in EntityMappingError."""
     with pytest.raises(EntityMappingError, match="Failed to map row to Fact"):
         FactRowMapper().from_row({"id": None})
+
+    fact = Fact.create(
+        fact_id="FID-000001",
+        canonical_urn="urn:gda:fact:test",
+        fact_type=FactType.BIRTH,
+        title="Birth",
+        primary_subject_id="IND-000001",
+        audit=valid_audit,
+    )
+    bad_row = FactRowMapper().to_row(fact)
+    bad_row[corrupt_column] = "{broken-json"
+    with pytest.raises(EntityMappingError, match="Failed to map row to Fact"):
+        FactRowMapper().from_row(bad_row)

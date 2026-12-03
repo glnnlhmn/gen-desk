@@ -16,10 +16,18 @@ import gda.db.schema as schema_pkg
 from gda.db.schema.manager import SchemaManager
 from gda.db.schema.migrations import MIGRATION_REGISTRY, Migration
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
+
+
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Schema facade __all__ and re-export identity contract.
+# ==============================================================================
 
 
 @pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
 def test_schema_package_facade_contract() -> None:
     """Verify gda.db.schema.__all__ is sorted and re-exports canonical symbols."""
     assert schema_pkg.__all__ == ["MIGRATION_REGISTRY", "Migration", "SchemaManager"]

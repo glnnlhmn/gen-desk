@@ -29,7 +29,7 @@ from gen_desk_tools.metrics.collectors.radon_collector import discover_batch_fil
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 __all__ = [
     "ModuleHygieneRecord",
@@ -41,6 +41,8 @@ logger = logging.getLogger(__name__)
 # Enforces PEP 440 local build versioning: <major>.<minor>.<rev>+build.<counter>.
 _PEP440_BUILD_RE = re.compile(r"^\d+\.\d+\.\d+\+build\.\d+$")
 _EXEMPT_FILES = frozenset({"__init__.py", "__main__.py"})
+# Packages whose declarative leaf modules are verified by a single consolidated test_<pkg>.py.
+_CONSOLIDATED_TEST_PACKAGES = frozenset({"migrations"})
 
 
 @dataclass(frozen=True)
@@ -122,8 +124,9 @@ def _test_file_exists(workspace_root: Path, rel_path: str) -> bool:
     Matches both exact/prefixed names (test_*<stem>.py) and suffixed domain or
     split test suites (test_*<stem>_*.py, e.g. test_archival_enums.py).
     Supports direct mirrored paths (tests/test_<subsys>/<pkg>/) and prefixed
-    subdirectories (tests/test_<subsys>/test_<pkg>/). Exempts __init__.py and
-    __main__.py.
+    subdirectories (tests/test_<subsys>/test_<pkg>/), as well as consolidated
+    package test suites (e.g. test_migrations.py for schema/migrations/vNNN_*.py).
+    Exempts __init__.py and __main__.py.
     """
     parts = Path(rel_path).parts
     if parts[-1] in _EXEMPT_FILES:
@@ -141,10 +144,27 @@ def _test_file_exists(workspace_root: Path, rel_path: str) -> bool:
         f"test_{subsys}",
         *(f"test_{part}" for part in middle),
     )
-    return any(
+    if any(
         candidate.is_dir() and any(any(candidate.glob(pat)) for pat in patterns)
         for candidate in (direct_dir, prefixed_dir)
-    )
+    ):
+        return True
+
+    if middle and middle[-1] in _CONSOLIDATED_TEST_PACKAGES:
+        parent_middle = middle[:-1]
+        consolidated_name = f"test_{middle[-1]}.py"
+        parent_direct = workspace_root.joinpath("tests", f"test_{subsys}", *parent_middle)
+        parent_prefixed = workspace_root.joinpath(
+            "tests",
+            f"test_{subsys}",
+            *(f"test_{part}" for part in parent_middle),
+        )
+        return any(
+            (candidate / consolidated_name).is_file()
+            for candidate in (parent_direct, parent_prefixed)
+        )
+
+    return False
 
 
 def _build_flags(

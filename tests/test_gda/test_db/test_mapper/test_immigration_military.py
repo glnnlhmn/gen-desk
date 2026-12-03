@@ -1,13 +1,22 @@
 """Path: tests/test_gda/test_db/test_mapper/test_immigration_military.py
 
-Unit tests for Immigration and Military row mappers
-(src/gda/db/mapper/immigration_military.py).
+Unit, integration, and regression tests for Immigration and Military row mappers.
+
+Operational Role:
+    1:1 verification suite for src/gda/db/mapper/immigration_military.py.
+    Validates bidirectional to_row()/from_row() round-trips across all 8
+    Immigration and Military mappers, military serialization helpers,
+    unknown polymorphic discriminators (RARE-04), and EntityMappingError guards.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 import pytest
 
+import gda.db.mapper.immigration_military as im_mod
 from gda.core.enums.core import AssociatedRole, Sex
 from gda.core.enums.immigration import ArrivalPassageClass, NaturalizationStage
 from gda.core.enums.military import (
@@ -24,6 +33,7 @@ from gda.core.enums.military import (
 )
 from gda.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gda.db.exceptions import EntityMappingError
+from gda.db.mapper.base import BaseRowMapper
 from gda.db.mapper.immigration_military import (
     BountyLandWarrantRecordMapper,
     ImmigrationManifestRecordMapper,
@@ -73,14 +83,32 @@ from gda.model.source.military import (
     WwiPhysicalDescription,
 )
 
-
-def _audit() -> AuditStamp:
-    ts = IsoTimestamp("2026-01-01T00:00:00Z")
-    return AuditStamp(created_at=ts, updated_at=ts)
+__version__ = "1.0.0+build.3"
 
 
-def test_immigration_and_military_mappers_roundtrip() -> None:
-    """Verify to_row and from_row round-trip across all 8 Immigration and Military mappers."""
+# ==============================================================================
+# GROUP 1: Smoke & Primary Entrypoints
+# Note: Public __all__ manifest smoke check.
+# ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.smoke
+@pytest.mark.integrity
+def test_immigration_military_dunder_all() -> None:
+    """Verify gda.db.mapper.immigration_military.__all__ is sorted."""
+    assert im_mod.__all__ == sorted(im_mod.__all__)
+
+
+# ==============================================================================
+# GROUP 2: Core Logic & Happy Paths
+# Note: Round-trip mapping for Immigration (2) and Military (6) mappers.
+# ==============================================================================
+
+
+@pytest.mark.integration
+def test_immigration_mappers_roundtrip(valid_audit: AuditStamp) -> None:
+    """Verify ImmigrationManifest and Naturalization mappers round-trip losslessly."""
     man_mapper = ImmigrationManifestRecordMapper()
     manifest = ImmigrationManifestRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000031"),
@@ -88,7 +116,7 @@ def test_immigration_and_military_mappers_roundtrip() -> None:
         record_type=SourceRecordType.PASSENGER_MANIFEST,
         description="Passenger Manifest of SS Vaderland",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         port_of_arrival_raw="Philadelphia, PA",
         arrival_date=EventDate.from_dict("1882-05-14"),
         manifest_locator="NARA M425 Roll 102",
@@ -115,7 +143,7 @@ def test_immigration_and_military_mappers_roundtrip() -> None:
         record_type=SourceRecordType.PETITION_FOR_NATURALIZATION,
         description="Petition for Naturalization of John Lehman",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         court_name="Court of Common Pleas of Cumberland County",
         docket_locator="Nat Docket B, p. 44",
         applicant_name_raw="John Lehman",
@@ -132,6 +160,10 @@ def test_immigration_and_military_mappers_roundtrip() -> None:
     )
     assert nat_mapper.from_row(nat_mapper.to_row(nat)) == nat
 
+
+@pytest.mark.integration
+def test_military_draft_and_service_mappers_roundtrip(valid_audit: AuditStamp) -> None:
+    """Verify MilitaryDraft (WWI/WWII) and MilitaryService mappers round-trip losslessly."""
     draft_mapper = MilitaryDraftRecordMapper()
     draft = WwiDraftCardRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000033"),
@@ -139,7 +171,7 @@ def test_immigration_and_military_mappers_roundtrip() -> None:
         record_category=SourceRecordCategory.MILITARY,
         description="WWI Draft Registration Card of John Lehman",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         media_ids=[MediaID("00000000-0000-4000-8000-000000000091")],
         associated_people=[
             AssociatedIndividual(
@@ -179,7 +211,7 @@ def test_immigration_and_military_mappers_roundtrip() -> None:
         record_category=SourceRecordCategory.MILITARY,
         description="WWII Fourth Registration Draft Card of John Lehman",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         draft_record_id=DraftRecordID("DRF-000002"),
         registrant_id=IndividualID("IND-000001"),
         registrant_name_raw="John Lehman",
@@ -202,7 +234,7 @@ def test_immigration_and_military_mappers_roundtrip() -> None:
         record_category=SourceRecordCategory.MILITARY,
         description="130th PA Infantry Muster-In Roll",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         service_record_id=ServiceRecordID("00000000-0000-4000-8000-000000000134"),
         veteran_id=IndividualID("IND-000001"),
         veteran_name_raw="John Lehman",
@@ -216,6 +248,12 @@ def test_immigration_and_military_mappers_roundtrip() -> None:
     )
     assert svc_mapper.from_row(svc_mapper.to_row(svc)) == svc
 
+
+@pytest.mark.integration
+def test_military_pension_bounty_casualty_and_award_mappers_roundtrip(
+    valid_audit: AuditStamp,
+) -> None:
+    """Verify Pension, BountyLandWarrant, Casualty, and Award mappers round-trip losslessly."""
     pen_mapper = MilitaryPensionRecordMapper()
     pension = PensionVeteranClaimRecord(
         source_id=SourceID("00000000-0000-4000-8000-000000000035"),
@@ -223,7 +261,7 @@ def test_immigration_and_military_mappers_roundtrip() -> None:
         record_category=SourceRecordCategory.MILITARY,
         description="Civil War Invalid Pension File of John Lehman",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         veteran_id=IndividualID("IND-000001"),
         veteran_name_raw="John Lehman",
         claimant_id=IndividualID("IND-000001"),
@@ -245,7 +283,7 @@ def test_immigration_and_military_mappers_roundtrip() -> None:
         record_category=SourceRecordCategory.MILITARY,
         description="Bounty Land Warrant 160 Acres, Act of 1855",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         veteran_id=IndividualID("IND-000001"),
         veteran_name_raw="John Lehman",
         warrantee_id=IndividualID("IND-000001"),
@@ -267,7 +305,7 @@ def test_immigration_and_military_mappers_roundtrip() -> None:
         record_category=SourceRecordCategory.MILITARY,
         description="Antietam Casualty Roll Entry",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         servicemember_id=IndividualID("IND-000001"),
         servicemember_name_raw="John Lehman",
         branch=MilitaryBranch.ARMY,
@@ -287,7 +325,7 @@ def test_immigration_and_military_mappers_roundtrip() -> None:
         record_category=SourceRecordCategory.MILITARY,
         description="Purple Heart Citation",
         repository_id=RepositoryID("REP-000001"),
-        audit=_audit(),
+        audit=valid_audit,
         recipient_id=IndividualID("IND-000001"),
         recipient_name_raw="John Lehman",
         award_name_raw="Purple Heart",
@@ -302,41 +340,86 @@ def test_immigration_and_military_mappers_roundtrip() -> None:
     assert awd_mapper.from_row(awd_mapper.to_row(award)) == award
 
 
-def test_immigration_and_military_mapper_error_branches() -> None:
-    """Verify EntityMappingError branches across all 8 Immigration & Military mappers."""
-    for mapper in (
-        ImmigrationManifestRecordMapper(),
-        NaturalizationRecordMapper(),
-        MilitaryDraftRecordMapper(),
-        MilitaryServiceRecordMapper(),
-        MilitaryPensionRecordMapper(),
-        BountyLandWarrantRecordMapper(),
-        MilitaryCasualtyRecordMapper(),
-        MilitaryAwardRecordMapper(),
-    ):
-        with pytest.raises(EntityMappingError):
-            mapper.to_row(object())  # type: ignore[arg-type]
+# ==============================================================================
+# GROUP 4: Error Handling & Validation Failures
+# Note: EntityMappingError guards and unknown polymorphic discriminators (RARE-04).
+# ==============================================================================
 
-    for single_mapper in (
-        ImmigrationManifestRecordMapper(),
-        NaturalizationRecordMapper(),
-        BountyLandWarrantRecordMapper(),
-        MilitaryAwardRecordMapper(),
-    ):
-        with pytest.raises(EntityMappingError, match="Missing or invalid 'payload_json'"):
-            single_mapper.from_row({"payload_json": ""})
-        with pytest.raises(EntityMappingError, match="Failed to hydrate"):
-            single_mapper.from_row({"payload_json": "{bad-json"})
 
-    for poly_mapper in (
-        MilitaryDraftRecordMapper(),
-        MilitaryServiceRecordMapper(),
-        MilitaryPensionRecordMapper(),
-        MilitaryCasualtyRecordMapper(),
-    ):
-        with pytest.raises(EntityMappingError, match="Unknown .* record_class"):
-            poly_mapper.from_row({"record_class": "UnknownClass", "payload_json": "{}"})
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "mapper_cls",
+    [
+        ImmigrationManifestRecordMapper,
+        NaturalizationRecordMapper,
+        MilitaryDraftRecordMapper,
+        MilitaryServiceRecordMapper,
+        MilitaryPensionRecordMapper,
+        BountyLandWarrantRecordMapper,
+        MilitaryCasualtyRecordMapper,
+        MilitaryAwardRecordMapper,
+    ],
+    ids=lambda cls: cls.__name__,
+)
+def test_immigration_military_to_row_invalid_entity_raises_error(
+    mapper_cls: Callable[[], BaseRowMapper[Any]],
+) -> None:
+    """Verify invalid entities passed to to_row raise EntityMappingError."""
+    with pytest.raises(EntityMappingError):
+        mapper_cls().to_row(object())
 
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "mapper_cls",
+    [
+        ImmigrationManifestRecordMapper,
+        NaturalizationRecordMapper,
+        BountyLandWarrantRecordMapper,
+        MilitaryAwardRecordMapper,
+    ],
+    ids=lambda cls: cls.__name__,
+)
+def test_immigration_military_single_mappers_from_row_errors(
+    mapper_cls: Callable[[], BaseRowMapper[Any]],
+) -> None:
+    """Verify empty or corrupt payload_json raises EntityMappingError on single mappers."""
+    mapper = mapper_cls()
+    with pytest.raises(EntityMappingError, match="Missing or invalid 'payload_json'"):
+        mapper.from_row({"payload_json": ""})
+    with pytest.raises(EntityMappingError, match="Failed to hydrate"):
+        mapper.from_row({"payload_json": "{bad-json"})
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    "mapper_cls",
+    [
+        MilitaryDraftRecordMapper,
+        MilitaryServiceRecordMapper,
+        MilitaryPensionRecordMapper,
+        MilitaryCasualtyRecordMapper,
+    ],
+    ids=lambda cls: cls.__name__,
+)
+def test_military_polymorphic_mappers_unknown_discriminator_raises_error(
+    mapper_cls: Callable[[], BaseRowMapper[Any]],
+) -> None:
+    """Verify unknown or missing record_class raises EntityMappingError (RARE-04)."""
+    poly_mapper = mapper_cls()
+    with pytest.raises(EntityMappingError, match="Unknown .* record_class"):
+        poly_mapper.from_row({"record_class": "UnknownClass", "payload_json": "{}"})
+    with pytest.raises(EntityMappingError, match="Unknown .* record_class"):
+        poly_mapper.from_row({"payload_json": "{}"})
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_military_draft_mapper_payload_and_helper_errors() -> None:
+    """Verify None/corrupt payload_json on MilitaryDraftRecordMapper and _hydrate_polymorphic_record."""
     with pytest.raises(EntityMappingError, match="Missing or invalid 'payload_json'"):
         MilitaryDraftRecordMapper().from_row(
             {"record_class": "WwiDraftCardRecord", "payload_json": None}
@@ -344,10 +427,7 @@ def test_immigration_and_military_mapper_error_branches() -> None:
 
     with pytest.raises(EntityMappingError, match="Failed to hydrate military draft"):
         MilitaryDraftRecordMapper().from_row(
-            {
-                "record_class": "WwiDraftCardRecord",
-                "payload_json": "{bad-json",
-            }
+            {"record_class": "WwiDraftCardRecord", "payload_json": "{bad-json"}
         )
 
     with pytest.raises(EntityMappingError):

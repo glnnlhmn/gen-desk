@@ -17,8 +17,13 @@ from gda.core.enums.vital import UnionType
 from gda.db.exceptions import EntityMappingError
 from gda.db.mapper.base import (
     BaseRowMapper,
+    _date_sort,
     _deserialize_notes,
     _deserialize_tombstone,
+    _load_json_list,
+    _opt_json_dump,
+    _opt_val,
+    _serialize_entity_envelope,
 )
 from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import FamilyID, IndividualID
@@ -29,7 +34,7 @@ from gda.model.base.name import NamePerson
 from gda.model.entity.family import Family
 from gda.model.entity.individual import Individual
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
 
 __all__ = [
     "FamilyRowMapper",
@@ -46,8 +51,6 @@ class IndividualRowMapper(BaseRowMapper[Individual]):
 
     def to_row(self, entity: Individual) -> dict[str, Any]:
         """Project Individual entity into individuals table row parameters."""
-        birth_sort: str | None = entity.birth_date.date.value if entity.birth_date else None
-        death_sort: str | None = entity.death_date.date.value if entity.death_date else None
         return {
             "id": entity.id.value,
             "canonical_urn": entity.canonical_urn,
@@ -65,48 +68,20 @@ class IndividualRowMapper(BaseRowMapper[Individual]):
             "gender": entity.gender.value,
             "is_deceased": 1 if entity.is_deceased else 0,
             "birth_year": entity.birth_year,
-            "birth_date_sort": birth_sort,
-            "birth_date_json": (
-                json.dumps(entity.birth_date.to_dict(), ensure_ascii=False)
-                if entity.birth_date
-                else None
-            ),
+            "birth_date_sort": _date_sort(entity.birth_date),
+            "birth_date_json": _opt_json_dump(entity.birth_date),
             "death_year": entity.death_year,
-            "death_date_sort": death_sort,
-            "death_date_json": (
-                json.dumps(entity.death_date.to_dict(), ensure_ascii=False)
-                if entity.death_date
-                else None
-            ),
-            "birth_place_id": (entity.birth_place_id.value if entity.birth_place_id else None),
-            "death_place_id": (entity.death_place_id.value if entity.death_place_id else None),
-            "is_deprecated": 1 if entity.tombstone.is_deprecated else 0,
-            "deprecated_at": (
-                entity.tombstone.deprecated_at.value if entity.tombstone.deprecated_at else None
-            ),
-            "superseded_by": (
-                entity.tombstone.superseded_by.value if entity.tombstone.superseded_by else None
-            ),
-            "notes_json": json.dumps([n.to_dict() for n in entity.notes], ensure_ascii=False),
-            "created_at": entity.audit.created_at.value,
-            "updated_at": entity.audit.updated_at.value,
+            "death_date_sort": _date_sort(entity.death_date),
+            "death_date_json": _opt_json_dump(entity.death_date),
+            "birth_place_id": _opt_val(entity.birth_place_id),
+            "death_place_id": _opt_val(entity.death_place_id),
+            **_serialize_entity_envelope(entity),
         }
 
     def from_row(self, row: sqlite3.Row | dict[str, Any]) -> Individual:
         """Hydrate Individual entity from individuals table row."""
         try:
             data = dict(row)
-            tombstone = _deserialize_tombstone(data, IndividualID)
-            notes_list = _deserialize_notes(data.get("notes_json"))
-
-            married = (
-                json.loads(data["married_names_json"]) if data.get("married_names_json") else []
-            )
-            aliases = json.loads(data["aliases_json"]) if data.get("aliases_json") else []
-            alt_spellings = (
-                json.loads(data["alt_spellings_json"]) if data.get("alt_spellings_json") else []
-            )
-
             name_obj = NamePerson(
                 raw=data["raw_name"],
                 canonical=data["canonical_name"],
@@ -115,12 +90,11 @@ class IndividualRowMapper(BaseRowMapper[Individual]):
                 middle=data.get("middle_name"),
                 surname=data.get("surname"),
                 suffix=data.get("suffix"),
-                married=married,
-                aliases=aliases,
-                alt_spellings=alt_spellings,
+                married=_load_json_list(data.get("married_names_json")),
+                aliases=_load_json_list(data.get("aliases_json")),
+                alt_spellings=_load_json_list(data.get("alt_spellings_json")),
                 comment=data.get("name_comment"),
             )
-
             b_date = (
                 EventDate.from_dict(json.loads(data["birth_date_json"]))
                 if data.get("birth_date_json")
@@ -131,7 +105,6 @@ class IndividualRowMapper(BaseRowMapper[Individual]):
                 if data.get("death_date_json")
                 else None
             )
-
             return Individual.create(
                 individual_id=IndividualID(data["id"]),
                 name=name_obj,
@@ -146,8 +119,8 @@ class IndividualRowMapper(BaseRowMapper[Individual]):
                     created_at=IsoTimestamp(data["created_at"]),
                     updated_at=IsoTimestamp(data["updated_at"]),
                 ),
-                tombstone=tombstone,
-                notes=notes_list,
+                tombstone=_deserialize_tombstone(data, IndividualID),
+                notes=_deserialize_notes(data.get("notes_json")),
             )
         except Exception as err:
             raise EntityMappingError(
@@ -170,42 +143,20 @@ class FamilyRowMapper(BaseRowMapper[Family]):
             "id": entity.id.value,
             "canonical_urn": entity.canonical_urn,
             "union_type": entity.union.union_type.value,
-            "dissolution_type": (
-                entity.union.dissolution_type.value if entity.union.dissolution_type else None
-            ),
-            "start_date_json": (
-                json.dumps(u_period.start_date.to_dict(), ensure_ascii=False)
-                if u_period and u_period.start_date
-                else None
-            ),
-            "end_date_json": (
-                json.dumps(u_period.end_date.to_dict(), ensure_ascii=False)
-                if u_period and u_period.end_date
-                else None
-            ),
+            "dissolution_type": _opt_val(entity.union.dissolution_type),
+            "start_date_json": _opt_json_dump(u_period.start_date if u_period else None),
+            "end_date_json": _opt_json_dump(u_period.end_date if u_period else None),
             "partner_ids_json": json.dumps(
                 [p.value for p in entity.partner_ids], ensure_ascii=False
             ),
             "children_json": json.dumps([c.to_dict() for c in entity.children], ensure_ascii=False),
-            "is_deprecated": 1 if entity.tombstone.is_deprecated else 0,
-            "deprecated_at": (
-                entity.tombstone.deprecated_at.value if entity.tombstone.deprecated_at else None
-            ),
-            "superseded_by": (
-                entity.tombstone.superseded_by.value if entity.tombstone.superseded_by else None
-            ),
-            "notes_json": json.dumps([n.to_dict() for n in entity.notes], ensure_ascii=False),
-            "created_at": entity.audit.created_at.value,
-            "updated_at": entity.audit.updated_at.value,
+            **_serialize_entity_envelope(entity),
         }
 
     def from_row(self, row: sqlite3.Row | dict[str, Any]) -> Family:
         """Hydrate Family entity from families table row."""
         try:
             data = dict(row)
-            tombstone = _deserialize_tombstone(data, FamilyID)
-            notes_list = _deserialize_notes(data.get("notes_json"))
-
             start_date = (
                 EventDate.from_dict(json.loads(data["start_date_json"]))
                 if data.get("start_date_json")
@@ -221,31 +172,28 @@ class FamilyRowMapper(BaseRowMapper[Family]):
                 if start_date is not None or end_date is not None
                 else None
             )
-
             union_obj = FamilyUnion.create(
                 union_type=data.get("union_type", UnionType.UNKNOWN),
                 dissolution_type=data.get("dissolution_type"),
                 period=period,
             )
-
-            partner_ids = (
-                json.loads(data["partner_ids_json"]) if data.get("partner_ids_json") else []
-            )
-            children_raw = json.loads(data["children_json"]) if data.get("children_json") else []
-            children_objs = [ChildLink.from_dict(c) for c in children_raw if isinstance(c, dict)]
-
+            children_objs = [
+                ChildLink.from_dict(c)
+                for c in _load_json_list(data.get("children_json"))
+                if isinstance(c, dict)
+            ]
             return Family.create(
                 family_id=FamilyID(data["id"]),
                 canonical_urn=data["canonical_urn"],
                 union=union_obj,
-                partner_ids=partner_ids,
+                partner_ids=_load_json_list(data.get("partner_ids_json")),
                 children=children_objs,
                 audit=AuditStamp(
                     created_at=IsoTimestamp(data["created_at"]),
                     updated_at=IsoTimestamp(data["updated_at"]),
                 ),
-                tombstone=tombstone,
-                notes=notes_list,
+                tombstone=_deserialize_tombstone(data, FamilyID),
+                notes=_deserialize_notes(data.get("notes_json")),
             )
         except Exception as err:
             raise EntityMappingError(

@@ -4,7 +4,8 @@ Bidirectional SQLite row mappers for Location and Site place entities.
 
 Operational Role:
     Translates Location and Site domain models to and from flattened analytical
-    rows in the locations and sites tables.
+    rows in the locations and sites tables using shared envelope and coordinate
+    serialization helpers from gda.db.mapper.base.
 """
 
 from __future__ import annotations
@@ -18,28 +19,59 @@ from gda.core.enums.site import SiteType
 from gda.db.exceptions import EntityMappingError
 from gda.db.mapper.base import (
     BaseRowMapper,
+    _deserialize_coordinates,
     _deserialize_name_thing,
     _deserialize_notes,
     _deserialize_tombstone,
     _extract_id_str,
+    _load_json_list,
+    _opt_json_dump,
+    _opt_val,
+    _serialize_coordinates,
+    _serialize_entity_envelope,
     _serialize_name_thing,
 )
 from gda.model.atom.date import IsoTimestamp
-from gda.model.atom.geo import Latitude, Longitude
 from gda.model.atom.id import LocationID, SiteID
 from gda.model.base.address import Address
 from gda.model.base.audit import AuditStamp
 from gda.model.base.date import TimePeriod
-from gda.model.base.geo import Coordinates
 from gda.model.entity.location import Location
 from gda.model.entity.site import Site
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
 
 __all__ = [
     "LocationRowMapper",
     "SiteRowMapper",
 ]
+
+
+def _serialize_address(addr: Address | None) -> dict[str, Any]:
+    """Flatten an optional Site Address into prefixed SQLite columns."""
+    addr_coords = addr.coordinates if addr else None
+    return {
+        "address_line_1": addr.address_line_1 if addr else None,
+        "address_line_2": addr.address_line_2 if addr else None,
+        "address_city": addr.city if addr else None,
+        "address_state": addr.state if addr else None,
+        "address_postal_code": addr.postal_code if addr else None,
+        **_serialize_coordinates(addr_coords, prefix="address_"),
+    }
+
+
+def _deserialize_address(data: dict[str, Any]) -> Address | None:
+    """Reconstruct an optional Site Address from prefixed SQLite columns."""
+    if not data.get("address_line_1"):
+        return None
+    return Address(
+        address_line_1=data["address_line_1"],
+        address_line_2=data.get("address_line_2"),
+        city=data.get("address_city"),
+        state=data.get("address_state"),
+        postal_code=data.get("address_postal_code"),
+        coordinates=_deserialize_coordinates(data, prefix="address_"),
+    )
 
 
 class LocationRowMapper(BaseRowMapper[Location]):
@@ -56,30 +88,18 @@ class LocationRowMapper(BaseRowMapper[Location]):
             "canonical_urn": entity.canonical_urn,
             **_serialize_name_thing(entity.name),
             "category": entity.category.value,
-            "parent_id": entity.parent_id.value if entity.parent_id else None,
+            "parent_id": _opt_val(entity.parent_id),
             "is_primary_local_authority": 1 if entity.is_primary_local_authority else 0,
             "is_unincorporated": 1 if entity.is_unincorporated else 0,
-            "latitude": (entity.coordinates.latitude.value if entity.coordinates else None),
-            "longitude": (entity.coordinates.longitude.value if entity.coordinates else None),
-            "period_json": (
-                json.dumps(entity.period.to_dict(), ensure_ascii=False) if entity.period else None
-            ),
+            **_serialize_coordinates(entity.coordinates),
+            "period_json": _opt_json_dump(entity.period),
             "predecessor_ids_json": json.dumps(
                 [p.value for p in entity.predecessor_ids], ensure_ascii=False
             ),
             "successor_ids_json": json.dumps(
                 [s.value for s in entity.successor_ids], ensure_ascii=False
             ),
-            "is_deprecated": 1 if entity.tombstone.is_deprecated else 0,
-            "deprecated_at": (
-                entity.tombstone.deprecated_at.value if entity.tombstone.deprecated_at else None
-            ),
-            "superseded_by": (
-                entity.tombstone.superseded_by.value if entity.tombstone.superseded_by else None
-            ),
-            "notes_json": json.dumps([n.to_dict() for n in entity.notes], ensure_ascii=False),
-            "created_at": entity.audit.created_at.value,
-            "updated_at": entity.audit.updated_at.value,
+            **_serialize_entity_envelope(entity),
         }
 
     def from_row(self, row: sqlite3.Row | dict[str, Any]) -> Location:
@@ -87,46 +107,29 @@ class LocationRowMapper(BaseRowMapper[Location]):
         try:
             data = dict(row)
             pid_str = _extract_id_str(data.get("parent_id"))
-            tombstone = _deserialize_tombstone(data, LocationID)
-            notes_list = _deserialize_notes(data.get("notes_json"))
-            name_obj = _deserialize_name_thing(data)
-
-            coords_obj = (
-                Coordinates(
-                    latitude=Latitude(float(data["latitude"])),
-                    longitude=Longitude(float(data["longitude"])),
-                )
-                if data.get("latitude") is not None and data.get("longitude") is not None
-                else None
-            )
             period_obj = (
                 TimePeriod.from_dict(json.loads(data["period_json"]))
                 if data.get("period_json")
                 else None
             )
-            preds = (
-                json.loads(data["predecessor_ids_json"]) if data.get("predecessor_ids_json") else []
-            )
-            succs = json.loads(data["successor_ids_json"]) if data.get("successor_ids_json") else []
-
             return Location.create(
                 location_id=LocationID(data["id"]),
-                name=name_obj,
+                name=_deserialize_name_thing(data),
                 category=JurisdictionCategory(data["category"]),
                 canonical_urn=data["canonical_urn"],
                 audit=AuditStamp(
                     created_at=IsoTimestamp(data["created_at"]),
                     updated_at=IsoTimestamp(data["updated_at"]),
                 ),
-                tombstone=tombstone,
-                notes=notes_list,
+                tombstone=_deserialize_tombstone(data, LocationID),
+                notes=_deserialize_notes(data.get("notes_json")),
                 parent_id=LocationID(pid_str) if pid_str else None,
-                predecessor_ids=preds,
-                successor_ids=succs,
+                predecessor_ids=_load_json_list(data.get("predecessor_ids_json")),
+                successor_ids=_load_json_list(data.get("successor_ids_json")),
                 is_primary_local_authority=bool(data.get("is_primary_local_authority", 0)),
                 is_unincorporated=bool(data.get("is_unincorporated", 0)),
                 period=period_obj,
-                coordinates=coords_obj,
+                coordinates=_deserialize_coordinates(data),
             )
         except Exception as err:
             raise EntityMappingError(
@@ -144,8 +147,6 @@ class SiteRowMapper(BaseRowMapper[Site]):
 
     def to_row(self, entity: Site) -> dict[str, Any]:
         """Project Site entity into sites table row parameters."""
-        addr = entity.address
-        addr_coords = addr.coordinates if addr else None
         return {
             "id": entity.id.value,
             "canonical_urn": entity.canonical_urn,
@@ -153,88 +154,37 @@ class SiteRowMapper(BaseRowMapper[Site]):
             "category": entity.category.value,
             "location_id": entity.location_id.value,
             "is_active": 1 if entity.is_active else 0,
-            "address_line_1": addr.address_line_1 if addr else None,
-            "address_line_2": addr.address_line_2 if addr else None,
-            "address_city": addr.city if addr else None,
-            "address_state": addr.state if addr else None,
-            "address_postal_code": addr.postal_code if addr else None,
-            "address_latitude": addr_coords.latitude.value if addr_coords else None,
-            "address_longitude": addr_coords.longitude.value if addr_coords else None,
-            "latitude": (entity.coordinates.latitude.value if entity.coordinates else None),
-            "longitude": (entity.coordinates.longitude.value if entity.coordinates else None),
-            "period_json": (
-                json.dumps(entity.period.to_dict(), ensure_ascii=False) if entity.period else None
-            ),
-            "is_deprecated": 1 if entity.tombstone.is_deprecated else 0,
-            "deprecated_at": (
-                entity.tombstone.deprecated_at.value if entity.tombstone.deprecated_at else None
-            ),
-            "superseded_by": (
-                entity.tombstone.superseded_by.value if entity.tombstone.superseded_by else None
-            ),
-            "notes_json": json.dumps([n.to_dict() for n in entity.notes], ensure_ascii=False),
-            "created_at": entity.audit.created_at.value,
-            "updated_at": entity.audit.updated_at.value,
+            **_serialize_address(entity.address),
+            **_serialize_coordinates(entity.coordinates),
+            "period_json": _opt_json_dump(entity.period),
+            **_serialize_entity_envelope(entity),
         }
 
     def from_row(self, row: sqlite3.Row | dict[str, Any]) -> Site:
         """Hydrate Site entity from sites table row."""
         try:
             data = dict(row)
-            tombstone = _deserialize_tombstone(data, SiteID)
-            notes_list = _deserialize_notes(data.get("notes_json"))
-            name_obj = _deserialize_name_thing(data)
-
-            addr_obj: Address | None = None
-            if data.get("address_line_1"):
-                addr_coords = (
-                    Coordinates(
-                        latitude=Latitude(float(data["address_latitude"])),
-                        longitude=Longitude(float(data["address_longitude"])),
-                    )
-                    if data.get("address_latitude") is not None
-                    and data.get("address_longitude") is not None
-                    else None
-                )
-                addr_obj = Address(
-                    address_line_1=data["address_line_1"],
-                    address_line_2=data.get("address_line_2"),
-                    city=data.get("address_city"),
-                    state=data.get("address_state"),
-                    postal_code=data.get("address_postal_code"),
-                    coordinates=addr_coords,
-                )
-
-            coords_obj = (
-                Coordinates(
-                    latitude=Latitude(float(data["latitude"])),
-                    longitude=Longitude(float(data["longitude"])),
-                )
-                if data.get("latitude") is not None and data.get("longitude") is not None
-                else None
-            )
             period_obj = (
                 TimePeriod.from_dict(json.loads(data["period_json"]))
                 if data.get("period_json")
                 else None
             )
-
             return Site.create(
                 site_id=SiteID(data["id"]),
-                name=name_obj,
+                name=_deserialize_name_thing(data),
                 category=SiteType(data["category"]),
                 canonical_urn=data["canonical_urn"],
                 location_id=LocationID(data["location_id"]),
                 is_active=bool(data.get("is_active", 1)),
-                address=addr_obj,
-                coordinates=coords_obj,
+                address=_deserialize_address(data),
+                coordinates=_deserialize_coordinates(data),
                 period=period_obj,
                 audit=AuditStamp(
                     created_at=IsoTimestamp(data["created_at"]),
                     updated_at=IsoTimestamp(data["updated_at"]),
                 ),
-                tombstone=tombstone,
-                notes=notes_list,
+                tombstone=_deserialize_tombstone(data, SiteID),
+                notes=_deserialize_notes(data.get("notes_json")),
             )
         except Exception as err:
             raise EntityMappingError(
