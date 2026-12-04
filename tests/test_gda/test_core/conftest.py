@@ -4,9 +4,9 @@ Shared pytest fixtures and synthetic baselines for gda.core test suites.
 
 Operational Role:
     Provides centralized, in-memory fixture factories and synthetic entities
-    organized by core subsystem: configuration (config.py), logging and error
-    payloads (logging.py, errors.py), and runtime introspection entities
-    (introspectable.py).
+    organized by core subsystem: configuration file factory (config.py),
+    logging and error payloads (logging.py, errors.py), and runtime
+    introspection entities (introspectable.py).
 """
 
 from __future__ import annotations
@@ -18,12 +18,11 @@ from typing import Any
 
 import pytest
 
-from gda.core.config import AppConfig, DatabaseConfig, LoggingConfig
 from gda.core.errors import GenealogyDeskError
 from gda.core.introspectable import IntrospectableMixin
 from gda.core.logging import GDALogger
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "EmptyEntity",
@@ -37,64 +36,17 @@ __all__ = [
     "make_toml_file",
     "method_only_cls",
     "property_only_cls",
-    "sample_app_config",
-    "sample_database_config",
     "sample_entity",
     "sample_entity_cls",
     "sample_genealogy_desk_error",
-    "sample_log_record",
-    "sample_logging_config",
-    "sample_valid_toml_content",
     "undocumented_entity_cls",
 ]
 
 
 # ==============================================================================
 # SECTION 1: CONFIGURATION FIXTURES (config.py)
-# Note: Immutable TOML baselines, config models, and hermetic TOML file factory.
+# Note: Hermetic TOML file factory anchored to tmp_path.
 # ==============================================================================
-
-
-@pytest.fixture(scope="session")
-def sample_valid_toml_content() -> str:
-    """Return canonical TOML configuration text."""
-    return """
-app_name = "Custom Archive"
-environment = "staging"
-debug = true
-
-[database]
-db_path = "data/custom.db"
-busy_timeout = 8000
-
-[logging]
-level = "WARNING"
-log_to_console = false
-log_to_file = true
-log_file_path = "runtime/custom.log"
-"""
-
-
-@pytest.fixture
-def sample_database_config() -> DatabaseConfig:
-    """Return a default DatabaseConfig instance."""
-    return DatabaseConfig()
-
-
-@pytest.fixture
-def sample_logging_config() -> LoggingConfig:
-    """Return an in-memory LoggingConfig instance with disk/console output off."""
-    return LoggingConfig(
-        level="DEBUG",
-        log_to_console=False,
-        log_to_file=False,
-    )
-
-
-@pytest.fixture
-def sample_app_config(gda_sandbox_dir: Path) -> AppConfig:
-    """Return an AppConfig instance anchored to the hermetic gda_sandbox_dir."""
-    return AppConfig(root_path=gda_sandbox_dir)
 
 
 @pytest.fixture
@@ -112,22 +64,8 @@ def make_toml_file(tmp_path: Path) -> Callable[[str, str], Path]:
 
 # ==============================================================================
 # SECTION 2: LOGGING & ERROR FIXTURES (logging.py, errors.py)
-# Note: Baseline LogRecord, customizable LogRecord factory, and canonical error.
+# Note: Customizable LogRecord factory and canonical GenealogyDeskError fixture.
 # ==============================================================================
-
-
-@pytest.fixture
-def sample_log_record() -> logging.LogRecord:
-    """Return a baseline standard library LogRecord instance."""
-    return logging.LogRecord(
-        name="gda.core.test",
-        level=logging.INFO,
-        pathname=__file__,
-        lineno=100,
-        msg="Transaction committed",
-        args=(),
-        exc_info=None,
-    )
 
 
 @pytest.fixture

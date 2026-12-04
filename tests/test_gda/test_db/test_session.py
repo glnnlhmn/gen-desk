@@ -30,7 +30,7 @@ from gda.db.exceptions import (
 )
 from gda.db.session import DatabaseSessionManager
 
-__version__ = "1.0.0+build.12"
+__version__ = "1.0.0+build.14"
 
 
 # ==============================================================================
@@ -375,8 +375,8 @@ def test_session_manager_check_integrity_and_backup_to(
     with patch.object(disk_session, "get_connection") as mock_get:
         mock_get.return_value.__enter__.return_value = mock_conn
         ok_corrupt, corrupt_issues = disk_session.check_integrity()
-    assert ok_corrupt is False
-    assert corrupt_issues == ["Integrity check: corrupt page 2"]
+        assert ok_corrupt is False
+        assert corrupt_issues == ["Integrity check: corrupt page 2"]
 
     # Backup error handling: directory prep failure and dst_conn open failure
     with patch("gda.db.session.AtomicWriter.ensure_directory", side_effect=OSError("no perms")):
@@ -391,8 +391,8 @@ def test_session_manager_check_integrity_and_backup_to(
         call_count += 1
         if call_count == 2:
             raise sqlite3.OperationalError("disk full")
-        conn: sqlite3.Connection = real_connect(database, *args, **kwargs)
-        return conn
+        dst_conn: sqlite3.Connection = real_connect(database, *args, **kwargs)
+        return dst_conn
 
     with patch("sqlite3.connect", side_effect=_fail_on_dst_connect):
         with pytest.raises(DatabaseOperationalError, match="disk full"):

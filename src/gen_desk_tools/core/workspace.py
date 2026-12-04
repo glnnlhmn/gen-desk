@@ -22,7 +22,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "MANDATORY_EXCLUSIONS",
@@ -145,6 +145,7 @@ def iter_workspace_files(
     file, returns (target,) if it matches suffixes (or suffixes is None).
 
     Args:
+        target: Directory or single file path to scan.
         suffixes: Optional tuple of allowed file suffixes (e.g., (".py",)).
         exclusions: Directory or path component names to skip during traversal.
     """
@@ -176,6 +177,9 @@ def resolve_report_path(
     otherwise reads workspace.reports_dir from cfg (defaulting to "reports").
 
     Args:
+        root: Resolved workspace root directory.
+        cfg: Loaded GenDesk Tools configuration mapping.
+        filename: Output report filename.
         override_dir: Optional directory override bypassing cfg["workspace"]["reports_dir"].
         create_dir: When True, creates the destination directory if it does not exist.
     """

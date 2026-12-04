@@ -27,7 +27,7 @@ from pathlib import Path
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 __all__ = [
     "BUILTIN_PYTEST_MARKERS",
@@ -361,8 +361,8 @@ def _tally_test_functions(
             unmarked += 1
         for mark in custom_markers:
             file_counts[mark] += 1
-            if mark not in valid_markers:
-                unregistered.add(mark)
+        if mark not in valid_markers:
+            unregistered.add(mark)
 
         arg_names = [a.arg for a in func_node.args.args if a.arg not in IGNORED_PARAMS]
         for fix_name in (*arg_names, *use_fix):
@@ -476,6 +476,8 @@ def analyze_pytest_suite(
     """Analyze conftest.py fixture hierarchies, reuse counts, and marker hygiene.
 
     Args:
+        workspace_root: Resolved root directory of the repository.
+        batches: Scoped batch definitions specifying test paths to analyze.
         registered_markers: Allowed marker names from pyproject.toml; defaults
             to DEFAULT_REGISTERED_MARKERS when empty.
         progress: Optional reporter receiving per-file AST progress updates.

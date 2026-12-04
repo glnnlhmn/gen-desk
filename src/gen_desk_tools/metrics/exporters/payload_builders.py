@@ -26,7 +26,7 @@ from gen_desk_tools.metrics.collectors.pytest_analyzer import PytestSuiteAnalysi
 from gen_desk_tools.metrics.collectors.radon_collector import BatchRadonRollup, FileRadonMetrics
 from gen_desk_tools.metrics.collectors.ruff_collector import RuffDiagnostic
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "TAB_NAMES",
@@ -442,23 +442,28 @@ def _build_pytest_rows(
     fixture_rows: list[list[Any]] = [list(_FIXTURE_HEADER)]
     sorted_fixtures = sorted(
         suite_analysis.fixtures,
-        key=lambda fx: (not fx.is_unused, not fx.is_shadowed, fx.conftest_path, fx.lineno),
+        key=lambda item: (
+            not item.is_unused,
+            not item.is_shadowed,
+            item.conftest_path,
+            item.lineno,
+        ),
     )
-    for fx in sorted_fixtures:
+    for fixture_rec in sorted_fixtures:
         fixture_rows.append(
             [
-                fx.conftest_path,
-                fx.scope_dir,
-                fx.name,
-                fx.lineno,
-                fx.fixture_scope,
-                "YES" if fx.autouse else "NO",
-                "YES" if fx.parameterized else "NO",
-                fx.reuse_count,
-                fx.consumer_file_count,
-                "YES" if fx.is_unused else "NO",
-                "YES" if fx.is_shadowed else "NO",
-                ", ".join(fx.shadowed_by),
+                fixture_rec.conftest_path,
+                fixture_rec.scope_dir,
+                fixture_rec.name,
+                fixture_rec.lineno,
+                fixture_rec.fixture_scope,
+                "YES" if fixture_rec.autouse else "NO",
+                "YES" if fixture_rec.parameterized else "NO",
+                fixture_rec.reuse_count,
+                fixture_rec.consumer_file_count,
+                "YES" if fixture_rec.is_unused else "NO",
+                "YES" if fixture_rec.is_shadowed else "NO",
+                ", ".join(fixture_rec.shadowed_by),
             ]
         )
     return marker_rows, fixture_rows
@@ -520,18 +525,23 @@ def _build_hygiene_and_import_rows(
     import_rows: list[list[Any]] = [list(_IMPORT_HEADER)]
     sorted_edges = sorted(
         import_edges,
-        key=lambda e: (not e.boundary_violation, e.batch_id, e.source_module, e.imported_module),
+        key=lambda item: (
+            not item.boundary_violation,
+            item.batch_id,
+            item.source_module,
+            item.imported_module,
+        ),
     )
-    for e in sorted_edges:
+    for edge in sorted_edges:
         import_rows.append(
             [
-                e.batch_id,
-                e.source_module,
-                e.imported_module,
-                e.source_layer,
-                e.target_layer,
-                "YES" if e.boundary_violation else "NO",
-                e.violation_reason,
+                edge.batch_id,
+                edge.source_module,
+                edge.imported_module,
+                edge.source_layer,
+                edge.target_layer,
+                "YES" if edge.boundary_violation else "NO",
+                edge.violation_reason,
             ]
         )
     return hygiene_rows, import_rows

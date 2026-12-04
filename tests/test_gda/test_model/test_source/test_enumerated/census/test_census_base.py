@@ -31,7 +31,7 @@ from gda.model.source.enumerated.census.population import (
     PopulationSchedule1900_1910,
 )
 
-__version__ = "1.0.0+build.10"
+__version__ = "1.0.0+build.11"
 
 _ST_TRIMMED_TEXT = st.text(
     alphabet=st.characters(blacklist_categories=("Cc", "Cs")),
@@ -63,7 +63,7 @@ def test_census_line_entry_dual_lookup_replace_flatten_and_roundtrip(
         entry_urn=row1_urn,
         entry_id=row1_guid,
         line_number=1,
-        name_verbatim="  Glenn D. Leman  ",
+        name_verbatim=" Glenn D. Leman ",
         individual_id=IndividualID("IND-000001"),
         age_raw="35",
         sex_raw="M",
@@ -93,8 +93,8 @@ def test_census_line_entry_dual_lookup_replace_flatten_and_roundtrip(
         audit=valid_audit,
         enumeration_year=HistoricalYear(1880),
         jurisdiction_raw="Concord, Merrimack County, NH",
-        state="  New Hampshire  ",
-        county="  Merrimack  ",
+        state=" New Hampshire ",
+        county=" Merrimack ",
         township_or_ward="Concord Ward 4",
         supervisor_district="1",
         enumeration_district="178",
@@ -217,10 +217,10 @@ def test_census_schedule_evolve_and_polymorphic_entry_resolution(
     assert restored_1910 == pop1910
     assert isinstance(restored_1910.entries[0], Population1900_1910Entry)
 
-    class _ParameterizedMixin[TParam]:
+    class _ParameterizedMixin:
         pass
 
-    class _MixedSchedule(_ParameterizedMixin[int], CensusScheduleRecord[CensusLineEntry]):
+    class _MixedSchedule(_ParameterizedMixin, CensusScheduleRecord[CensusLineEntry]):
         pass
 
     class _GenericChild[TEntry: CensusLineEntry](CensusScheduleRecord[TEntry]):
@@ -243,7 +243,7 @@ def test_census_line_entry_hypothesis_roundtrip_and_whitespace_idempotence(
     entry = CensusLineEntry(
         entry_urn=CensusUrn("URN:CENSUS:1880:NH_MERRIMACK:ED178_S12A_L01"),
         line_number=line_number,
-        name_verbatim=f"  {name_verbatim}  ",
+        name_verbatim=f" {name_verbatim} ",
     )
     assert entry.name_verbatim == name_verbatim
     assert CensusLineEntry.from_json(entry.to_json()) == entry
@@ -401,7 +401,7 @@ def test_census_line_entry_validation_and_serde_errors() -> None:
         CensusLineEntry(
             entry_urn=CensusUrn("URN:CENSUS:1880:NH_MERRIMACK:ED178_S12A_L09"),
             line_number=9,
-            name_verbatim="   ",
+            name_verbatim=" ",
         )
 
     with pytest.raises(ModelFormatError, match="CensusLineEntry payload must be a dictionary"):
@@ -419,8 +419,8 @@ def test_census_line_entry_validation_and_serde_errors() -> None:
         ({"record_category": SourceRecordCategory.TAX}, "requires category 'CENSUS'"),
         ({"record_type": SourceRecordType.REAL_ESTATE_TAX}, "requires record_type in"),
         ({"source_urn": SourceURN("URN:SRC:1880:NH_MERRIMACK:DOC_01")}, "must be a CensusUrn"),
-        ({"state": "   "}, "'state' cannot be empty"),
-        ({"county": "   "}, "'county' cannot be empty"),
+        ({"state": " "}, "'state' cannot be empty"),
+        ({"county": " "}, "'county' cannot be empty"),
         ({"sheet_side": "C"}, "'sheet_side' must be one of"),
     ],
     ids=[

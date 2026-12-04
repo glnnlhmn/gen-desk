@@ -37,7 +37,7 @@ from gda.repository.query import (
 )
 from gda.util.text import clean_string
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 __all__ = [
     "BaseSQLiteRepository",
@@ -194,6 +194,7 @@ class BaseSQLiteRepository[TModel, TID](IntrospectableMixin, ABC):
 
     def insert(self, entity: TModel) -> TModel:
         """Strictly insert a new record, raising DuplicateRecordError on conflict."""
+        row_dict: dict[str, Any] = {}
         try:
             row_dict = self._mapper.to_row(entity)
             sql = build_insert_sql(self.table_name, tuple(row_dict.keys()))

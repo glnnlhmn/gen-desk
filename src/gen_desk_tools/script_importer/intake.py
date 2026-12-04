@@ -26,7 +26,7 @@ from gen_desk_tools.core.logging import setup_tool_logger
 from gen_desk_tools.core.workspace import resolve_workspace_root, to_posix_rel
 from gen_desk_tools.script_importer.headers import parse_metadata_header
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 __all__ = [
     "run_intake",
@@ -125,6 +125,10 @@ def run_intake(
     Args:
         force: Bypass interactive overwrite and clean prompts (never bypasses protected backups).
         clean: Prompt to delete unparseable staged files from download/.
+        verbose: Enable verbose console logging output.
+        debug: Enable debug-level diagnostic logging output.
+        root_dir: Optional workspace root override.
+        config_path: Optional explicit TOML configuration file path.
     """
     # --- Resolve Workspace, Config & Logger ---
     try:
@@ -165,7 +169,7 @@ def run_intake(
     if moved_files:
         print("Intake completed successfully. Relocated files:")
         for moved in moved_files:
-            print(f"  -> {moved}")
+            print(f" -> {moved}")
     else:
         print("No files were relocated.")
 

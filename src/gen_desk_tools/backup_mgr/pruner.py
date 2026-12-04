@@ -21,7 +21,7 @@ from typing import Any, NamedTuple
 
 from gen_desk_tools.backup_mgr.engine import parse_backup_filename
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = [
     "PruneCandidate",
@@ -66,7 +66,7 @@ def _evaluate_group_retention(
     candidates: list[PruneCandidate] = []
     seen_paths: set[Path] = set()
 
-    if max_versions > 0 and len(ordered) > max_versions:
+    if len(ordered) > max_versions > 0:
         for path, ts in ordered[max_versions:]:
             seen_paths.add(path)
             candidates.append(

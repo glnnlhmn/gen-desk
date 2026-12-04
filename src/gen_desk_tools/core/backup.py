@@ -27,7 +27,7 @@ from typing import Any
 
 from gen_desk_tools.core.workspace import to_posix_rel
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.0+build.2"
 
 __all__ = [
     "atomic_copy",
@@ -141,6 +141,10 @@ def create_safe_backup(
     Returns None without error when target does not yet exist on disk.
 
     Args:
+        target: File path to back up before mutation.
+        root: Resolved workspace root directory.
+        cfg: Loaded GenDesk Tools configuration dictionary.
+        logger: Optional logger receiving backup or dry-run diagnostics.
         dry_run: Compute and return the planned snapshot path without writing.
         timestamp: Optional UTC timestamp override (YYYYMMDD_HHMMSS) for determinism.
     """
