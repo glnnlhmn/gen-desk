@@ -3,10 +3,9 @@
 Organization persistence, graveyard lifecycle operations, and serialization routines.
 
 Operational Role:
-    Provides collection-level organization persistence routines using
-    OrganizationRowMapper, import/export routines operating on formatted JSON
-    payloads (preserving audit and tombstone state), and safe tombstone/undelete
-    lifecycle operators delegating baseline checks to gda.entity._lifecycle.
+    Provides collection-level organization persistence routines delegating SQLite
+    and JSON pipelines to gda.entity._io, and safe tombstone/undelete lifecycle
+    operators delegating baseline checks to gda.entity._lifecycle.
 """
 
 from __future__ import annotations
@@ -15,10 +14,23 @@ import dataclasses
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from gda.core.dates import utc_now_iso
 from gda.core.enums.orgs import OrganizationCategory
 from gda.core.enums.vital import HistoricNameType
 from gda.entity._base import discard_from_bucket
+from gda.entity._io import (
+    deserialize_entity_notes,
+    export_entity_collection_file,
+    extract_audit_and_tombstone,
+    import_entity_collection_file,
+    load_collection_from_db,
+    save_collection_to_db,
+)
+from gda.entity._io import (
+    parse_optional_event_date as _parse_event_date,
+)
+from gda.entity._io import (
+    parse_optional_time_period as _parse_time_period,
+)
 from gda.entity._lifecycle import (
     can_tombstone_base,
     can_undelete_base,
@@ -29,14 +41,10 @@ from gda.entity.organizations.errors import (
     OrganizationHierarchyError,
     OrganizationValidationError,
 )
-from gda.io.json import GDAJsonIO
-from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import LocationID, OrganizationID, SiteID
 from gda.model.base.audit import AuditStamp
-from gda.model.base.date import EventDate, TimePeriod
+from gda.model.base.date import TimePeriod
 from gda.model.base.name import NameThing
-from gda.model.base.note import Note
-from gda.model.base.tombstone import Tombstone
 from gda.model.entity.organization import Organization
 
 if TYPE_CHECKING:
@@ -45,7 +53,7 @@ if TYPE_CHECKING:
     from gda.entity.organizations.collection import Organizations
     from gda.entity.sites.collection import Sites
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.10"
 
 __all__ = [
     "can_tombstone",
@@ -58,36 +66,12 @@ __all__ = [
     "undelete_organization",
 ]
 
-
-# ==============================================================================
-# 1. TEMPORAL & DESERIALIZATION HELPERS
-# ==============================================================================
-
-
-def _parse_event_date(val: Any) -> EventDate | None:
-    """Resolve an incoming raw value to an EventDate or None."""
-    if val is None or isinstance(val, EventDate):
-        return val
-    if isinstance(val, dict):
-        return EventDate.from_dict(val)
-    return EventDate.create(str(val))
-
-
-def _parse_time_period(raw: Any) -> TimePeriod | None:
-    """Safely deserialize raw dictionary or object representation into a TimePeriod."""
-    if isinstance(raw, TimePeriod):
-        return raw
-    if not isinstance(raw, dict):
-        return None
-    start_obj = _parse_event_date(raw.get("start_date"))
-    end_obj = _parse_event_date(raw.get("end_date"))
-    if start_obj is None and end_obj is None:
-        return None
-    return TimePeriod(start_date=start_obj, end_date=end_obj)
+# Retained for backward-compatible test imports across existing util suites
+_COMPAT_TEMPORAL_PARSERS = (_parse_event_date, _parse_time_period)
 
 
 # ==============================================================================
-# 2. GRAVEYARD LIFECYCLE OPERATORS
+# 1. GRAVEYARD LIFECYCLE OPERATORS
 # ==============================================================================
 
 
@@ -264,7 +248,7 @@ def undelete_organization(
 
 
 # ==============================================================================
-# 3. DATABASE & JSON FILE PERSISTENCE
+# 2. DATABASE & JSON FILE PERSISTENCE
 # ==============================================================================
 
 
@@ -274,21 +258,13 @@ def load_from_db(
 ) -> int:
     """Load all organization records from the SQLite database directly into the collection."""
     from gda.db.mapper import OrganizationRowMapper
-    from gda.db.schema import SchemaManager
-    from gda.db.session import DatabaseSessionManager
 
-    session = session_manager or DatabaseSessionManager()
-    SchemaManager(session_manager=session).init_db()
-    mapper = OrganizationRowMapper()
-    loaded_count = 0
-
-    with session.get_connection() as conn:
-        for row in conn.execute("SELECT * FROM organizations ORDER BY id").fetchall():
-            collection.add(mapper.from_row(row))
-            loaded_count += 1
-
-    collection.mark_clean()
-    return loaded_count
+    return load_collection_from_db(
+        collection,
+        table_name="organizations",
+        mapper=OrganizationRowMapper(),
+        session_manager=session_manager,
+    )
 
 
 def save_to_db(
@@ -297,27 +273,13 @@ def save_to_db(
 ) -> int:
     """Commit collection entities to the SQLite database and mark the collection clean."""
     from gda.db.mapper import OrganizationRowMapper
-    from gda.db.schema import SchemaManager
-    from gda.db.session import DatabaseSessionManager
 
-    session = session_manager or DatabaseSessionManager()
-    SchemaManager(session_manager=session).init_db()
-    mapper = OrganizationRowMapper()
-    written = 0
-
-    with session.transaction() as tx:
-        for entity in collection.iter_all():
-            row_dict = mapper.to_row(entity)
-            columns = ", ".join(row_dict.keys())
-            placeholders = ", ".join(f":{k}" for k in row_dict)
-            tx.execute(
-                f"INSERT OR REPLACE INTO organizations ({columns}) VALUES ({placeholders})",
-                row_dict,
-            )
-            written += 1
-
-    collection.mark_clean()
-    return written
+    return save_collection_to_db(
+        collection,
+        table_name="organizations",
+        mapper=OrganizationRowMapper(),
+        session_manager=session_manager,
+    )
 
 
 def _append_org_historical_variant(name_obj: NameThing, h: dict[str, Any]) -> NameThing:
@@ -351,66 +313,31 @@ def _parse_imported_org_name(item: dict[str, Any]) -> NameThing:
     return name_obj
 
 
-def _parse_imported_org_notes(
-    raw_notes: list[Any],
-    default_audit_dict: dict[str, str],
-) -> list[Note]:
-    """Hydrate embedded Note list from raw JSON organization note items."""
-    embedded_notes: list[Note] = []
-    for n in raw_notes:
-        if isinstance(n, Note):
-            embedded_notes.append(n)
-        elif isinstance(n, dict):
-            note_dict = dict(n)
-            note_dict.setdefault("audit", default_audit_dict)
-            embedded_notes.append(Note.from_dict(note_dict))
-    return embedded_notes
-
-
-def import_file(collection: Organizations, path: Path | str) -> int:
-    """Import organizations from a formatted JSON file, preserving audit and tombstone state."""
-    json_path = Path(path)
-    if not json_path.exists():
-        return 0
-
-    payload = GDAJsonIO.read(json_path)
-    orgs_list = payload.get("organizations", [])
-    now = IsoTimestamp(utc_now_iso())
-    default_audit = AuditStamp(created_at=now, updated_at=now)
-    audit_dict = default_audit.to_dict()
-
-    for item in orgs_list:
-        raw_audit = item.get("audit")
-        raw_tomb = item.get("tombstone")
-        org = Organization.create(
-            org_id=OrganizationID(item["id"]),
-            audit=(
-                AuditStamp.from_dict(raw_audit) if isinstance(raw_audit, dict) else default_audit
-            ),
-            name=_parse_imported_org_name(item),
-            category=OrganizationCategory(item["category"]),
-            canonical_urn=item["canonical_urn"],
-            parent_org_id=(
-                OrganizationID(item["parent_org_id"]) if item.get("parent_org_id") else None
-            ),
-            predecessor_ids=[OrganizationID(p) for p in item.get("predecessor_ids", [])],
-            successor_ids=[OrganizationID(s) for s in item.get("successor_ids", [])],
-            location_id=LocationID(item["location_id"]) if item.get("location_id") else None,
-            meeting_site_id=(
-                SiteID(item["meeting_site_id"]) if item.get("meeting_site_id") else None
-            ),
-            period=_parse_time_period(item.get("period")),
-            is_active=item.get("is_active", True),
-            notes=_parse_imported_org_notes(item.get("notes", []), audit_dict),
-            tombstone=(
-                Tombstone.from_dict(raw_tomb, id_cls=OrganizationID)
-                if isinstance(raw_tomb, dict)
-                else Tombstone[OrganizationID]()
-            ),
-        )
-        collection.add(org)
-
-    return len(orgs_list)
+def _build_imported_org(
+    item: dict[str, Any],
+    default_audit: AuditStamp,
+    audit_dict: dict[str, str],
+) -> Organization:
+    """Hydrate a single Organization entity from a JSON import dictionary."""
+    audit_obj, tomb_obj = extract_audit_and_tombstone(item, default_audit, id_cls=OrganizationID)
+    return Organization.create(
+        org_id=OrganizationID(item["id"]),
+        audit=audit_obj,
+        name=_parse_imported_org_name(item),
+        category=OrganizationCategory(item["category"]),
+        canonical_urn=item["canonical_urn"],
+        parent_org_id=(
+            OrganizationID(item["parent_org_id"]) if item.get("parent_org_id") else None
+        ),
+        predecessor_ids=[OrganizationID(p) for p in item.get("predecessor_ids", [])],
+        successor_ids=[OrganizationID(s) for s in item.get("successor_ids", [])],
+        location_id=LocationID(item["location_id"]) if item.get("location_id") else None,
+        meeting_site_id=(SiteID(item["meeting_site_id"]) if item.get("meeting_site_id") else None),
+        period=_parse_time_period(item.get("period")),
+        is_active=item.get("is_active", True),
+        notes=deserialize_entity_notes(item.get("notes", []), audit_dict),
+        tombstone=tomb_obj,
+    )
 
 
 def _export_org_period(period: TimePeriod | None) -> dict[str, str | None] | None:
@@ -453,6 +380,16 @@ def _serialize_org_export_item(org: Organization) -> dict[str, Any]:
     }
 
 
+def import_file(collection: Organizations, path: Path | str) -> int:
+    """Import organizations from a formatted JSON file, preserving audit and tombstone state."""
+    return import_entity_collection_file(
+        collection,
+        path,
+        collection_key="organizations",
+        build_entity=_build_imported_org,
+    )
+
+
 def export_file(
     collection: Organizations,
     path: Path | str,
@@ -462,16 +399,13 @@ def export_file(
     backup_dir: Path | str | None = None,
 ) -> int:
     """Export organization records from the collection to a formatted JSON file."""
-    entities = list(collection.iter_all() if include_graveyard else collection)
-    out_list = [_serialize_org_export_item(org) for org in entities]
-
-    payload = {
-        "schema_version": "1.0.0",
-        "record_type": "organization_export",
-        "total_count": len(out_list),
-        "organizations": out_list,
-    }
-    dest = Path(path)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    GDAJsonIO.write(dest, payload, create_backup=create_backup, backup_dir=backup_dir)
-    return len(out_list)
+    return export_entity_collection_file(
+        collection,
+        path,
+        record_type="organization_export",
+        collection_key="organizations",
+        serialize_entity=_serialize_org_export_item,
+        include_graveyard=include_graveyard,
+        create_backup=create_backup,
+        backup_dir=backup_dir,
+    )

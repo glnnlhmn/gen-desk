@@ -14,7 +14,7 @@ Authoritative in-memory collection, governing LocationID and SiteType bucket ind
 | :--- | :--- | :--- |
 | `collection.py` | `1.0.0+build.9` | Authoritative in-memory collection and relational lookup manager for site records. |
 | `errors.py` | `1.0.0+build.1` | Subsystem exception hierarchy for the sites domain entity library. |
-| `util.py` | `1.0.0+build.19` | Site persistence, graveyard lifecycle operations, and serialization routines. |
+| `util.py` | `1.0.0+build.22` | Site persistence, graveyard lifecycle operations, and serialization routines. |
 | `validation.py` | `1.0.0+build.10` | Authoritative site validation, URN pattern verification, and relational diagnostics. |
 
 ## Public Exports & Consumption Contract
@@ -22,4 +22,4 @@ Exports: `SiteError`, `SiteNotFoundError`, `SiteValidationError`, `Sites`, `can_
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: f3dead26021cd384 -->
+<!-- gdrm-hash: 436abf79f6490b7d -->

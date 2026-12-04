@@ -14,7 +14,7 @@ Authoritative in-memory collection, birth/married surname and multi-entity alias
 | :--- | :--- | :--- |
 | `collection.py` | `1.0.0+build.5` | Authoritative in-memory collection and relational lookup manager for individuals. |
 | `errors.py` | `1.0.0+build.1` | Domain-specific exception hierarchy for individual persona entity management. |
-| `util.py` | `1.0.0+build.4` | Individual persistence, graveyard lifecycle operations, and serialization routines. |
+| `util.py` | `1.0.0+build.5` | Individual persistence, graveyard lifecycle operations, and serialization routines. |
 | `validation.py` | `1.0.0+build.4` | Authoritative individual validation, URN verification, and relational diagnostics. |
 
 ## Public Exports & Consumption Contract
@@ -22,4 +22,4 @@ Exports: `IndividualError`, `IndividualNotFoundError`, `IndividualValidationErro
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: efefe48be76a913f -->
+<!-- gdrm-hash: 8fa4b0736081fc2d -->

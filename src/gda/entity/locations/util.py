@@ -5,8 +5,8 @@ Authoritative jurisdictional hierarchy construction, graveyard lifecycle, and pe
 Operational Role:
     Provides collection-level jurisdiction hierarchy builders, safe tombstone
     and undelete graveyard lifecycle operators delegating baseline checks to
-    gda.entity._lifecycle, and SQLite/filesystem persistence routines operating
-    on Locations instances.
+    gda.entity._lifecycle, and SQLite/filesystem persistence routines delegating
+    to gda.entity._io.
 """
 
 from __future__ import annotations
@@ -20,6 +20,14 @@ from gda.core.enums.location import JurisdictionCategory
 from gda.core.enums.vital import HistoricNameType
 from gda.core.errors import ModelFormatError
 from gda.entity._base import discard_from_bucket
+from gda.entity._io import (
+    deserialize_entity_notes,
+    export_entity_collection_file,
+    extract_audit_and_tombstone,
+    import_entity_collection_file,
+    load_collection_from_db,
+    save_collection_to_db,
+)
 from gda.entity._lifecycle import (
     can_tombstone_base,
     can_undelete_base,
@@ -27,12 +35,10 @@ from gda.entity._lifecycle import (
     execute_undelete,
 )
 from gda.entity.locations.errors import LocationHierarchyError
-from gda.io.json import GDAJsonIO
 from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import LocationID
 from gda.model.base.audit import AuditStamp
 from gda.model.base.name import NameThing
-from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.location import Location
 from gda.util.text import clean_string, slugify
@@ -41,7 +47,7 @@ if TYPE_CHECKING:
     from gda.db.session import DatabaseSessionManager
     from gda.entity.locations.collection import Locations
 
-__version__ = "1.0.0+build.51"
+__version__ = "1.0.0+build.52"
 
 __all__ = [
     "build_jurisdiction_hierarchy",
@@ -327,21 +333,13 @@ def load_from_db(
 ) -> int:
     """Load all location records from the SQLite database directly into the collection."""
     from gda.db.mapper import LocationRowMapper
-    from gda.db.schema import SchemaManager
-    from gda.db.session import DatabaseSessionManager
 
-    session = session_manager or DatabaseSessionManager()
-    SchemaManager(session_manager=session).init_db()
-    mapper = LocationRowMapper()
-    loaded_count = 0
-
-    with session.get_connection() as conn:
-        for row in conn.execute("SELECT * FROM locations ORDER BY id").fetchall():
-            collection.add(mapper.from_row(row))
-            loaded_count += 1
-
-    collection.mark_clean()
-    return loaded_count
+    return load_collection_from_db(
+        collection,
+        table_name="locations",
+        mapper=LocationRowMapper(),
+        session_manager=session_manager,
+    )
 
 
 def save_to_db(
@@ -350,27 +348,13 @@ def save_to_db(
 ) -> int:
     """Commit collection entities to the SQLite database and mark the collection clean."""
     from gda.db.mapper import LocationRowMapper
-    from gda.db.schema import SchemaManager
-    from gda.db.session import DatabaseSessionManager
 
-    session = session_manager or DatabaseSessionManager()
-    SchemaManager(session_manager=session).init_db()
-    mapper = LocationRowMapper()
-    written = 0
-
-    with session.transaction() as tx:
-        for entity in collection.iter_all():
-            row_dict = mapper.to_row(entity)
-            columns = ", ".join(row_dict.keys())
-            placeholders = ", ".join(f":{k}" for k in row_dict)
-            tx.execute(
-                f"INSERT OR REPLACE INTO locations ({columns}) VALUES ({placeholders})",
-                row_dict,
-            )
-            written += 1
-
-    collection.mark_clean()
-    return written
+    return save_collection_to_db(
+        collection,
+        table_name="locations",
+        mapper=LocationRowMapper(),
+        session_manager=session_manager,
+    )
 
 
 def _append_historical_variant(name_obj: NameThing, h: dict[str, Any]) -> NameThing:
@@ -408,55 +392,61 @@ def _parse_imported_location_name(item: dict[str, Any]) -> NameThing:
     return name_obj
 
 
-def _parse_imported_notes(raw_notes: list[Any], default_audit_dict: dict[str, str]) -> list[Note]:
-    """Hydrate embedded Note list from raw JSON note items."""
-    embedded_notes: list[Note] = []
-    for n in raw_notes:
-        if isinstance(n, Note):
-            embedded_notes.append(n)
-        elif isinstance(n, dict):
-            note_dict = dict(n)
-            note_dict.setdefault("audit", default_audit_dict)
-            embedded_notes.append(Note.from_dict(note_dict))
-    return embedded_notes
+def _build_imported_location(
+    item: dict[str, Any],
+    default_audit: AuditStamp,
+    audit_dict: dict[str, str],
+) -> Location:
+    """Hydrate a single Location entity from a JSON import dictionary."""
+    audit_obj, tomb_obj = extract_audit_and_tombstone(item, default_audit, id_cls=LocationID)
+    return Location.create(
+        location_id=LocationID(item["id"]),
+        audit=audit_obj,
+        name=_parse_imported_location_name(item),
+        category=JurisdictionCategory(item["category"]),
+        canonical_urn=item["canonical_urn"],
+        parent_id=LocationID(item["parent_id"]) if item.get("parent_id") else None,
+        is_primary_local_authority=item.get("is_primary_local_authority", False),
+        is_unincorporated=item.get("is_unincorporated", False),
+        notes=deserialize_entity_notes(item.get("notes", []), audit_dict),
+        tombstone=tomb_obj,
+    )
+
+
+def _serialize_location_export_item(loc: Location) -> dict[str, Any]:
+    """Serialize a single Location entity into its JSON export dictionary."""
+    hist_list = [
+        {
+            "raw": h.raw,
+            "canonical": h.name,
+            "historic_name_type": h.historic_name_type.value,
+        }
+        for h in loc.name.historic
+    ]
+    return {
+        "id": str(loc.id),
+        "name": loc.name.to_dict(),
+        "category": loc.category.value,
+        "canonical_urn": loc.canonical_urn,
+        "parent_id": str(loc.parent_id) if loc.parent_id else None,
+        "is_primary_local_authority": loc.is_primary_local_authority,
+        "is_unincorporated": loc.is_unincorporated,
+        "alternate_names": list(loc.aliases),
+        "historical_names": hist_list,
+        "notes": [n.to_dict() for n in loc.notes],
+        "audit": loc.audit.to_dict(),
+        "tombstone": loc.tombstone.to_dict(),
+    }
 
 
 def import_file(collection: Locations, path: Path | str) -> int:
     """Import locations from formatted JSON file, preserving audit and tombstone state."""
-    json_path = Path(path)
-    if not json_path.exists():
-        return 0
-
-    payload = GDAJsonIO.read(json_path)
-    locations_list = payload.get("locations", [])
-    now = IsoTimestamp(utc_now_iso())
-    default_audit = AuditStamp(created_at=now, updated_at=now)
-    audit_dict = default_audit.to_dict()
-
-    for item in locations_list:
-        raw_audit = item.get("audit")
-        raw_tomb = item.get("tombstone")
-        loc = Location.create(
-            location_id=LocationID(item["id"]),
-            audit=(
-                AuditStamp.from_dict(raw_audit) if isinstance(raw_audit, dict) else default_audit
-            ),
-            name=_parse_imported_location_name(item),
-            category=JurisdictionCategory(item["category"]),
-            canonical_urn=item["canonical_urn"],
-            parent_id=LocationID(item["parent_id"]) if item.get("parent_id") else None,
-            is_primary_local_authority=item.get("is_primary_local_authority", False),
-            is_unincorporated=item.get("is_unincorporated", False),
-            notes=_parse_imported_notes(item.get("notes", []), audit_dict),
-            tombstone=(
-                Tombstone.from_dict(raw_tomb, id_cls=LocationID)
-                if isinstance(raw_tomb, dict)
-                else Tombstone[LocationID]()
-            ),
-        )
-        collection.add(loc)
-
-    return len(locations_list)
+    return import_entity_collection_file(
+        collection,
+        path,
+        collection_key="locations",
+        build_entity=_build_imported_location,
+    )
 
 
 def export_file(
@@ -468,42 +458,13 @@ def export_file(
     backup_dir: Path | str | None = None,
 ) -> int:
     """Export location records from the collection to a formatted JSON file."""
-    entities = list(collection.iter_all() if include_graveyard else collection)
-    out_list: list[dict[str, Any]] = []
-
-    for e in entities:
-        hist_list = [
-            {
-                "raw": h.raw,
-                "canonical": h.name,
-                "historic_name_type": h.historic_name_type.value,
-            }
-            for h in e.name.historic
-        ]
-        out_list.append(
-            {
-                "id": str(e.id),
-                "name": e.name.to_dict(),
-                "category": e.category.value,
-                "canonical_urn": e.canonical_urn,
-                "parent_id": str(e.parent_id) if e.parent_id else None,
-                "is_primary_local_authority": e.is_primary_local_authority,
-                "is_unincorporated": e.is_unincorporated,
-                "alternate_names": list(e.aliases),
-                "historical_names": hist_list,
-                "notes": [n.to_dict() for n in e.notes],
-                "audit": e.audit.to_dict(),
-                "tombstone": e.tombstone.to_dict(),
-            }
-        )
-
-    payload = {
-        "schema_version": "1.0.0",
-        "record_type": "location_export",
-        "total_count": len(out_list),
-        "locations": out_list,
-    }
-    dest = Path(path)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    GDAJsonIO.write(dest, payload, create_backup=create_backup, backup_dir=backup_dir)
-    return len(out_list)
+    return export_entity_collection_file(
+        collection,
+        path,
+        record_type="location_export",
+        collection_key="locations",
+        serialize_entity=_serialize_location_export_item,
+        include_graveyard=include_graveyard,
+        create_backup=create_backup,
+        backup_dir=backup_dir,
+    )

@@ -3,9 +3,8 @@
 Fact persistence, graveyard lifecycle operations, and serialization routines.
 
 Operational Role:
-    Provides collection-level fact persistence routines using FactRowMapper,
-    import/export routines operating on formatted JSON payloads (preserving
-    audit and tombstone metadata), and safe tombstone/undelete lifecycle
+    Provides collection-level fact persistence routines delegating SQLite and
+    JSON pipelines to gda.entity._io, and safe tombstone/undelete lifecycle
     operators delegating baseline checks to gda.entity._lifecycle.
 """
 
@@ -14,7 +13,14 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from gda.core.dates import utc_now_iso
+from gda.entity._io import (
+    deserialize_entity_notes,
+    export_entity_collection_file,
+    extract_audit_and_tombstone,
+    import_entity_collection_file,
+    load_collection_from_db,
+    save_collection_to_db,
+)
 from gda.entity._lifecycle import (
     can_tombstone_base,
     can_undelete_base,
@@ -22,13 +28,9 @@ from gda.entity._lifecycle import (
     execute_undelete,
 )
 from gda.entity.facts.errors import FactValidationError
-from gda.io.json import GDAJsonIO
-from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import FactID, FamilyID, IndividualID, LocationID, SiteID
 from gda.model.base.audit import AuditStamp
-from gda.model.base.note import Note
 from gda.model.base.source import SourceReference
-from gda.model.base.tombstone import Tombstone
 from gda.model.entity.fact import Fact, FactParticipant
 
 if TYPE_CHECKING:
@@ -39,7 +41,7 @@ if TYPE_CHECKING:
     from gda.entity.locations.collection import Locations
     from gda.entity.sites.collection import Sites
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "can_tombstone",
@@ -119,33 +121,13 @@ def _check_undelete_places(
     return None
 
 
-def _deserialize_fact_notes(raw_notes: list[Any], audit_dict: dict[str, Any]) -> list[Note]:
-    """Deserialize embedded Note payloads, injecting default audit metadata when absent."""
-    notes: list[Note] = []
-    for raw in raw_notes:
-        if isinstance(raw, Note):
-            notes.append(raw)
-        elif isinstance(raw, dict):
-            note_dict = dict(raw)
-            note_dict.setdefault("audit", audit_dict)
-            notes.append(Note.from_dict(note_dict))
-    return notes
-
-
 def _build_imported_fact(
     item: dict[str, Any],
     default_audit: AuditStamp,
-    audit_dict: dict[str, Any],
+    audit_dict: dict[str, str],
 ) -> Fact:
     """Hydrate a single Fact entity from a JSON import dictionary."""
-    raw_audit = item.get("audit")
-    audit_obj = AuditStamp.from_dict(raw_audit) if isinstance(raw_audit, dict) else default_audit
-    raw_tomb = item.get("tombstone")
-    tomb_obj = (
-        Tombstone.from_dict(raw_tomb, id_cls=FactID)
-        if isinstance(raw_tomb, dict)
-        else Tombstone[FactID]()
-    )
+    audit_obj, tomb_obj = extract_audit_and_tombstone(item, default_audit, id_cls=FactID)
     participants = [
         p for p in item.get("participants", []) if isinstance(p, (FactParticipant, dict))
     ]
@@ -165,7 +147,7 @@ def _build_imported_fact(
         participants=participants,
         citations=citations,
         audit=audit_obj,
-        notes=_deserialize_fact_notes(item.get("notes", []), audit_dict),
+        notes=deserialize_entity_notes(item.get("notes", []), audit_dict),
         tombstone=tomb_obj,
     )
 
@@ -273,21 +255,13 @@ def load_from_db(
 ) -> int:
     """Load all fact records from the SQLite database directly into the collection."""
     from gda.db.mapper import FactRowMapper
-    from gda.db.schema import SchemaManager
-    from gda.db.session import DatabaseSessionManager
 
-    session = session_manager or DatabaseSessionManager()
-    SchemaManager(session_manager=session).init_db()
-    mapper = FactRowMapper()
-    loaded_count = 0
-
-    with session.get_connection() as conn:
-        for row in conn.execute("SELECT * FROM facts ORDER BY id").fetchall():
-            collection.add(mapper.from_row(row))
-            loaded_count += 1
-
-    collection.mark_clean()
-    return loaded_count
+    return load_collection_from_db(
+        collection,
+        table_name="facts",
+        mapper=FactRowMapper(),
+        session_manager=session_manager,
+    )
 
 
 def save_to_db(
@@ -296,44 +270,23 @@ def save_to_db(
 ) -> int:
     """Commit collection entities to the SQLite database and mark the collection clean."""
     from gda.db.mapper import FactRowMapper
-    from gda.db.schema import SchemaManager
-    from gda.db.session import DatabaseSessionManager
 
-    session = session_manager or DatabaseSessionManager()
-    SchemaManager(session_manager=session).init_db()
-    mapper = FactRowMapper()
-    written = 0
-
-    with session.transaction() as tx:
-        for entity in collection.iter_all():
-            row_dict = mapper.to_row(entity)
-            columns = ", ".join(row_dict.keys())
-            placeholders = ", ".join(f":{k}" for k in row_dict)
-            tx.execute(
-                f"INSERT OR REPLACE INTO facts ({columns}) VALUES ({placeholders})",
-                row_dict,
-            )
-            written += 1
-
-    collection.mark_clean()
-    return written
+    return save_collection_to_db(
+        collection,
+        table_name="facts",
+        mapper=FactRowMapper(),
+        session_manager=session_manager,
+    )
 
 
 def import_file(collection: Facts, path: Path | str) -> int:
     """Import facts from a formatted JSON file, preserving audit and tombstone state."""
-    json_path = Path(path)
-    if not json_path.exists():
-        return 0
-
-    payload = GDAJsonIO.read(json_path)
-    facts_list = payload.get("facts", [])
-    now = IsoTimestamp(utc_now_iso())
-    default_audit = AuditStamp(created_at=now, updated_at=now)
-    audit_dict = default_audit.to_dict()
-
-    for item in facts_list:
-        collection.add(_build_imported_fact(item, default_audit, audit_dict))
-    return len(facts_list)
+    return import_entity_collection_file(
+        collection,
+        path,
+        collection_key="facts",
+        build_entity=_build_imported_fact,
+    )
 
 
 def export_file(
@@ -345,16 +298,13 @@ def export_file(
     backup_dir: Path | str | None = None,
 ) -> int:
     """Export fact records from the collection to a formatted JSON file."""
-    entities = list(collection.iter_all() if include_graveyard else collection)
-    out_list: list[dict[str, Any]] = [f.to_dict() for f in entities]
-
-    payload = {
-        "schema_version": "1.0.0",
-        "record_type": "fact_export",
-        "total_count": len(out_list),
-        "facts": out_list,
-    }
-    dest = Path(path)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    GDAJsonIO.write(dest, payload, create_backup=create_backup, backup_dir=backup_dir)
-    return len(out_list)
+    return export_entity_collection_file(
+        collection,
+        path,
+        record_type="fact_export",
+        collection_key="facts",
+        serialize_entity=lambda fact: fact.to_dict(),
+        include_graveyard=include_graveyard,
+        create_backup=create_backup,
+        backup_dir=backup_dir,
+    )

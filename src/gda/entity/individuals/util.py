@@ -3,11 +3,9 @@
 Individual persistence, graveyard lifecycle operations, and serialization routines.
 
 Operational Role:
-    Provides collection-level individual persistence routines using
-    IndividualRowMapper, import/export routines operating on formatted JSON
-    payloads (preserving audit and tombstone metadata), and safe
-    tombstone/undelete lifecycle operators delegating baseline checks to
-    gda.entity._lifecycle.
+    Provides collection-level individual persistence routines delegating SQLite
+    and JSON pipelines to gda.entity._io, and safe tombstone/undelete lifecycle
+    operators delegating baseline checks to gda.entity._lifecycle.
 """
 
 from __future__ import annotations
@@ -15,7 +13,14 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from gda.core.dates import utc_now_iso
+from gda.entity._io import (
+    deserialize_entity_notes,
+    export_entity_collection_file,
+    extract_audit_and_tombstone,
+    import_entity_collection_file,
+    load_collection_from_db,
+    save_collection_to_db,
+)
 from gda.entity._lifecycle import (
     can_tombstone_base,
     can_undelete_base,
@@ -23,13 +28,9 @@ from gda.entity._lifecycle import (
     execute_undelete,
 )
 from gda.entity.individuals.errors import IndividualValidationError
-from gda.io.json import GDAJsonIO
-from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import IndividualID, LocationID, SiteID
 from gda.model.base.audit import AuditStamp
 from gda.model.base.name import NamePerson
-from gda.model.base.note import Note
-from gda.model.base.tombstone import Tombstone
 from gda.model.entity.individual import Individual
 
 if TYPE_CHECKING:
@@ -38,7 +39,7 @@ if TYPE_CHECKING:
     from gda.entity.locations.collection import Locations
     from gda.entity.sites.collection import Sites
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "can_tombstone",
@@ -110,33 +111,13 @@ def _deserialize_individual_name(item: dict[str, Any]) -> NamePerson:
     return name_obj
 
 
-def _deserialize_individual_notes(raw_notes: list[Any], audit_dict: dict[str, Any]) -> list[Note]:
-    """Deserialize embedded Note payloads, injecting default audit metadata when absent."""
-    notes: list[Note] = []
-    for raw in raw_notes:
-        if isinstance(raw, Note):
-            notes.append(raw)
-        elif isinstance(raw, dict):
-            note_dict = dict(raw)
-            note_dict.setdefault("audit", audit_dict)
-            notes.append(Note.from_dict(note_dict))
-    return notes
-
-
 def _build_imported_individual(
     item: dict[str, Any],
     default_audit: AuditStamp,
-    audit_dict: dict[str, Any],
+    audit_dict: dict[str, str],
 ) -> Individual:
     """Hydrate a single Individual entity from a JSON import dictionary."""
-    raw_audit = item.get("audit")
-    audit_obj = AuditStamp.from_dict(raw_audit) if isinstance(raw_audit, dict) else default_audit
-    raw_tomb = item.get("tombstone")
-    tomb_obj = (
-        Tombstone.from_dict(raw_tomb, id_cls=IndividualID)
-        if isinstance(raw_tomb, dict)
-        else Tombstone[IndividualID]()
-    )
+    audit_obj, tomb_obj = extract_audit_and_tombstone(item, default_audit, id_cls=IndividualID)
     return Individual.create(
         individual_id=IndividualID(item["id"]),
         name=_deserialize_individual_name(item),
@@ -148,7 +129,7 @@ def _build_imported_individual(
         death_place_id=item.get("death_place_id"),
         is_deceased=item.get("is_deceased", True),
         audit=audit_obj,
-        notes=_deserialize_individual_notes(item.get("notes", []), audit_dict),
+        notes=deserialize_entity_notes(item.get("notes", []), audit_dict),
         tombstone=tomb_obj,
     )
 
@@ -254,21 +235,13 @@ def load_from_db(
 ) -> int:
     """Load all individual records from the SQLite database directly into the collection."""
     from gda.db.mapper import IndividualRowMapper
-    from gda.db.schema import SchemaManager
-    from gda.db.session import DatabaseSessionManager
 
-    session = session_manager or DatabaseSessionManager()
-    SchemaManager(session_manager=session).init_db()
-    mapper = IndividualRowMapper()
-    loaded_count = 0
-
-    with session.get_connection() as conn:
-        for row in conn.execute("SELECT * FROM individuals ORDER BY id").fetchall():
-            collection.add(mapper.from_row(row))
-            loaded_count += 1
-
-    collection.mark_clean()
-    return loaded_count
+    return load_collection_from_db(
+        collection,
+        table_name="individuals",
+        mapper=IndividualRowMapper(),
+        session_manager=session_manager,
+    )
 
 
 def save_to_db(
@@ -277,44 +250,23 @@ def save_to_db(
 ) -> int:
     """Commit collection entities to the SQLite database and mark the collection clean."""
     from gda.db.mapper import IndividualRowMapper
-    from gda.db.schema import SchemaManager
-    from gda.db.session import DatabaseSessionManager
 
-    session = session_manager or DatabaseSessionManager()
-    SchemaManager(session_manager=session).init_db()
-    mapper = IndividualRowMapper()
-    written = 0
-
-    with session.transaction() as tx:
-        for entity in collection.iter_all():
-            row_dict = mapper.to_row(entity)
-            columns = ", ".join(row_dict.keys())
-            placeholders = ", ".join(f":{k}" for k in row_dict)
-            tx.execute(
-                f"INSERT OR REPLACE INTO individuals ({columns}) VALUES ({placeholders})",
-                row_dict,
-            )
-            written += 1
-
-    collection.mark_clean()
-    return written
+    return save_collection_to_db(
+        collection,
+        table_name="individuals",
+        mapper=IndividualRowMapper(),
+        session_manager=session_manager,
+    )
 
 
 def import_file(collection: Individuals, path: Path | str) -> int:
     """Import individuals from a formatted JSON file, preserving audit and tombstone state."""
-    json_path = Path(path)
-    if not json_path.exists():
-        return 0
-
-    payload = GDAJsonIO.read(json_path)
-    individuals_list = payload.get("individuals", [])
-    now = IsoTimestamp(utc_now_iso())
-    default_audit = AuditStamp(created_at=now, updated_at=now)
-    audit_dict = default_audit.to_dict()
-
-    for item in individuals_list:
-        collection.add(_build_imported_individual(item, default_audit, audit_dict))
-    return len(individuals_list)
+    return import_entity_collection_file(
+        collection,
+        path,
+        collection_key="individuals",
+        build_entity=_build_imported_individual,
+    )
 
 
 def export_file(
@@ -326,16 +278,13 @@ def export_file(
     backup_dir: Path | str | None = None,
 ) -> int:
     """Export individual records from the collection to a formatted JSON file."""
-    entities = list(collection.iter_all() if include_graveyard else collection)
-    out_list: list[dict[str, Any]] = [ind.to_dict() for ind in entities]
-
-    payload = {
-        "schema_version": "1.0.0",
-        "record_type": "individual_export",
-        "total_count": len(out_list),
-        "individuals": out_list,
-    }
-    dest = Path(path)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    GDAJsonIO.write(dest, payload, create_backup=create_backup, backup_dir=backup_dir)
-    return len(out_list)
+    return export_entity_collection_file(
+        collection,
+        path,
+        record_type="individual_export",
+        collection_key="individuals",
+        serialize_entity=lambda ind: ind.to_dict(),
+        include_graveyard=include_graveyard,
+        create_backup=create_backup,
+        backup_dir=backup_dir,
+    )

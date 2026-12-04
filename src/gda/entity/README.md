@@ -20,7 +20,8 @@ Top-level package facade uniting the shared BaseEntityCollection foundation (_ba
 ## Module Inventory & Descriptions
 | Module | Version | Canonical Description |
 | :--- | :--- | :--- |
-| `_base.py` | `1.0.0+build.3` | Shared generic base collection and secondary-index helpers for gda.entity managers. |
+| `_base.py` | `1.0.0+build.4` | Shared generic base collection and secondary-index helpers for gda.entity managers. |
+| `_io.py` | `1.0.0+build.2` | Shared SQLite persistence, JSON import/export, and hydration helpers for gda.entity. |
 | `_lifecycle.py` | `1.0.0+build.1` | Shared graveyard lifecycle (tombstone / undelete) helpers for gda.entity managers. |
 | `_validation.py` | `1.0.0+build.1` | Shared URN, tombstone, cycle-detection, and secondary-index validators for gda.entity. |
 
@@ -29,4 +30,4 @@ Exports: `FactError`, `FactNotFoundError`, `FactValidationError`, `Facts`, `Fami
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 4cd9e0105b03abd9 -->
+<!-- gdrm-hash: ac17c9c27d5605c9 -->

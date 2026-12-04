@@ -14,7 +14,7 @@ Authoritative in-memory collection, spousal partner and filial child indexing, u
 | :--- | :--- | :--- |
 | `collection.py` | `1.0.0+build.5` | Authoritative in-memory collection and relational lookup manager for family units. |
 | `errors.py` | `1.0.0+build.1` | Domain-specific exception hierarchy for domestic family unit management. |
-| `util.py` | `1.0.0+build.4` | Family persistence, graveyard lifecycle operations, and serialization routines. |
+| `util.py` | `1.0.0+build.5` | Family persistence, graveyard lifecycle operations, and serialization routines. |
 | `validation.py` | `1.0.0+build.4` | Authoritative family validation, URN verification, and relational diagnostics. |
 
 ## Public Exports & Consumption Contract
@@ -22,4 +22,4 @@ Exports: `Families`, `FamilyError`, `FamilyNotFoundError`, `FamilyValidationErro
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 0e68fe5e3d888956 -->
+<!-- gdrm-hash: 97ed29aa8b5515af -->

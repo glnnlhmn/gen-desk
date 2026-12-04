@@ -3,7 +3,7 @@
 Authoritative top-level package contract and cross-entity integration test suite for gda.entity.
 
 Operational Role:
-    Verifies the 6-subpackage topology and 3 internal shared modules of
+    Verifies the 6-subpackage topology and 4 internal shared modules of
     gda.entity, enforces the sorted 31-symbol __all__ contract of
     gda.entity.__init__.py, tests end-to-end cross-entity relational workflows
     across Locations, Sites, Organizations, Individuals, Families, and Facts,
@@ -61,7 +61,7 @@ from gda.entity import (
 )
 from gda.model.entity.fact import FactParticipant
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 _EXPECTED_SUBPACKAGES = {
     "facts",
@@ -74,6 +74,7 @@ _EXPECTED_SUBPACKAGES = {
 
 _EXPECTED_INTERNAL_MODULES = {
     "_base",
+    "_io",
     "_lifecycle",
     "_validation",
 }

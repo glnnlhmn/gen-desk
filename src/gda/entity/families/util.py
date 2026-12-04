@@ -3,9 +3,8 @@
 Family persistence, graveyard lifecycle operations, and serialization routines.
 
 Operational Role:
-    Provides collection-level family persistence routines using FamilyRowMapper,
-    import/export routines operating on formatted JSON payloads (preserving
-    audit and tombstone metadata), and safe tombstone/undelete lifecycle
+    Provides collection-level family persistence routines delegating SQLite and
+    JSON pipelines to gda.entity._io, and safe tombstone/undelete lifecycle
     operators delegating baseline checks to gda.entity._lifecycle.
 """
 
@@ -14,7 +13,14 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from gda.core.dates import utc_now_iso
+from gda.entity._io import (
+    deserialize_entity_notes,
+    export_entity_collection_file,
+    extract_audit_and_tombstone,
+    import_entity_collection_file,
+    load_collection_from_db,
+    save_collection_to_db,
+)
 from gda.entity._lifecycle import (
     can_tombstone_base,
     can_undelete_base,
@@ -22,13 +28,9 @@ from gda.entity._lifecycle import (
     execute_undelete,
 )
 from gda.entity.families.errors import FamilyValidationError
-from gda.io.json import GDAJsonIO
-from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import FamilyID
 from gda.model.base.audit import AuditStamp
 from gda.model.base.family import ChildLink
-from gda.model.base.note import Note
-from gda.model.base.tombstone import Tombstone
 from gda.model.entity.family import Family
 
 if TYPE_CHECKING:
@@ -36,7 +38,7 @@ if TYPE_CHECKING:
     from gda.entity.families.collection import Families
     from gda.entity.individuals.collection import Individuals
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "can_tombstone",
@@ -55,33 +57,13 @@ __all__ = [
 # ==============================================================================
 
 
-def _deserialize_family_notes(raw_notes: list[Any], audit_dict: dict[str, Any]) -> list[Note]:
-    """Deserialize embedded Note payloads, injecting default audit metadata when absent."""
-    notes: list[Note] = []
-    for raw in raw_notes:
-        if isinstance(raw, Note):
-            notes.append(raw)
-        elif isinstance(raw, dict):
-            note_dict = dict(raw)
-            note_dict.setdefault("audit", audit_dict)
-            notes.append(Note.from_dict(note_dict))
-    return notes
-
-
 def _build_imported_family(
     item: dict[str, Any],
     default_audit: AuditStamp,
-    audit_dict: dict[str, Any],
+    audit_dict: dict[str, str],
 ) -> Family:
     """Hydrate a single Family entity from a JSON import dictionary."""
-    raw_audit = item.get("audit")
-    audit_obj = AuditStamp.from_dict(raw_audit) if isinstance(raw_audit, dict) else default_audit
-    raw_tomb = item.get("tombstone")
-    tomb_obj = (
-        Tombstone.from_dict(raw_tomb, id_cls=FamilyID)
-        if isinstance(raw_tomb, dict)
-        else Tombstone[FamilyID]()
-    )
+    audit_obj, tomb_obj = extract_audit_and_tombstone(item, default_audit, id_cls=FamilyID)
     children_list: list[ChildLink | tuple[Any, Any] | dict[str, Any]] = [
         c for c in item.get("children", []) if isinstance(c, (ChildLink, tuple, dict))
     ]
@@ -92,7 +74,7 @@ def _build_imported_family(
         children=children_list,
         union=item.get("union"),
         audit=audit_obj,
-        notes=_deserialize_family_notes(item.get("notes", []), audit_dict),
+        notes=deserialize_entity_notes(item.get("notes", []), audit_dict),
         tombstone=tomb_obj,
     )
 
@@ -199,21 +181,13 @@ def load_from_db(
 ) -> int:
     """Load all family records from the SQLite database directly into the collection."""
     from gda.db.mapper import FamilyRowMapper
-    from gda.db.schema import SchemaManager
-    from gda.db.session import DatabaseSessionManager
 
-    session = session_manager or DatabaseSessionManager()
-    SchemaManager(session_manager=session).init_db()
-    mapper = FamilyRowMapper()
-    loaded_count = 0
-
-    with session.get_connection() as conn:
-        for row in conn.execute("SELECT * FROM families ORDER BY id").fetchall():
-            collection.add(mapper.from_row(row))
-            loaded_count += 1
-
-    collection.mark_clean()
-    return loaded_count
+    return load_collection_from_db(
+        collection,
+        table_name="families",
+        mapper=FamilyRowMapper(),
+        session_manager=session_manager,
+    )
 
 
 def save_to_db(
@@ -222,44 +196,23 @@ def save_to_db(
 ) -> int:
     """Commit collection entities to the SQLite database and mark the collection clean."""
     from gda.db.mapper import FamilyRowMapper
-    from gda.db.schema import SchemaManager
-    from gda.db.session import DatabaseSessionManager
 
-    session = session_manager or DatabaseSessionManager()
-    SchemaManager(session_manager=session).init_db()
-    mapper = FamilyRowMapper()
-    written = 0
-
-    with session.transaction() as tx:
-        for entity in collection.iter_all():
-            row_dict = mapper.to_row(entity)
-            columns = ", ".join(row_dict.keys())
-            placeholders = ", ".join(f":{k}" for k in row_dict)
-            tx.execute(
-                f"INSERT OR REPLACE INTO families ({columns}) VALUES ({placeholders})",
-                row_dict,
-            )
-            written += 1
-
-    collection.mark_clean()
-    return written
+    return save_collection_to_db(
+        collection,
+        table_name="families",
+        mapper=FamilyRowMapper(),
+        session_manager=session_manager,
+    )
 
 
 def import_file(collection: Families, path: Path | str) -> int:
     """Import families from a formatted JSON file, preserving audit and tombstone state."""
-    json_path = Path(path)
-    if not json_path.exists():
-        return 0
-
-    payload = GDAJsonIO.read(json_path)
-    families_list = payload.get("families", [])
-    now = IsoTimestamp(utc_now_iso())
-    default_audit = AuditStamp(created_at=now, updated_at=now)
-    audit_dict = default_audit.to_dict()
-
-    for item in families_list:
-        collection.add(_build_imported_family(item, default_audit, audit_dict))
-    return len(families_list)
+    return import_entity_collection_file(
+        collection,
+        path,
+        collection_key="families",
+        build_entity=_build_imported_family,
+    )
 
 
 def export_file(
@@ -271,16 +224,13 @@ def export_file(
     backup_dir: Path | str | None = None,
 ) -> int:
     """Export family records from the collection to a formatted JSON file."""
-    entities = list(collection.iter_all() if include_graveyard else collection)
-    out_list: list[dict[str, Any]] = [fam.to_dict() for fam in entities]
-
-    payload = {
-        "schema_version": "1.0.0",
-        "record_type": "family_export",
-        "total_count": len(out_list),
-        "families": out_list,
-    }
-    dest = Path(path)
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    GDAJsonIO.write(dest, payload, create_backup=create_backup, backup_dir=backup_dir)
-    return len(out_list)
+    return export_entity_collection_file(
+        collection,
+        path,
+        record_type="family_export",
+        collection_key="families",
+        serialize_entity=lambda fam: fam.to_dict(),
+        include_graveyard=include_graveyard,
+        create_backup=create_backup,
+        backup_dir=backup_dir,
+    )

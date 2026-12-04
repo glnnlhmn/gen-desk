@@ -24,7 +24,7 @@ from gda.core.errors import GenealogyDeskError
 from gda.core.introspectable import IntrospectableMixin
 from gda.util.id import smart
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 __all__ = [
     "BaseEntityCollection",
@@ -225,6 +225,10 @@ class BaseEntityCollection[TEntity: EntityRecordProtocol, TID](IntrospectableMix
         """Mint the next sequential SmartID for this collection's prefix."""
         next_num = smart.max(str(k) for k in self._registry) + 1
         return cast(TID, self._ID_CLS(smart.format(self._ID_PREFIX, next_num)))
+
+    def add(self, entity: TEntity) -> None:
+        """Register an entity and synchronize secondary indexes (implemented by subclasses)."""
+        raise NotImplementedError("Subclasses must implement add().")
 
     def update(self, entity: TEntity) -> None:
         """Replace an existing entity and synchronize secondary indexes (implemented by subclasses)."""

@@ -14,7 +14,7 @@ Authoritative in-memory collection, 5-tier Pattern 1-7 jurisdictional hierarchy 
 | :--- | :--- | :--- |
 | `collection.py` | `1.0.0+build.44` | Authoritative in-memory collection and relational graph manager for location records. |
 | `errors.py` | `1.0.0+build.2` | Subsystem exception hierarchy for the locations domain entity library. |
-| `util.py` | `1.0.0+build.51` | Authoritative jurisdictional hierarchy construction, graveyard lifecycle, and persistence. |
+| `util.py` | `1.0.0+build.52` | Authoritative jurisdictional hierarchy construction, graveyard lifecycle, and persistence. |
 | `validation.py` | `1.0.0+build.28` | Authoritative jurisdictional URN, structural hierarchy, and path validation routines. |
 
 ## Public Exports & Consumption Contract
@@ -22,4 +22,4 @@ Exports: `LocationError`, `LocationHierarchyError`, `LocationNotFoundError`, `Lo
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: a29d6b6d4fdbc42c -->
+<!-- gdrm-hash: e37340501718c0db -->

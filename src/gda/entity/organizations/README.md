@@ -14,7 +14,7 @@ Authoritative in-memory collection supporting standalone local chapters and pare
 | :--- | :--- | :--- |
 | `collection.py` | `1.0.0+build.5` | Authoritative in-memory collection and relational lookup manager for organization records. |
 | `errors.py` | `1.0.0+build.1` | Domain-specific exception hierarchy for organization entity management. |
-| `util.py` | `1.0.0+build.7` | Organization persistence, graveyard lifecycle operations, and serialization routines. |
+| `util.py` | `1.0.0+build.10` | Organization persistence, graveyard lifecycle operations, and serialization routines. |
 | `validation.py` | `1.0.0+build.7` | Authoritative organization validation, URN pattern verification, and relational diagnostics. |
 
 ## Public Exports & Consumption Contract
@@ -22,4 +22,4 @@ Exports: `OrganizationError`, `OrganizationHierarchyError`, `OrganizationNotFoun
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 3d42de06ed419101 -->
+<!-- gdrm-hash: 0ce9bcd0282dae81 -->

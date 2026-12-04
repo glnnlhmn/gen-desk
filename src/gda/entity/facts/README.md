@@ -14,7 +14,7 @@ Authoritative in-memory collection, secondary subject/type/location/site/partici
 | :--- | :--- | :--- |
 | `collection.py` | `1.0.0+build.5` | Authoritative in-memory collection and relational lookup manager for evidentiary facts. |
 | `errors.py` | `1.0.0+build.1` | Domain-specific exception hierarchy for evidentiary fact entity management. |
-| `util.py` | `1.0.0+build.4` | Fact persistence, graveyard lifecycle operations, and serialization routines. |
+| `util.py` | `1.0.0+build.5` | Fact persistence, graveyard lifecycle operations, and serialization routines. |
 | `validation.py` | `1.0.0+build.5` | Authoritative evidentiary fact validation, URN verification, and relational diagnostics. |
 
 ## Public Exports & Consumption Contract
@@ -22,4 +22,4 @@ Exports: `FactError`, `FactNotFoundError`, `FactValidationError`, `Facts`, `can_
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: c5d755f5d42e5877 -->
+<!-- gdrm-hash: f95ba7901326b0d6 -->
