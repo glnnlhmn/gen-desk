@@ -32,7 +32,7 @@ from gda.model.source.orgs.membership import OrganizationMembershipRecord
 from gda.model.source.orgs.roster import OrganizationRosterRecord
 from gda.model.source.other.miscellaneous import OtherMiscellaneousRecord
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = [
     "AcademicCredentialRecordMapper",
@@ -241,7 +241,7 @@ class OtherMiscellaneousRecordMapper(BaseRowMapper[OtherMiscellaneousRecord]):
                 {
                     "item_year": _date_year(entity.item_date),
                     "item_date_sort": _date_sort(entity.item_date),
-                    "organization_or_entity_name": (entity.organization_or_entity_name),
+                    "organization_or_entity_name": entity.organization_or_entity_name,
                     "organization_location_id": _opt_val(entity.organization_location_id),
                 }
             )

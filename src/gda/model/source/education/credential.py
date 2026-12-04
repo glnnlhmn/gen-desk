@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
@@ -39,7 +39,7 @@ from gda.model.base.source import SourceRecord
 from gda.model.base.source._helpers import build_source_kwargs, coerce_event_date
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "AcademicCredentialRecord",
@@ -306,7 +306,7 @@ class AcademicCredentialRecord(SourceRecord):
             repository_id=str(data["repository_id"]),
             institution_name_raw=str(data["institution_name_raw"]),
             subject_name_raw=str(data["subject_name_raw"]),
-            date_issued_or_published=cast(Any, data["date_issued_or_published"]),
+            date_issued_or_published=data["date_issued_or_published"],
             record_category=data.get("record_category", SourceRecordCategory.EDUCATION),
             record_type=data.get("record_type", SourceRecordType.DIPLOMA),
             education_level=data.get("education_level"),

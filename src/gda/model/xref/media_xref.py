@@ -28,7 +28,7 @@ from gda.model.atom.id import (
 )
 from gda.model.xref.location_xref import _coerce_atom_subclass, _resolve_target_id
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "MediaTargetID",
@@ -130,7 +130,7 @@ class MediaXRef(IntrospectableMixin):
 
     @classmethod
     def from_json(cls, payload: str) -> MediaXRef:
-        """Deserialize a JSON string directly into a MediaXRef."""
+        """Deserialize a JSON string directly into a MediaXRef instance."""
         try:
             data = json.loads(payload)
         except Exception as exc:

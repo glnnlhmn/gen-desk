@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Iterable
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
@@ -40,7 +40,7 @@ from gda.model.base.source._helpers import build_source_kwargs, coerce_optional_
 from gda.model.base.tombstone import Tombstone
 from gda.model.source.land.deed import LandParcel
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 __all__ = [
     "LandGrantRecord",
@@ -356,7 +356,7 @@ class LandGrantRecord(SourceRecord):
             issuing_authority=str(data["issuing_authority"]),
             instrument_locator=str(data["instrument_locator"]),
             patentee_name_raw=str(data["patentee_name_raw"]),
-            parcel=cast(Any, data["parcel"]),
+            parcel=data["parcel"],
             record_category=data.get("record_category", SourceRecordCategory.LAND),
             record_type=data.get("record_type", SourceRecordType.PATENT),
             land_office_raw=data.get("land_office_raw"),

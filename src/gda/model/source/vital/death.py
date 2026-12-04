@@ -15,7 +15,7 @@ Classes:
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
@@ -40,7 +40,7 @@ from gda.model.base.source._helpers import (
 )
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
     "DeathRecord",
@@ -388,7 +388,7 @@ class DeathRecord(SourceRecord):
             description=str(data["description"]),
             repository_id=str(data["repository_id"]),
             decedent_name_raw=str(data["decedent_name_raw"]),
-            date_of_death=cast(Any, data["date_of_death"]),
+            date_of_death=data["date_of_death"],
             place_of_death_raw=str(data["place_of_death_raw"]),
             record_type=data.get("record_type", SourceRecordType.DEATH_CERTIFICATE),
             decedent_id=data.get("decedent_id"),

@@ -30,7 +30,7 @@ from gda.db.exceptions import (
 )
 from gda.db.session import DatabaseSessionManager
 
-__version__ = "1.0.0+build.14"
+__version__ = "1.0.0+build.16"
 
 
 # ==============================================================================
@@ -276,7 +276,7 @@ def test_session_manager_closes_connection_on_pragma_fault_and_tx_driver_branche
     mock_conn_cm.execute.side_effect = lambda sql: (
         (_ for _ in ()).throw(sqlite3.Error("cm fail")) if sql == "COMMIT;" else None
     )
-    with pytest.raises(TransactionError, match="commit_transaction"):
+    with pytest.raises(TransactionError, match="cm fail"):
         with memory_session._root_transaction(mock_conn_cm):
             pass
 
@@ -307,7 +307,7 @@ def test_session_manager_closes_connection_on_pragma_fault_and_tx_driver_branche
             raise RuntimeError("trigger sp rb")
 
     mock_sp_err = MagicMock(spec=sqlite3.Connection)
-    with pytest.raises(ConstraintViolationError):
+    with pytest.raises(sqlite3.IntegrityError, match="dup in sp"):
         with memory_session._nested_savepoint(mock_sp_err):
             raise sqlite3.IntegrityError("dup in sp")
     with pytest.raises(DatabaseOperationalError):
@@ -320,7 +320,7 @@ def test_session_manager_closes_connection_on_pragma_fault_and_tx_driver_branche
         if sql.startswith("RELEASE SAVEPOINT")
         else None
     )
-    with pytest.raises(TransactionError, match="savepoint_release"):
+    with pytest.raises(TransactionError, match="sp rel"):
         with memory_session._nested_savepoint(mock_sp_rel):
             pass
 

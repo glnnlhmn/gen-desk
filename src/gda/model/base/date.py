@@ -24,7 +24,7 @@ from gda.core.introspectable import IntrospectableMixin
 from gda.model.atom.date import DateString
 from gda.model.base._coerce import parse_json_payload
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = ["EventDate", "TimePeriod"]
 
@@ -216,12 +216,12 @@ class TimePeriod(IntrospectableMixin):
         """Factory constructor coercing string or EventDate endpoints into a TimePeriod."""
         start_ev = (
             start_date
-            if (start_date is None or isinstance(start_date, EventDate))
+            if start_date is None or isinstance(start_date, EventDate)
             else EventDate.create(start_date)
         )
         end_ev = (
             end_date
-            if (end_date is None or isinstance(end_date, EventDate))
+            if end_date is None or isinstance(end_date, EventDate)
             else EventDate.create(end_date)
         )
         return cls(start_date=start_ev, end_date=end_ev)
@@ -248,12 +248,16 @@ class TimePeriod(IntrospectableMixin):
         start_ev = (
             raw_start
             if isinstance(raw_start, EventDate)
-            else (EventDate.from_dict(raw_start) if raw_start else None)
+            else EventDate.from_dict(raw_start)
+            if raw_start
+            else None
         )
         end_ev = (
             raw_end
             if isinstance(raw_end, EventDate)
-            else (EventDate.from_dict(raw_end) if raw_end else None)
+            else EventDate.from_dict(raw_end)
+            if raw_end
+            else None
         )
         return cls(start_date=start_ev, end_date=end_ev)
 

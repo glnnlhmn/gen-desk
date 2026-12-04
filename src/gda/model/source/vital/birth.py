@@ -14,7 +14,7 @@ Classes:
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
@@ -37,7 +37,7 @@ from gda.model.base.source._helpers import (
 )
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "BirthRecord",
@@ -311,7 +311,7 @@ class BirthRecord(SourceRecord):
             description=str(data["description"]),
             repository_id=str(data["repository_id"]),
             child_name_raw=str(data["child_name_raw"]),
-            date_of_birth=cast(Any, data["date_of_birth"]),
+            date_of_birth=data["date_of_birth"],
             place_of_birth_raw=str(data["place_of_birth_raw"]),
             record_type=data.get("record_type", SourceRecordType.BIRTH_CERTIFICATE),
             child_id=data.get("child_id"),

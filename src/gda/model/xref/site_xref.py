@@ -29,7 +29,7 @@ from gda.model.atom.id import (
 )
 from gda.model.xref.location_xref import _coerce_atom_subclass, _resolve_target_id
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "SiteTargetID",
@@ -68,10 +68,10 @@ class SiteXRef(IntrospectableMixin):
             if coerced is not self.target_id:
                 object.__setattr__(self, "target_id", coerced)
 
-            if self.target_id.value == self.site_id.value:
-                raise ModelFormatError(
-                    f"SiteXRef site_id ('{self.site_id.value}') cannot reference itself as target_id."
-                )
+        if self.target_id.value == self.site_id.value:
+            raise ModelFormatError(
+                f"SiteXRef site_id ('{self.site_id.value}') cannot reference itself as target_id."
+            )
 
     @property
     def is_source_target(self) -> bool:
@@ -146,7 +146,7 @@ class SiteXRef(IntrospectableMixin):
 
     @classmethod
     def from_json(cls, payload: str) -> SiteXRef:
-        """Deserialize a JSON string directly into a SiteXRef."""
+        """Deserialize a JSON string directly into a SiteXRef instance."""
         try:
             data = json.loads(payload)
         except Exception as exc:
@@ -154,7 +154,7 @@ class SiteXRef(IntrospectableMixin):
         return cls.from_dict(data)
 
     def __lt__(self, other: Any) -> bool:
-        """Support deterministic site, location, and target sorting."""
+        """Support deterministic site and target sorting."""
         if isinstance(other, SiteXRef):
             return self.sort_key < other.sort_key
         return NotImplemented
@@ -168,7 +168,4 @@ class SiteXRef(IntrospectableMixin):
         return f"SiteXRef [{self.xref_key}] ({self.location_id.value} / {label})"
 
     def __repr__(self) -> str:
-        return (
-            f"SiteXRef(site_id={self.site_id!r}, "
-            f"location_id={self.location_id!r}, target_id={self.target_id!r})"
-        )
+        return f"SiteXRef(site_id={self.site_id!r}, location_id={self.location_id!r}, target_id={self.target_id!r})"

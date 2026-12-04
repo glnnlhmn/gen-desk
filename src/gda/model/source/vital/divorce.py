@@ -14,7 +14,7 @@ Classes:
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
@@ -36,7 +36,7 @@ from gda.model.base.source._helpers import (
 )
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "DivorceRecord",
@@ -327,7 +327,7 @@ class DivorceRecord(SourceRecord):
             court_name=str(data["court_name"]),
             husband_name_raw=str(data["husband_name_raw"]),
             wife_name_raw=str(data["wife_name_raw"]),
-            date_decree_granted=cast(Any, data["date_decree_granted"]),
+            date_decree_granted=data["date_decree_granted"],
             record_category=data.get("record_category", SourceRecordCategory.LEGAL),
             record_type=data.get("record_type", SourceRecordType.DIVORCE_REPORT),
             docket_number=data.get("docket_number"),

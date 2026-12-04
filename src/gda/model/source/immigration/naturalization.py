@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Iterable
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
@@ -48,7 +48,7 @@ from gda.model.base.source._helpers import (
 )
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 __all__ = [
     "NaturalizationRecord",
@@ -480,7 +480,7 @@ class NaturalizationRecord(SourceRecord):
             court_name=str(data["court_name"]),
             docket_locator=str(data["docket_locator"]),
             applicant_name_raw=str(data["applicant_name_raw"]),
-            event_date=cast(Any, data["event_date"]),
+            event_date=data["event_date"],
             record_category=data.get("record_category", SourceRecordCategory.LEGAL),
             record_type=data.get("record_type", SourceRecordType.DECLARATION_OF_INTENTION),
             court_location_id=data.get("court_location_id"),

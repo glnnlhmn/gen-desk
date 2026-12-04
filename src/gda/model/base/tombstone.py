@@ -24,7 +24,7 @@ from gda.core.introspectable import IntrospectableMixin
 from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import AtomID, UUIDv4Str
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 __all__ = [
     "Tombstone",
@@ -258,13 +258,11 @@ def stamp_tombstone[T](
         raise AttributeError(
             f"Object of type '{type(entity).__name__}' does not have a valid 'tombstone' Tombstone."
         )
-    return cast(
-        T,
-        replace(
-            cast(Any, entity),
-            tombstone=current_tomb.retire(superseded_by=superseded_by, timestamp=timestamp),
-        ),
+    updated: T = replace(
+        cast(Any, entity),
+        tombstone=current_tomb.retire(superseded_by=superseded_by, timestamp=timestamp),
     )
+    return updated
 
 
 def is_tombstoned(entity: Any) -> bool:

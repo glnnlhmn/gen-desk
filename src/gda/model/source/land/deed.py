@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Iterable
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
@@ -48,7 +48,7 @@ from gda.model.base.source._helpers import (
 )
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.9"
 
 __all__ = [
     "DeedParty",
@@ -659,10 +659,10 @@ class LandDeedRecord(SourceRecord):
             repository_id=str(data["repository_id"]),
             office_title=str(data["office_title"]),
             recording_locator=str(data["recording_locator"]),
-            date_written=cast(Any, data["date_written"]),
+            date_written=data["date_written"],
             grantors=list(data["grantors"]),
             grantees=list(data["grantees"]),
-            parcel=cast(Any, data["parcel"]),
+            parcel=data["parcel"],
             record_category=data.get("record_category", SourceRecordCategory.LAND),
             record_type=data.get("record_type", SourceRecordType.DEED_INDENTURE),
             office_location_id=data.get("office_location_id"),

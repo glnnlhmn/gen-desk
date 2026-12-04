@@ -23,7 +23,7 @@ from gda.core.errors import ModelFormatError, ModelRangeError
 from gda.core.introspectable import IntrospectableMixin
 from gda.model.atom.date import IsoTimestamp
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 __all__ = [
     "AuditStamp",
@@ -147,7 +147,8 @@ def touch_audit[T](entity: T, timestamp: IsoTimestamp | str | None = None) -> T:
         raise AttributeError(
             f"Object of type '{type(entity).__name__}' does not have a valid 'audit' AuditStamp."
         )
-    return cast(T, replace(cast(Any, entity), audit=current_audit.touch(timestamp)))
+    updated: T = replace(cast(Any, entity), audit=current_audit.touch(timestamp))
+    return updated
 
 
 def is_modified(entity: Any) -> bool:

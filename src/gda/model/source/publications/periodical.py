@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Iterable, Sequence
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
@@ -43,7 +43,7 @@ from gda.model.base.source import SourceRecord
 from gda.model.base.source._helpers import build_source_kwargs, coerce_event_date
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "PeriodicalArticleRecord",
@@ -134,7 +134,7 @@ def _normalize_periodical_strings(record: PeriodicalArticleRecord) -> None:
         clean_code = record.pub_code.strip().upper()
         if not PUB_CODE_REGEX.match(clean_code):
             raise ModelFormatError(
-                f"Invalid pub_code format: '{record.pub_code}'. Must match '^[A-Z0-9_-]{{2,20}}$'."
+                f"Invalid pub_code format: '{record.pub_code}'. Must match '^[A-Z0-9_-]{2, 20}$'."
             )
         if clean_code != record.pub_code:
             object.__setattr__(record, "pub_code", clean_code)
@@ -506,7 +506,7 @@ class PeriodicalArticleRecord(SourceRecord):
             description=str(data["description"]),
             repository_id=str(data["repository_id"]),
             publication_title_raw=str(data["publication_title_raw"]),
-            date_published=cast(Any, data["date_published"]),
+            date_published=data["date_published"],
             publication_kind=str(data.get("publication_kind", "PERIODICAL")),
             record_category=data.get("record_category", SourceRecordCategory.EDUCATION),
             record_type=data.get("record_type", SourceRecordType.YEARBOOK_PAGE),

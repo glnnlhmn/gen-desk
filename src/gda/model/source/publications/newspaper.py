@@ -15,7 +15,7 @@ Classes:
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
@@ -33,7 +33,7 @@ from gda.model.base.source import SourceRecord
 from gda.model.base.source._helpers import build_source_kwargs, coerce_event_date
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "NewspaperClipRecord",
@@ -94,7 +94,7 @@ def _normalize_newspaper_tokens(record: NewspaperClipRecord) -> None:
     clean_news_cat = record.news_category.strip().upper()
     if not NEWS_CATEGORY_REGEX.match(clean_news_cat):
         raise ModelFormatError(
-            f"Invalid news_category format: '{record.news_category}'. Must match '^[A-Z]{{3,15}}$'."
+            f"Invalid news_category format: '{record.news_category}'. Must match '^[A-Z]{3, 15}$'."
         )
     if clean_news_cat != record.news_category:
         object.__setattr__(record, "news_category", clean_news_cat)
@@ -103,7 +103,7 @@ def _normalize_newspaper_tokens(record: NewspaperClipRecord) -> None:
         clean_code = record.pub_code.strip().upper()
         if not PUB_CODE_REGEX.match(clean_code):
             raise ModelFormatError(
-                f"Invalid pub_code format: '{record.pub_code}'. Must match '^[A-Z0-9_-]{{2,20}}$'."
+                f"Invalid pub_code format: '{record.pub_code}'. Must match '^[A-Z0-9_-]{2, 20}$'."
             )
         if clean_code != record.pub_code:
             object.__setattr__(record, "pub_code", clean_code)
@@ -308,7 +308,7 @@ class NewspaperClipRecord(SourceRecord):
             description=str(data["description"]),
             repository_id=str(data["repository_id"]),
             newspaper_name_raw=str(data["newspaper_name_raw"]),
-            issue_date=cast(Any, data["issue_date"]),
+            issue_date=data["issue_date"],
             news_category=str(data.get("news_category", "GENERAL")),
             record_category=data.get("record_category", SourceRecordCategory.NEWS),
             record_type=data.get("record_type", SourceRecordType.MISCELLANEOUS),

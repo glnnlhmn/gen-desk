@@ -38,7 +38,7 @@ from gda.model.atom.id import (
     SourceID,
 )
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.5"
 
 __all__ = [
     "LocationTargetID",
@@ -124,10 +124,10 @@ class LocationXRef(IntrospectableMixin):
             if coerced is not self.target_id:
                 object.__setattr__(self, "target_id", coerced)
 
-            if self.target_id.value == self.location_id.value:
-                raise ModelFormatError(
-                    f"LocationXRef location_id ('{self.location_id.value}') cannot reference itself as target_id."
-                )
+        if self.target_id.value == self.location_id.value:
+            raise ModelFormatError(
+                f"LocationXRef location_id ('{self.location_id.value}') cannot reference itself as target_id."
+            )
 
     @property
     def is_source_target(self) -> bool:
@@ -198,7 +198,7 @@ class LocationXRef(IntrospectableMixin):
 
     @classmethod
     def from_json(cls, payload: str) -> LocationXRef:
-        """Deserialize a JSON string directly into a LocationXRef."""
+        """Deserialize a JSON string directly into a LocationXRef instance."""
         try:
             data = json.loads(payload)
         except Exception as exc:

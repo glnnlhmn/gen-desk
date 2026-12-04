@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Callable, Iterable
-from typing import Any, ClassVar, cast
+from typing import Any, ClassVar
 
 from pydantic import ConfigDict, Field
 from pydantic.dataclasses import dataclass
@@ -46,7 +46,7 @@ from gda.model.base.source import SourceRecord
 from gda.model.base.source._helpers import build_source_kwargs, coerce_event_date
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.0+build.7"
 
 __all__ = [
     "ImmigrationManifestRecord",
@@ -558,7 +558,7 @@ class ImmigrationManifestRecord(SourceRecord):
             description=str(data["description"]),
             repository_id=str(data["repository_id"]),
             port_of_arrival_raw=str(data["port_of_arrival_raw"]),
-            arrival_date=cast(Any, data["arrival_date"]),
+            arrival_date=data["arrival_date"],
             manifest_locator=str(data["manifest_locator"]),
             passengers=list(data["passengers"]),
             record_category=data.get("record_category", SourceRecordCategory.IMMIGRATION),
