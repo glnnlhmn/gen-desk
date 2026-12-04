@@ -16,13 +16,14 @@ Architectural subsystem package.
 ## Module Inventory & Descriptions
 | Module | Version | Canonical Description |
 | :--- | :--- | :--- |
-| `fact_resolver.py` | `1.0.0+build.2` | Active in-memory fact participant inverted indexer and relationship resolver. |
-| `media_resolver.py` | `1.0.0+build.3` | Active in-memory media graph indexer and bidirectional resolver. |
-| `resolver.py` | `1.0.0+build.5` | Active in-memory graph indexers and bidirectional relationship resolvers. |
+| `_base_resolver.py` | `1.0.0+build.2` | Shared in-memory graph resolver primitives and reverse-index bucket pruning helpers. |
+| `fact_resolver.py` | `1.0.0+build.3` | Active in-memory fact participant inverted indexer and relationship resolver. |
+| `media_resolver.py` | `1.0.0+build.4` | Active in-memory media graph indexer and bidirectional resolver. |
+| `resolver.py` | `1.0.0+build.6` | Active in-memory graph indexers and bidirectional relationship resolvers. |
 
 ## Public Exports & Consumption Contract
-Exports: `FactParticipantResolver`, `IndividualFamilyResolver`.
+Exports: `FactParticipantResolver`, `IndividualFamilyResolver`, `MediaXRefResolver`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: ff1c181a600b61b9 -->
+<!-- gdrm-hash: 9dd8a70708c81313 -->

@@ -14,14 +14,12 @@ from collections import defaultdict
 from collections.abc import Iterable
 from uuid import UUID
 
-from gda.core.dates import utc_now_iso
-from gda.core.introspectable import IntrospectableMixin
 from gda.core.logging import GDALogger
-from gda.model.atom.date import IsoTimestamp
+from gda.engine._base_resolver import BaseXRefResolver, discard_from_set_bucket
 from gda.model.atom.id import MediaID
 from gda.model.xref.media_xref import MediaTargetID, MediaXRef
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 __all__ = ["MediaXRefResolver"]
 
@@ -35,30 +33,16 @@ def _normalize_media_id(media_id: MediaID | UUID | str) -> MediaID:
     return MediaID(str(media_id).strip().lower())
 
 
-class MediaXRefResolver(IntrospectableMixin):
+class MediaXRefResolver(BaseXRefResolver[MediaXRef]):
     """In-memory bidirectional media indexer and traversal resolver."""
 
     def __init__(self) -> None:
         """Initialize empty graph index tables and compilation timestamp."""
-        self._last_compiled: IsoTimestamp = IsoTimestamp(utc_now_iso())
-        self._edges: dict[str, MediaXRef] = {}
+        super().__init__()
 
+        # Bidirectional adjacency sets mapping entities <-> digital media assets
         self._entity_to_media: dict[MediaTargetID, set[MediaID]] = defaultdict(set)
         self._media_to_entities: dict[MediaID, set[MediaTargetID]] = defaultdict(set)
-
-    @property
-    def last_compiled(self) -> IsoTimestamp:
-        """Return the compilation timestamp of the index state."""
-        return self._last_compiled
-
-    @property
-    def edge_count(self) -> int:
-        """Return the total count of indexed media cross-reference edges."""
-        return len(self._edges)
-
-    def _mark_updated(self) -> None:
-        """Advance the index compilation timestamp."""
-        self._last_compiled = IsoTimestamp(utc_now_iso())
 
     @classmethod
     def from_xrefs(cls, xrefs: Iterable[MediaXRef]) -> MediaXRefResolver:
@@ -83,16 +67,12 @@ class MediaXRefResolver(IntrospectableMixin):
     def evict_entity(self, entity_id: MediaTargetID) -> None:
         """Safely remove all media cross-reference edges and index mappings for an entity."""
         keys_to_delete = [k for k, edge in self._edges.items() if edge.target_id == entity_id]
-
-        if not keys_to_delete:
+        if not self._delete_edge_keys(keys_to_delete):
             return
-
-        for k in keys_to_delete:
-            del self._edges[k]
 
         associated_media = self._entity_to_media.pop(entity_id, set())
         for mid in associated_media:
-            self._media_to_entities[mid].discard(entity_id)
+            discard_from_set_bucket(self._media_to_entities, mid, entity_id)
 
         self._mark_updated()
 
@@ -100,16 +80,12 @@ class MediaXRefResolver(IntrospectableMixin):
         """Safely remove all cross-reference edges and index mappings for a media asset."""
         norm_mid = _normalize_media_id(media_id)
         keys_to_delete = [k for k, edge in self._edges.items() if edge.media_id == norm_mid]
-
-        if not keys_to_delete:
+        if not self._delete_edge_keys(keys_to_delete):
             return
-
-        for k in keys_to_delete:
-            del self._edges[k]
 
         associated_entities = self._media_to_entities.pop(norm_mid, set())
         for eid in associated_entities:
-            self._entity_to_media[eid].discard(norm_mid)
+            discard_from_set_bucket(self._entity_to_media, eid, norm_mid)
 
         self._mark_updated()
 
@@ -121,7 +97,3 @@ class MediaXRefResolver(IntrospectableMixin):
         """Return tuple of all entity identifiers linked to a media asset."""
         norm_mid = _normalize_media_id(media_id)
         return tuple(sorted(self._media_to_entities.get(norm_mid, set())))
-
-    def export_xrefs(self) -> list[MediaXRef]:
-        """Export all current indexed edges as a list of MediaXRef objects."""
-        return list(self._edges.values())

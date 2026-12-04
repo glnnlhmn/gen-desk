@@ -14,52 +14,40 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable
 
-from gda.core.dates import utc_now_iso
 from gda.core.enums.vital import PedigreeType
-from gda.core.introspectable import IntrospectableMixin
 from gda.core.logging import GDALogger
-from gda.model.atom.date import IsoTimestamp
+from gda.engine._base_resolver import (
+    BaseXRefResolver,
+    discard_from_set_bucket,
+    prune_list_bucket,
+)
 from gda.model.atom.id import FamilyID, IndividualID
 from gda.model.entity.family import Family
 from gda.model.entity.individual import Individual
 from gda.model.xref.individual_family_xref import IndividualFamilyXRef
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = ["IndividualFamilyResolver"]
 
 _logger = GDALogger(__name__)
 
 
-class IndividualFamilyResolver(IntrospectableMixin):
+class IndividualFamilyResolver(BaseXRefResolver[IndividualFamilyXRef]):
     """In-memory bidirectional kinship indexer and family tree resolver."""
 
     def __init__(self) -> None:
         """Initialize empty graph index tables and compilation timestamp."""
-        self._last_compiled: IsoTimestamp = IsoTimestamp(utc_now_iso())
-        self._edges: dict[str, IndividualFamilyXRef] = {}
+        super().__init__()
         self._individuals: set[IndividualID] = set()
 
+        # Bidirectional adjacency indexes for O(1) partner and child traversals
         self._ind_to_fam_partner: dict[IndividualID, set[FamilyID]] = defaultdict(set)
         self._ind_to_fam_child: dict[IndividualID, set[FamilyID]] = defaultdict(set)
         self._fam_to_partners: dict[FamilyID, list[IndividualID]] = defaultdict(list)
         self._fam_to_children: dict[FamilyID, list[tuple[IndividualID, PedigreeType]]] = (
             defaultdict(list)
         )
-
-    @property
-    def last_compiled(self) -> IsoTimestamp:
-        """Return the compilation timestamp of the index state."""
-        return self._last_compiled
-
-    @property
-    def edge_count(self) -> int:
-        """Return the total count of indexed cross-reference edges."""
-        return len(self._edges)
-
-    def _mark_updated(self) -> None:
-        """Advance the index compilation timestamp."""
-        self._last_compiled = IsoTimestamp(utc_now_iso())
 
     @classmethod
     def from_collections(
@@ -91,17 +79,25 @@ class IndividualFamilyResolver(IntrospectableMixin):
 
         self._edges[key] = edge
         if edge.is_partner:
-            self._ind_to_fam_partner[edge.individual_id].add(edge.family_id)
-            if edge.individual_id not in self._fam_to_partners[edge.family_id]:
-                self._fam_to_partners[edge.family_id].append(edge.individual_id)
+            self._index_partner_edge(edge)
         else:
-            pedigree = edge.pedigree if edge.pedigree is not None else PedigreeType.BIRTH
-            self._ind_to_fam_child[edge.individual_id].add(edge.family_id)
-            entry = (edge.individual_id, pedigree)
-            if entry not in self._fam_to_children[edge.family_id]:
-                self._fam_to_children[edge.family_id].append(entry)
+            self._index_child_edge(edge)
 
         self._mark_updated()
+
+    def _index_partner_edge(self, edge: IndividualFamilyXRef) -> None:
+        """Register a partner relationship in forward and reverse family indexes."""
+        self._ind_to_fam_partner[edge.individual_id].add(edge.family_id)
+        if edge.individual_id not in self._fam_to_partners[edge.family_id]:
+            self._fam_to_partners[edge.family_id].append(edge.individual_id)
+
+    def _index_child_edge(self, edge: IndividualFamilyXRef) -> None:
+        """Register a child relationship with resolved PedigreeType in index tables."""
+        pedigree = edge.pedigree if edge.pedigree is not None else PedigreeType.BIRTH
+        self._ind_to_fam_child[edge.individual_id].add(edge.family_id)
+        entry = (edge.individual_id, pedigree)
+        if entry not in self._fam_to_children[edge.family_id]:
+            self._fam_to_children[edge.family_id].append(entry)
 
     def index_individual(self, individual: Individual) -> None:
         """Register an Individual domain entity in the resolver."""
@@ -139,34 +135,38 @@ class IndividualFamilyResolver(IntrospectableMixin):
             for k, edge in self._edges.items()
             if edge.individual_id == entity_id or edge.family_id == entity_id
         ]
-
-        if not keys_to_delete:
+        if not self._delete_edge_keys(keys_to_delete):
             return
 
-        for k in keys_to_delete:
-            del self._edges[k]
-
         if isinstance(entity_id, IndividualID):
-            self._individuals.discard(entity_id)
-            self._ind_to_fam_partner.pop(entity_id, None)
-            self._ind_to_fam_child.pop(entity_id, None)
-
-            for fam_id, partners in list(self._fam_to_partners.items()):
-                self._fam_to_partners[fam_id] = [p for p in partners if p != entity_id]
-
-            for fam_id, children in list(self._fam_to_children.items()):
-                self._fam_to_children[fam_id] = [c for c in children if c[0] != entity_id]
-
+            self._evict_individual(entity_id)
         else:
-            self._fam_to_partners.pop(entity_id, None)
-            self._fam_to_children.pop(entity_id, None)
-
-            for fams in list(self._ind_to_fam_partner.values()):
-                fams.discard(entity_id)
-            for fams in list(self._ind_to_fam_child.values()):
-                fams.discard(entity_id)
+            self._evict_family(entity_id)
 
         self._mark_updated()
+
+    def _evict_individual(self, individual_id: IndividualID) -> None:
+        """Purge all partner and child adjacency references for an evicted IndividualID."""
+        self._individuals.discard(individual_id)
+        partner_fams = self._ind_to_fam_partner.pop(individual_id, set())
+        child_fams = self._ind_to_fam_child.pop(individual_id, set())
+
+        for fam_id in partner_fams:
+            prune_list_bucket(self._fam_to_partners, fam_id, lambda pid: pid == individual_id)
+
+        for fam_id in child_fams:
+            prune_list_bucket(self._fam_to_children, fam_id, lambda item: item[0] == individual_id)
+
+    def _evict_family(self, family_id: FamilyID) -> None:
+        """Purge all partner and child reverse lookups for an evicted FamilyID."""
+        partners = self._fam_to_partners.pop(family_id, [])
+        children = self._fam_to_children.pop(family_id, [])
+
+        for partner_id in partners:
+            discard_from_set_bucket(self._ind_to_fam_partner, partner_id, family_id)
+
+        for child_id, _ in children:
+            discard_from_set_bucket(self._ind_to_fam_child, child_id, family_id)
 
     def get_families_as_partner(self, individual_id: IndividualID) -> tuple[FamilyID, ...]:
         """Return tuple of FamilyIDs where individual is registered as a partner."""
@@ -209,7 +209,3 @@ class IndividualFamilyResolver(IntrospectableMixin):
             if c_id == child_id:
                 return pedigree
         return None
-
-    def export_xrefs(self) -> list[IndividualFamilyXRef]:
-        """Export all current indexed edges as a list of IndividualFamilyXRef objects."""
-        return list(self._edges.values())

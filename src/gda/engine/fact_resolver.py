@@ -14,51 +14,39 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable
 
-from gda.core.dates import utc_now_iso
 from gda.core.enums.core import AssociatedRole
-from gda.core.introspectable import IntrospectableMixin
 from gda.core.logging import GDALogger
-from gda.model.atom.date import IsoTimestamp
+from gda.engine._base_resolver import (
+    BaseXRefResolver,
+    discard_from_set_bucket,
+    prune_list_bucket,
+)
 from gda.model.atom.id import FactID, IndividualID
 from gda.model.atom.year import HistoricalYear
 from gda.model.entity.fact import Fact
 from gda.model.xref.fact_participant_xref import FactParticipantXRef
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.3"
 
 __all__ = ["FactParticipantResolver"]
 
 _logger = GDALogger(__name__)
 
 
-class FactParticipantResolver(IntrospectableMixin):
+class FactParticipantResolver(BaseXRefResolver[FactParticipantXRef]):
     """In-memory inverted indexer resolving individuals to fact participation roles."""
 
     def __init__(self) -> None:
         """Initialize empty graph index tables and compilation timestamp."""
-        self._last_compiled: IsoTimestamp = IsoTimestamp(utc_now_iso())
-        self._edges: dict[str, FactParticipantXRef] = {}
+        super().__init__()
 
+        # Bidirectional inverted indexes mapping persons <-> fact assertions
         self._ind_to_facts: dict[IndividualID, set[tuple[FactID, AssociatedRole]]] = defaultdict(
             set
         )
         self._fact_to_participants: dict[FactID, list[tuple[IndividualID, AssociatedRole]]] = (
             defaultdict(list)
         )
-
-    @property
-    def last_compiled(self) -> IsoTimestamp:
-        """Return the compilation timestamp of the index state."""
-        return self._last_compiled
-
-    @property
-    def edge_count(self) -> int:
-        """Return the total count of indexed fact participant edges."""
-        return len(self._edges)
-
-    def _mark_updated(self) -> None:
-        """Advance the index compilation timestamp."""
-        self._last_compiled = IsoTimestamp(utc_now_iso())
 
     @classmethod
     def from_facts(cls, facts: Iterable[Fact]) -> FactParticipantResolver:
@@ -114,34 +102,29 @@ class FactParticipantResolver(IntrospectableMixin):
         keys_to_delete = [
             k for k, edge in self._edges.items() if edge.individual_id == individual_id
         ]
-
-        if not keys_to_delete:
+        if not self._delete_edge_keys(keys_to_delete):
             return
 
-        for k in keys_to_delete:
-            del self._edges[k]
-
+        # Deduplicate affected FactIDs so multi-role participation on one fact prunes cleanly
         associated_facts = self._ind_to_facts.pop(individual_id, set())
-        for fid, _ in associated_facts:
-            self._fact_to_participants[fid] = [
-                (iid, r) for iid, r in self._fact_to_participants[fid] if iid != individual_id
-            ]
+        for fid in {fact_id for fact_id, _ in associated_facts}:
+            prune_list_bucket(
+                self._fact_to_participants,
+                fid,
+                lambda item: item[0] == individual_id,
+            )
 
         self._mark_updated()
 
     def evict_fact(self, fact_id: FactID) -> None:
         """Safely remove all participant edges and index mappings for a fact."""
         keys_to_delete = [k for k, edge in self._edges.items() if edge.fact_id == fact_id]
-
-        if not keys_to_delete:
+        if not self._delete_edge_keys(keys_to_delete):
             return
-
-        for k in keys_to_delete:
-            del self._edges[k]
 
         participants = self._fact_to_participants.pop(fact_id, [])
         for iid, role in participants:
-            self._ind_to_facts[iid].discard((fact_id, role))
+            discard_from_set_bucket(self._ind_to_facts, iid, (fact_id, role))
 
         self._mark_updated()
 
@@ -166,7 +149,3 @@ class FactParticipantResolver(IntrospectableMixin):
         """Return sorted tuple of unique roles an individual has served in across all facts."""
         entries = self._ind_to_facts.get(individual_id, set())
         return tuple(sorted({r for _, r in entries}, key=lambda x: x.value))
-
-    def export_xrefs(self) -> list[FactParticipantXRef]:
-        """Export all current indexed edges as a list of FactParticipantXRef objects."""
-        return list(self._edges.values())
