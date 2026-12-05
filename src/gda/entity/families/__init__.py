@@ -35,7 +35,7 @@ from gda.entity.families.validation import (
     valid_urn,
 )
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "Families",  # collection.py

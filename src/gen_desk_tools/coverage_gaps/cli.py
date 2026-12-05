@@ -23,7 +23,7 @@ from gen_desk_tools.core.config import load_gdt_config
 from gen_desk_tools.core.workspace import resolve_workspace_root
 from gen_desk_tools.coverage_gaps.extractor import generate_gap_report
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "build_parser",

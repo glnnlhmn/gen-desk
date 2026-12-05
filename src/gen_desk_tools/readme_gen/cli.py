@@ -21,7 +21,7 @@ from pathlib import Path
 from gen_desk_tools.core.cli import add_common_args
 from gen_desk_tools.readme_gen.generator import run
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "build_parser",

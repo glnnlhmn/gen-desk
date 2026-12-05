@@ -33,7 +33,7 @@ from gda.model.base.note import Note
 from gda.model.base.source import SourceRecord
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "BaseRowMapper",

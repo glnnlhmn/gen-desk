@@ -16,7 +16,7 @@ from gda.model.source.probate.inventory import (
 )
 from gda.model.source.probate.will import ProbateRecord, WillBequest
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "EstateInventoryRecord",  # gda.model.source.probate.inventory

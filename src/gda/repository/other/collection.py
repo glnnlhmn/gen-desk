@@ -19,7 +19,7 @@ from gda.model.source.other.miscellaneous import OtherMiscellaneousRecord
 from gda.repository.collection import BaseSourceCollection
 from gda.repository.other.repository import OtherMiscellaneousRepository
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "OtherMiscellaneousCollection",

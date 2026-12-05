@@ -40,7 +40,7 @@ from gda.model.base.source._helpers import (
 )
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "DeathRecord",

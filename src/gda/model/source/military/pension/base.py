@@ -22,7 +22,7 @@ from gda.model.atom.id import IndividualID, LocationID, TranscriptID
 from gda.model.atom.year import HistoricalYear
 from gda.model.base.source import SourceRecord
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "MilitaryPensionRecord",

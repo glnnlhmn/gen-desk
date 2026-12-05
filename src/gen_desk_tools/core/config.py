@@ -21,7 +21,7 @@ from typing import Any
 
 from gen_desk_tools.core.workspace import resolve_workspace_root
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "DEFAULT_GDT_CONFIG",
@@ -49,8 +49,8 @@ DEFAULT_GDT_CONFIG: dict[str, Any] = {
         "tests/test_gda": "backups_gda",
         "src/gen_desk_tools": "backups_gen_desk_tools",
         "tests/test_gen_desk_tools": "backups_gen_desk_tools",
-        "src/ancestry_desk": "backups_ancestry_desk",
-        "tests/test_ancestry_desk": "backups_ancestry_desk",
+        "src/gen_desk": "backups_gen_desk",
+        "tests/test_gen_desk": "backups_gen_desk",
         "src/cli": "backups_cli",
         "tests/test_cli": "backups_cli",
         "src/system": "backups_system",

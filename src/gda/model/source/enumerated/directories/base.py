@@ -38,7 +38,7 @@ from gda.model.source.enumerated.base import (
     serialize_primitive_value,
 )
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "DirectoryEntry",

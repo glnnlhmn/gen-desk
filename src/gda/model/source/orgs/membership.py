@@ -34,7 +34,7 @@ from gda.model.base.source import SourceRecord
 from gda.model.base.source._helpers import build_source_kwargs
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "OrganizationMembershipRecord",

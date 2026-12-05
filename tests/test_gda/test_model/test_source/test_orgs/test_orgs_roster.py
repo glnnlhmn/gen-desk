@@ -29,7 +29,7 @@ from gda.model.atom.year import HistoricalYear
 from gda.model.base.audit import AuditStamp
 from gda.model.source.orgs import OrganizationRosterEntry, OrganizationRosterRecord
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.1+build.1"
 
 _ROSTER_SID = "44444444-4444-4444-8444-444444444444"
 _ENTRY_1_SID = "55555555-5555-4555-8555-555555555555"

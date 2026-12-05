@@ -15,7 +15,7 @@ from gda.model.base.name._helpers import NameLifecycleMixin
 from gda.model.base.name.person import NameBase, NamePerson
 from gda.model.base.name.thing import HistoricVariant, NameThing
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "CanonicalName",

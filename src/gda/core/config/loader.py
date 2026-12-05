@@ -33,7 +33,7 @@ from gda.core.config.models import (
 )
 from gda.core.errors import ConfigParseError
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "apply_env_vars",

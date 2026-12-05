@@ -17,7 +17,7 @@ from gda.core.logging import GDALogger
 from gda.entity._base import BaseEntityCollection, EntityRecordProtocol
 from gda.util.text import clean_string
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "can_tombstone_base",

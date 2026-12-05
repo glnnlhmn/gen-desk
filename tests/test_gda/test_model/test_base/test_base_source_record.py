@@ -49,7 +49,7 @@ from gda.model.base.source.record import (
 from gda.model.base.tombstone import Tombstone
 from gda.model.source.military.draft import WwiDraftCardRecord, WwiPhysicalDescription
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

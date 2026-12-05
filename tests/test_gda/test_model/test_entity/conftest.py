@@ -50,7 +50,7 @@ from gda.model.entity.location import Location
 from gda.model.entity.organization import Organization
 from gda.model.entity.site import Site
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 
 def assert_frozen_and_dirty_cycle(entity: Any, mutator: Callable[[Any], Any]) -> Any:

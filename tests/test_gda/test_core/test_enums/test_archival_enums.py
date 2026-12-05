@@ -30,7 +30,7 @@ from gda.core.enums.archival import (
     TestimonyMedium as _TestimonyMedium,
 )
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

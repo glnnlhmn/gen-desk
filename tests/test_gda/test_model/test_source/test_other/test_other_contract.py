@@ -23,7 +23,7 @@ from gda.core.types import URN_REGEXES
 from gda.model.base.source import SourceRecord
 from gda.model.source.other import OtherMiscellaneousRecord
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 AUTHORITATIVE_OTHER_EXPORTS = [
     "OtherMiscellaneousRecord",

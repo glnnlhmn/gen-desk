@@ -19,7 +19,7 @@ from gda.engine._base_resolver import BaseXRefResolver, discard_from_set_bucket
 from gda.model.atom.id import MediaID
 from gda.model.xref.media_xref import MediaTargetID, MediaXRef
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 __all__ = ["MediaXRefResolver"]
 

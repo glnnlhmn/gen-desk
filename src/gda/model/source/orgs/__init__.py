@@ -16,7 +16,7 @@ from gda.model.source.orgs.roster import (
     OrganizationRosterRecord,
 )
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "OrganizationMembershipRecord",  # gda.model.source.orgs.membership

@@ -13,14 +13,14 @@ Authoritative in-memory collection, spousal partner and filial child indexing, u
 
 | Module          | Version         | Canonical Description                                                              |
 | :-------------- | :-------------- | :--------------------------------------------------------------------------------- |
-| `collection.py` | `1.0.0+build.5` | Authoritative in-memory collection and relational lookup manager for family units. |
-| `errors.py`     | `1.0.0+build.1` | Domain-specific exception hierarchy for domestic family unit management.           |
-| `util.py`       | `1.0.0+build.5` | Family persistence, graveyard lifecycle operations, and serialization routines.    |
-| `validation.py` | `1.0.0+build.4` | Authoritative family validation, URN verification, and relational diagnostics.     |
+| `collection.py` | `1.0.1+build.1` | Authoritative in-memory collection and relational lookup manager for family units. |
+| `errors.py`     | `1.0.1+build.1` | Domain-specific exception hierarchy for domestic family unit management.           |
+| `util.py`       | `1.0.1+build.1` | Family persistence, graveyard lifecycle operations, and serialization routines.    |
+| `validation.py` | `1.0.1+build.1` | Authoritative family validation, URN verification, and relational diagnostics.     |
 
 ## Public Exports & Consumption Contract
 Exports: `Families`, `FamilyError`, `FamilyNotFoundError`, `FamilyValidationError`, `can_tombstone`, `can_undelete`, `export_file`, `import_file`, `load_from_db`, `save_to_db`, `tombstone_family`, `undelete_family`, `valid_collection_all`, `valid_collection_indexes`, `valid_collection_references`, `valid_collection_tombstones`, `valid_family`, `valid_urn`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 12468bd12382eb1c -->
+<!-- gdrm-hash: 152464775217923e -->

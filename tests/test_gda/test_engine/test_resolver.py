@@ -19,7 +19,7 @@ from gda.model.entity.family import Family
 from gda.model.entity.individual import Individual
 from gda.model.xref.individual_family_xref import IndividualFamilyXRef
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

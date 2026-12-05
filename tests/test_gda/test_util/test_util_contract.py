@@ -15,7 +15,7 @@ import gda.util.id.source as util_source
 import gda.util.phonetics as util_phonetics
 import gda.util.text as util_text
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

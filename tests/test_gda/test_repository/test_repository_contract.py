@@ -18,10 +18,10 @@ import pytest
 
 import gda.repository as repo_pkg
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 FORBIDDEN_IMPORT_PREFIXES = (
-    "ancestry_desk",
+    "gen_desk",
     "cli",
     "system",
     "gda.engine",

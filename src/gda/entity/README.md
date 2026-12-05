@@ -21,14 +21,14 @@ Top-level package facade uniting the shared BaseEntityCollection foundation (_ba
 
 | Module           | Version         | Canonical Description                                                                  |
 | :--------------- | :-------------- | :------------------------------------------------------------------------------------- |
-| `_base.py`       | `1.0.0+build.4` | Shared generic base collection and secondary-index helpers for gda.entity managers.    |
-| `_io.py`         | `1.0.0+build.2` | Shared SQLite persistence, JSON import/export, and hydration helpers for gda.entity.   |
-| `_lifecycle.py`  | `1.0.0+build.1` | Shared graveyard lifecycle (tombstone / undelete) helpers for gda.entity managers.     |
-| `_validation.py` | `1.0.0+build.1` | Shared URN, tombstone, cycle-detection, and secondary-index validators for gda.entity. |
+| `_base.py`       | `1.0.1+build.1` | Shared generic base collection and secondary-index helpers for gda.entity managers.    |
+| `_io.py`         | `1.0.1+build.1` | Shared SQLite persistence, JSON import/export, and hydration helpers for gda.entity.   |
+| `_lifecycle.py`  | `1.0.1+build.1` | Shared graveyard lifecycle (tombstone / undelete) helpers for gda.entity managers.     |
+| `_validation.py` | `1.0.1+build.1` | Shared URN, tombstone, cycle-detection, and secondary-index validators for gda.entity. |
 
 ## Public Exports & Consumption Contract
 Exports: `FactError`, `FactNotFoundError`, `FactValidationError`, `Facts`, `Families`, `FamilyError`, `FamilyNotFoundError`, `FamilyValidationError`, `IndividualError`, `IndividualNotFoundError`, `IndividualValidationError`, `Individuals`, `LocationError`, `LocationHierarchyError`, `LocationNotFoundError`, `Locations`, `OrganizationError`, `OrganizationHierarchyError`, `OrganizationNotFoundError`, `OrganizationValidationError`, `Organizations`, `SiteError`, `SiteNotFoundError`, `SiteValidationError`, `Sites`, `facts`, `families`, `individuals`, `locations`, `organizations`, `sites`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 1f2919351d0d54eb -->
+<!-- gdrm-hash: f010f5fe28d8fed4 -->

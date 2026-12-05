@@ -15,7 +15,7 @@ import pytest
 
 from gen_desk_tools.readme_gen import cli
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 # ==========================================================================
 # GROUP 1: Smoke & Primary Entrypoints

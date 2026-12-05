@@ -16,7 +16,7 @@ from typing import Any, ClassVar
 
 from gda.core.types import ISO_TIMESTAMP_FMT
 
-__version__ = "1.0.0+build.14"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "ConfigError",

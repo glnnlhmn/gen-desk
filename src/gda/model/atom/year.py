@@ -27,7 +27,7 @@ from gda.core.constants import MAX_HISTORICAL_YEAR, MIN_HISTORICAL_YEAR
 from gda.core.errors import ModelRangeError
 from gda.core.introspectable import IntrospectableMixin
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "BirthYear",

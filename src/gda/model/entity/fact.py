@@ -47,7 +47,7 @@ from gda.model.entity.fact_participant import (
     _opt_clean_str,
 )
 
-__version__ = "1.0.0+build.13"
+__version__ = "1.0.1+build.1"
 
 __all__ = ["Fact", "FactParticipant"]
 

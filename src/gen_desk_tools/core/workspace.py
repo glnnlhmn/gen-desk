@@ -22,7 +22,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "MANDATORY_EXCLUSIONS",
@@ -39,7 +39,7 @@ ROOT_MARKERS: tuple[str, ...] = ("pyproject.toml", ".git")
 # Canonical mode -> (source relative path, matching tests relative path)
 MODE_TARGETS: dict[str, tuple[str, str]] = {
     "gda": ("src/gda", "tests/test_gda"),
-    "ancestry_desk": ("src/ancestry_desk", "tests/test_ancestry_desk"),
+    "gen_desk": ("src/gen_desk", "tests/test_gen_desk"),
     "gd_tools": ("src/gen_desk_tools", "tests/test_gen_desk_tools"),
     "system": ("src/system", "tests/test_system"),
     "cli": ("src/cli", "tests/test_cli"),

@@ -21,7 +21,7 @@ from gda.core.constants import MAX_LATITUDE, MAX_LONGITUDE, MIN_LATITUDE, MIN_LO
 from gda.core.errors import ModelFormatError, ModelRangeError
 from gda.core.introspectable import IntrospectableMixin
 
-__version__ = "1.0.0+build.9"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "Latitude",

@@ -26,7 +26,7 @@ from gen_desk_tools.metrics.collectors.hygiene_collector import (
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.1+build.1"
 
 _HYGIENE_LOGGER = "gen_desk_tools.metrics.collectors.hygiene_collector"
 

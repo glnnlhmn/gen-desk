@@ -13,11 +13,11 @@ Valor citations, campaign medals, unit commendations, wound badges, and military
 
 | Module    | Version         | Canonical Description                                                       |
 | :-------- | :-------------- | :-------------------------------------------------------------------------- |
-| `base.py` | `1.0.0+build.3` | Military awards, decorations, citations, and campaign medal entity records. |
+| `base.py` | `1.0.1+build.1` | Military awards, decorations, citations, and campaign medal entity records. |
 
 ## Public Exports & Consumption Contract
 Exports: `AwardScope`, `MilitaryAwardRecord`, `MilitaryAwardTier`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 25c859b9f40c72af -->
+<!-- gdrm-hash: 8ea8113388be5968 -->

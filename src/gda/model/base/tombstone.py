@@ -24,7 +24,7 @@ from gda.core.introspectable import IntrospectableMixin
 from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import AtomID, UUIDv4Str
 
-__version__ = "1.0.0+build.8"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "Tombstone",

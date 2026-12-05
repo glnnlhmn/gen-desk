@@ -20,7 +20,7 @@ from tests.test_gda.test_util.strategies import (
 
 import gda.util.id.source as source
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 _PEP440_BUILD_RE: re.Pattern[str] = re.compile(r"^\d+\.\d+\.\d+\+build\.\d+$")
 

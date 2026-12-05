@@ -7,6 +7,6 @@ from __future__ import annotations
 
 from cli.commands.load_setup import SetupLoader
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 __all__ = ["SetupLoader"]

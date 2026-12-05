@@ -48,7 +48,7 @@ from gda.model.base._coerce import (
 from gda.model.base.audit import AuditStamp
 from gda.model.base.source import SourceRecord
 
-__version__ = "1.0.0+build.11"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "EnumeratedRollRecord",

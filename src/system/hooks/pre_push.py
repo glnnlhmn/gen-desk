@@ -15,7 +15,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 
-__version__ = "1.0.0+build.8"
+__version__ = "1.0.1+build.1"
 
 PROTECTED_BRANCHES: frozenset[str] = frozenset({"main", "master"})
 

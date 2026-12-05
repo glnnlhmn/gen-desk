@@ -29,7 +29,7 @@ from gen_desk_tools.metrics.collectors.radon_collector import discover_batch_fil
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.0+build.8"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "ImportEdgeRecord",
@@ -48,7 +48,7 @@ _LAYER_PREFIXES: tuple[tuple[str, str], ...] = (
     ("gda", "gda.other"),
     ("cli", "cli"),
     ("system", "system"),
-    ("ancestry_desk", "ancestry_desk"),
+    ("gen_desk", "gen_desk"),
 )
 
 _INTERNAL_LAYERS = frozenset(layer for _, layer in _LAYER_PREFIXES)

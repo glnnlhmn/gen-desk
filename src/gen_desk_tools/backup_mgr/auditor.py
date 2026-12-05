@@ -25,7 +25,7 @@ from typing import Any, NamedTuple
 from gen_desk_tools.backup_mgr.engine import parse_backup_filename
 from gen_desk_tools.core.workspace import to_posix_rel
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "GRACE_DELTA_SECONDS",

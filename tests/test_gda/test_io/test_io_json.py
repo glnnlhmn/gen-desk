@@ -19,7 +19,7 @@ from gda.io.backup import GDABackupManager
 from gda.io.errors import FileReadError, SerializationError
 from gda.io.json import GDAJsonIO
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

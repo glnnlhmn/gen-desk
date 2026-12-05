@@ -21,7 +21,7 @@ from gen_desk_tools.readme_gen.generator import (
     run,
 )
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 
 def _close_gdrm_logger() -> None:

@@ -32,7 +32,7 @@ from gda.model.base.date import EventDate
 from gda.model.base.tombstone import Tombstone
 from gda.model.source.manuscripts import NarrativeManuscriptRecord
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 _ST_TRIMMED_TEXT = st.text(
     alphabet=st.characters(blacklist_categories=("Cc", "Cs")),

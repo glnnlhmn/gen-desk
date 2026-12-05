@@ -20,7 +20,7 @@ from gda.model.source.orgs.membership import OrganizationMembershipRecord
 from gda.model.source.orgs.roster import OrganizationRosterRecord
 from gda.repository.base import BaseSQLiteRepository
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "OrganizationMembershipRepository",

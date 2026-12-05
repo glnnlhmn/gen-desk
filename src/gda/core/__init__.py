@@ -104,7 +104,7 @@ from gda.core.types import (
     is_strict_int,
 )
 
-__version__ = "1.0.0+build.16"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "ALPHA_FILTER_PATTERN",  # types.py

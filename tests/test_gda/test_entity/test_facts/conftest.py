@@ -22,7 +22,7 @@ from gda.model.base.audit import AuditStamp
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.fact import Fact, FactParticipant
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "active_fact",

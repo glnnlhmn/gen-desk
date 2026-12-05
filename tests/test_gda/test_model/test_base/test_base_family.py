@@ -21,7 +21,7 @@ from gda.model.atom.id import IndividualID
 from gda.model.base.date import EventDate, TimePeriod
 from gda.model.base.family import ChildLink, FamilyUnion
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

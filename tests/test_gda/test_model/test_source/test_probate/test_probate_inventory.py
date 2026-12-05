@@ -38,7 +38,7 @@ from gda.model.source.probate import (
     ProbateLedgerEntry,
 )
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 _URN_WILL = "URN:WILL:1874:US_PA_CUMBERLAND:EST_INV_412"
 _URN_SRC = "URN:SRC:1875:US_NH_MERRIMACK:ADMIN_ACCT_88"

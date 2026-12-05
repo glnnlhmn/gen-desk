@@ -16,7 +16,7 @@ from gda.model.source.military.service.base import MilitaryServiceRecord
 from gda.model.source.military.service.enlistment import EnlistmentMusterRecord
 from gda.model.source.military.service.separation import SeparationDischargeRecord
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "EnlistmentMusterRecord",  # gda.model.source.military.service.enlistment

@@ -31,7 +31,7 @@ from gda.util.text import clean_string
 if TYPE_CHECKING:
     from gda.entity.locations.collection import Locations
 
-__version__ = "1.0.0+build.28"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "valid_collection_all",

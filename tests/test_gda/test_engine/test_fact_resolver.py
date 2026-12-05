@@ -17,7 +17,7 @@ from gda.model.atom.id import FactID, IndividualID
 from gda.model.entity.fact import Fact, FactParticipant
 from gda.model.xref.fact_participant_xref import FactParticipantXRef
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

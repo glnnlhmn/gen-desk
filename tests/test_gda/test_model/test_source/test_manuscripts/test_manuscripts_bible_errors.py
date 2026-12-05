@@ -23,7 +23,7 @@ from gda.model.atom.urn import SourceURN
 from gda.model.base.audit import AuditStamp
 from gda.model.source.manuscripts import BibleRegisterEntry, FamilyBibleRecord
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

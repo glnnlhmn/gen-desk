@@ -25,7 +25,7 @@ from gda.model.base.date import EventDate
 from gda.model.source.education.credential import AcademicCredentialRecord
 from gda.repository.education.collection import AcademicCredentialCollection
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

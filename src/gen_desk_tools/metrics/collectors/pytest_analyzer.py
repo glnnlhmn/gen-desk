@@ -27,7 +27,7 @@ from pathlib import Path
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.0+build.9"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "BUILTIN_PYTEST_MARKERS",

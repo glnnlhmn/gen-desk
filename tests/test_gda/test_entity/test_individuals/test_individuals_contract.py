@@ -52,7 +52,7 @@ from gda.entity.individuals import (
 )
 from gda.model.atom.id import IndividualID
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 _EXPECTED_SUBMODULES = {
     "collection",
@@ -200,8 +200,8 @@ def test_individuals_pkg_callable_function_contracts() -> None:
 @pytest.mark.unit
 @pytest.mark.integrity
 def test_individuals_pkg_version_and_zero_legacy_imports() -> None:
-    """Verify 1.0.0+build.X version metadata and zero legacy gda.enums or gda.util.tombstone imports."""
-    assert inds_pkg.__version__.startswith("1.0.0+build.")
+    """Verify 1.0.1+build.X version metadata and zero legacy gda.enums or gda.util.tombstone imports."""
+    assert inds_pkg.__version__.startswith("1.0.1+build.")
     pkg_dir = Path(inspect.getfile(inds_pkg)).parent
     for py_path in pkg_dir.rglob("*.py"):
         tree = ast.parse(py_path.read_text(encoding="utf-8"), filename=str(py_path))

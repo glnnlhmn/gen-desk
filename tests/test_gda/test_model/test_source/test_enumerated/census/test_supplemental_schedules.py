@@ -34,7 +34,7 @@ from gda.model.source.enumerated.census.supplemental import (
     Veterans1890ScheduleRecord,
 )
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 _SUPPLEMENTAL_SCHEDULE_CASES: list[tuple[type[Any], int, int, Any]] = [
     (

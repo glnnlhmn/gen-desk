@@ -34,7 +34,7 @@ from gen_desk_tools.core.logging import setup_tool_logger
 from gen_desk_tools.core.workspace import resolve_workspace_root
 from gen_desk_tools.readme_gen.parser import extract_module_metadata
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "DEFAULT_PACKAGES_REL_PATH",
@@ -56,7 +56,7 @@ SCOPE_ALIASES: dict[str, str] = {
     "gdt": "src/gen_desk_tools",
     "gen_desk_tools": "src/gen_desk_tools",
     "system": "src/system",
-    "ancestry_desk": "src/ancestry_desk",
+    "gen_desk": "src/gen_desk",
 }
 
 _HASH_TAG_RE = re.compile(r"\n<!-- gdrm-hash: ([0-9a-f]{16}) -->\n?\Z")
@@ -101,7 +101,7 @@ def resolve_target_packages(
 ) -> list[dict[str, Any]]:
     """Filter configured packages by alias/prefix, or synthesize an entry for a directory.
 
-    Supports short subsystem aliases ('gda', 'cli', 'gdt', 'system', 'ancestry_desk')
+    Supports short subsystem aliases ('gda', 'cli', 'gdt', 'system', 'gen_desk')
     and directory prefixes ('src', 'src/gda/model').
 
     Raises:

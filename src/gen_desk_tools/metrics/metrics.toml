@@ -8,7 +8,7 @@ sync_sheets_by_default = true
 gda = 95.0
 cli = 95.0
 system = 100.0
-ancestry_desk = 85.0
+gen_desk = 85.0
 
 [[batches]]
 id = "GDA-Batch-1"
@@ -294,7 +294,7 @@ test_paths = ["tests/test_cli"]
 
 [[batches]]
 id = "Group-GenDesk"
-scope = "ancestry_desk"
+scope = "gen_desk"
 tier = "Desktop Presentation"
-paths = ["src/ancestry_desk"]
-test_paths = ["tests/test_ancestry_desk"]
+paths = ["src/gen_desk"]
+test_paths = ["tests/test_gen_desk"]

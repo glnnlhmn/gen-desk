@@ -27,7 +27,7 @@ from gda.model.base._coerce import coerce_model_enum, coerce_optional_str, parse
 from gda.model.base.audit import AuditStamp
 from gda.util.text import clean_unique_strings
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "Note",

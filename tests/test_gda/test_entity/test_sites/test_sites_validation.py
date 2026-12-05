@@ -35,7 +35,7 @@ from gda.model.base.address import Address
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.site import Site
 
-__version__ = "1.0.0+build.10"
+__version__ = "1.0.1+build.1"
 
 _ST_URN_SEGMENT = st.from_regex(r"[a-z0-9][a-z0-9_-]{0,12}", fullmatch=True)
 

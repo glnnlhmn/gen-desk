@@ -58,7 +58,7 @@ from gda.model.source.orgs.roster import (
 )
 from gda.model.source.other.miscellaneous import OtherMiscellaneousRecord
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

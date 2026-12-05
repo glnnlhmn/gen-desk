@@ -17,11 +17,11 @@ Shared base abstractions and enumeration district metadata for population and no
 
 | Module    | Version         | Canonical Description                                                |
 | :-------- | :-------------- | :------------------------------------------------------------------- |
-| `base.py` | `1.0.0+build.6` | Foundational census schedule and row-level line entry domain models. |
+| `base.py` | `1.0.1+build.1` | Foundational census schedule and row-level line entry domain models. |
 
 ## Public Exports & Consumption Contract
 Exports: `AgriculturalScheduleEntry`, `AgriculturalScheduleRecord`, `CensusLineEntry`, `CensusScheduleRecord`, `HouseholdTallyEntry`, `ManufacturingScheduleEntry`, `ManufacturingScheduleRecord`, `MortalityScheduleEntry`, `MortalityScheduleRecord`, `Population1850_1870Entry`, `Population1880Entry`, `Population1900_1910Entry`, `Population1920Entry`, `Population1930Entry`, `Population1940Entry`, `Population1950Entry`, `PopulationLineEntry`, `PopulationSchedule1790_1840`, `PopulationSchedule1850_1870`, `PopulationSchedule1880`, `PopulationSchedule1900_1910`, `PopulationSchedule1920`, `PopulationSchedule1930`, `PopulationSchedule1940`, `PopulationSchedule1950`, `PopulationScheduleRecord`, `SlaveScheduleEntry`, `SlaveScheduleRecord`, `Veterans1890Entry`, `Veterans1890ScheduleRecord`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 3c256f75b53791e8 -->
+<!-- gdrm-hash: 1aea2b8db2b23122 -->

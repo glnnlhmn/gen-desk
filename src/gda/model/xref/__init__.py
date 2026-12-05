@@ -20,7 +20,7 @@ from gda.model.xref.media_xref import MediaTargetID, MediaXRef
 from gda.model.xref.site_xref import SiteTargetID, SiteXRef
 from gda.model.xref.surname_xref import SurnameXRef
 
-__version__ = "1.0.0+build.10"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "FactParticipantXRef",  # fact_participant_xref.py

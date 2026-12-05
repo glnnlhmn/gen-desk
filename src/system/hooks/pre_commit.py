@@ -16,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-__version__ = "1.1.0+build.r1"
+__version__ = "1.0.1+build.1"
 
 
 def get_git_root() -> Path:

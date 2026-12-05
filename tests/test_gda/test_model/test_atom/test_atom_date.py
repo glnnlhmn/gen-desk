@@ -27,7 +27,7 @@ from gda.core.dates import utc_now_iso
 from gda.core.errors import ModelFormatError
 from gda.model.atom.date import DateString, IsoTimestamp
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

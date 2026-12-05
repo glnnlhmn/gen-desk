@@ -40,7 +40,7 @@ from gen_desk_tools.readme_gen import cli as readme_cli
 from gen_desk_tools.script_importer import cli as gsi_cli
 from gen_desk_tools.structure import cli as structure_cli
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "MenuSession",
@@ -53,7 +53,7 @@ VALID_MODES: tuple[str, ...] = tuple(sorted([*MODE_TARGETS, "all"]))
 
 _STRUCT_MODE_FLAGS: dict[str, str] = {
     "gda": "--gd",
-    "ancestry_desk": "--ancestry-desk",
+    "gen_desk": "--gen-desk",
     "gd_tools": "--gd-tools",
     "system": "--system",
     "cli": "--cli",

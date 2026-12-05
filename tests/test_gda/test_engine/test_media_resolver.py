@@ -17,7 +17,7 @@ from gda.engine.media_resolver import MediaXRefResolver
 from gda.model.atom.id import IndividualID, MediaID, SiteID
 from gda.model.xref.media_xref import MediaXRef
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

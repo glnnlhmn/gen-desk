@@ -28,7 +28,7 @@ from gda.model.base.family import ChildLink, FamilyUnion
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.family import Family
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

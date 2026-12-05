@@ -26,7 +26,7 @@ from gda.core.enums.core import AssociatedRole, FactType
 from gda.core.errors import ModelFormatError
 from gda.model.entity.fact import Fact, FactParticipant
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "SAMPLE_MEDIA_UUID_1",

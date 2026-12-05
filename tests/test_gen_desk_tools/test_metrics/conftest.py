@@ -44,7 +44,7 @@ from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.exporters.payload_builders import build_sheet_payloads
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "FakeGspreadClient",
@@ -138,7 +138,7 @@ def build_sample_payloads() -> dict[str, list[list[Any]]]:
     rollups = (
         BatchRadonRollup("B1", "gda", "T0", 2, 100, 50, 70, 10, 5, 10, 21.4, 3.5, 1, 1),
         BatchRadonRollup("B2", "cli", "T1", 1, 10, 5, 8, 1, 0, 1, 12.5, 1.0, 0, 0),
-        BatchRadonRollup("B3", "ancestry_desk", "UI", 0, 0, 0, 0, 0, 0, 0, 0.0, 0.0, 0, 0),
+        BatchRadonRollup("B3", "gen_desk", "UI", 0, 0, 0, 0, 0, 0, 0, 0.0, 0.0, 0, 0),
     )
     hotspot = ComplexityHotspot("B1", "src/a.py", 12, "F", "heavy", 15, "C")
     file_metrics = (

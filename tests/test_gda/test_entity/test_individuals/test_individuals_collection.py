@@ -29,7 +29,7 @@ from gda.model.base.name import NamePerson
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.individual import Individual
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

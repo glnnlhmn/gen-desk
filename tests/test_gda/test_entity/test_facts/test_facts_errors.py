@@ -14,7 +14,7 @@ from gda.entity.facts.errors import (
     FactValidationError,
 )
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 
 @pytest.mark.unit

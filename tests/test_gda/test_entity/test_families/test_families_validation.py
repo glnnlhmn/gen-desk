@@ -32,7 +32,7 @@ from gda.model.atom.id import FamilyID, IndividualID
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.family import Family
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 _ST_URN_SEGMENT = st.from_regex(r"[a-z0-9][a-z0-9_-]{0,12}", fullmatch=True)
 

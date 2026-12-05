@@ -26,7 +26,7 @@ from gda.entity.sites.collection import Sites
 from gda.entity.sites.util import import_file as import_sites_file
 from gda.entity.sites.util import save_to_db as save_sites_to_db
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.1+build.1"
 
 logger = logging.getLogger("gda.cli.load_setup")
 

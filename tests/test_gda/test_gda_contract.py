@@ -15,7 +15,7 @@ import pytest
 
 import gda
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 AUTHORITATIVE_GDA_SUBPACKAGES = [
     "core",

@@ -19,7 +19,7 @@ from gda.model.atom.id import SourceID
 from gda.model.atom.scalar import ConfidenceScore, QuayScore
 from gda.model.base.source.reference import SourceReference
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

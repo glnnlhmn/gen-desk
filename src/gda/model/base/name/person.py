@@ -27,7 +27,7 @@ from gda.model.base.name._helpers import (
 )
 from gda.util.text import clean_unique_strings
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "NameBase",

@@ -26,7 +26,7 @@ from gda.model.atom.id import MediaID
 from gda.model.base._coerce import coerce_model_enum, coerce_optional_str, parse_json_payload
 from gda.model.base.audit import AuditStamp
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = ["DocumentSide", "Media"]
 

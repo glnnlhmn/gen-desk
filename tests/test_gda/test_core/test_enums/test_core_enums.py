@@ -33,7 +33,7 @@ from gda.core.enums.core import (
 )
 from gda.core.errors import ModelFormatError
 
-__version__ = "1.0.0+build.9"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

@@ -37,7 +37,7 @@ from gda.model.base.date import EventDate
 from gda.model.base.tombstone import Tombstone
 from gda.model.source.immigration import ImmigrationManifestRecord, ManifestPassenger
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 _URN_IMM = "URN:IMMIGRATION:1892:US_NY_ELLIS:M237_R598_L14"
 _URN_SRC = "URN:SRC:1911:US_VT_STALBANS:BORDER_CARD_402"

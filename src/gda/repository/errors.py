@@ -17,7 +17,7 @@ from typing import Any
 from gda.core.errors import GenealogyDeskError
 from gda.db.exceptions import RecordNotFoundError as DbRecordNotFoundError
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "DuplicateRecordError",

@@ -29,7 +29,7 @@ from gda.entity._lifecycle import (
 )
 from gda.model.atom.id import LocationID
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

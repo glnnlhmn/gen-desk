@@ -17,7 +17,7 @@ from gda.model.atom.date import IsoTimestamp
 from gda.model.atom.id import LocationID, SiteID
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.10"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

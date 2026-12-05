@@ -26,7 +26,7 @@ from gda.core.introspectable import IntrospectableMixin
 from gda.model.atom.id import IndividualID, LocationID, SiteID, SourceID
 from gda.model.atom.year import HistoricalYear
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "IndividualSourceXRef",

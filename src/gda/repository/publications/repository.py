@@ -25,7 +25,7 @@ from gda.model.source.publications import (
 from gda.repository.base import BaseSQLiteRepository
 from gda.util.text import clean_string
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "NewspaperClipRepository",

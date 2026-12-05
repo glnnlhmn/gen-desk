@@ -20,7 +20,7 @@ from gda.core.enums.sources import SourceRecordType
 from gda.core.errors import ModelFormatError
 from gda.model.source.enumerated.census.base import CensusLineEntry, CensusScheduleRecord
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "Veterans1890Entry",

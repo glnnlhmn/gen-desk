@@ -11,7 +11,7 @@ from hypothesis import strategies as st
 
 from gda.core.enums import SmartIDPrefix
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "is_canonical_smart_id",

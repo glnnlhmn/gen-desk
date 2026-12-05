@@ -36,7 +36,7 @@ from gda.model.base.audit import AuditStamp
 from gda.model.base.date import EventDate, TimePeriod
 from gda.model.base.geo import Coordinates
 
-__version__ = "1.0.0+build.12"
+__version__ = "1.0.1+build.1"
 
 SAMPLE_SOURCE_UUID_1 = "11111111-1111-4111-8111-111111111111"
 SAMPLE_SOURCE_UUID_2 = "22222222-2222-4222-8222-222222222222"

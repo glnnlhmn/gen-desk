@@ -35,7 +35,7 @@ from gda.model.base.name import HistoricVariant, NameThing
 from gda.model.base.tombstone import Tombstone
 from gda.model.source.publications import Publication
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.1+build.1"
 
 _ST_PUB_CODE = st.from_regex(r"[A-Z0-9_-]{2,16}", fullmatch=True)
 

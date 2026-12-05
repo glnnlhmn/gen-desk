@@ -23,7 +23,7 @@ import pytest
 import gda.core.constants as consts
 from gda.core.constants import census, domain, military
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

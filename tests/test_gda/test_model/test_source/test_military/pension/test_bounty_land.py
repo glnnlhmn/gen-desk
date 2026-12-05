@@ -31,7 +31,7 @@ from gda.model.source.military.pension import (
     PensionClaimantRole,
 )
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

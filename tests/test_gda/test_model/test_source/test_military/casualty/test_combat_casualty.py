@@ -20,7 +20,7 @@ from gda.model.base.audit import AuditStamp
 from gda.model.source.military.casualty import CasualtyCategory, CombatCasualtyRecord
 from gda.model.source.military.service import MilitaryBranch
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 
 @pytest.mark.unit

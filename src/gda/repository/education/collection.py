@@ -18,7 +18,7 @@ from gda.model.source.education.credential import AcademicCredentialRecord
 from gda.repository.collection import BaseSourceCollection
 from gda.repository.education.repository import AcademicCredentialRepository
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "AcademicCredentialCollection",

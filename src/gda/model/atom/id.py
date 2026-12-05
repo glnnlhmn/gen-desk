@@ -22,7 +22,7 @@ from gda.core.errors import ModelFormatError, ModelPrefixMismatchError
 from gda.core.introspectable import IntrospectableMixin
 from gda.core.types import ATOM_ID_REGEX, UUID_V4_REGEX
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "AtomID",

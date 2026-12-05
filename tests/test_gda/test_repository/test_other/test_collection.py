@@ -25,7 +25,7 @@ from gda.model.base.date import EventDate
 from gda.model.source.other.miscellaneous import OtherMiscellaneousRecord
 from gda.repository.other.collection import OtherMiscellaneousCollection
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

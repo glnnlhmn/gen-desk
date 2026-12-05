@@ -40,7 +40,7 @@ from gda.model.base.source import SourceReference
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.fact import Fact, FactParticipant
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 _ST_FACT_TITLE = (
     st.text(

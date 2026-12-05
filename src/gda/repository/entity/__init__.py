@@ -15,7 +15,7 @@ from gda.repository.entity.repository import (
     SiteRepository,
 )
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "FactRepository",

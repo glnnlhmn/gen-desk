@@ -27,7 +27,7 @@ from gda.io.atomic import (
 )
 from gda.io.errors import AtomicWriteError, DirectoryCreationError, FileLockError
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

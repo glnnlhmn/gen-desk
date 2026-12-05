@@ -12,7 +12,7 @@ Deliver a concise **Executive Summary & Decision Points** in chat and create a *
 
 ## When to Use
 
-- The user asks for a "Ground-Up Direct-Read Audit", "full code audit", "package audit", or "architecture audit" of the GDA workspace or one of its packages (`gda.core`, `gda.io`, `gda.util`, `gda.model`, `gda.db`, `gda.repository`, `gda.entity`, `gda.engine`, `gda.manager`, `cli`, `ancestry_desk`, `system`).
+- The user asks for a "Ground-Up Direct-Read Audit", "full code audit", "package audit", or "architecture audit" of the GDA workspace or one of its packages (`gda.core`, `gda.io`, `gda.util`, `gda.model`, `gda.db`, `gda.repository`, `gda.entity`, `gda.engine`, `gda.manager`, `cli`, `gen_desk`, `system`).
 - Before starting a major refactoring phase or after completing a multi-stage implementation milestone.
 - Note: For quick 1-3 file peer reviews in chat without a Google Sheet, use `code-review-report`. For dedicated test suite and `conftest.py` audits, use `test-suite-audit`.
 
@@ -40,7 +40,7 @@ Read the full content of every target `.py` module on disk in strict **bottom-up
 2. **Tier 1 - Domain Models (`gda.model.atom` -> `gda.model.base` -> `gda.model.entity`, `xref`, `source`)**: Evaluate frozen dataclass contracts, field coercion, copy-on-write mutators, dirty flags, and serialization fidelity.
 3. **Tier 2 - Database & Mappers (`gda.db.session`, `schema`, `mapper`)**: Evaluate transaction/savepoint safety, SQLite migration parity (`v001`-`v011`), row mappers, and `_MAPPER_REGISTRY` completeness.
 4. **Tier 3 - Repositories & Entity Collections (`gda.repository`, `gda.entity`)**: Evaluate `QueryBuilder` usage, secondary index synchronization, tombstone/graveyard lifecycles, and repository persistence routing.
-5. **Tier 4 - Engines, Managers, CLI & UI (`gda.engine`, `gda.manager`, `cli`, `ancestry_desk`, `system`)**: Evaluate graph resolvers, orchestration facades, CLI loaders, and developer tools.
+5. **Tier 4 - Engines, Managers, CLI & UI (`gda.engine`, `gda.manager`, `cli`, `gen_desk`, `system`)**: Evaluate graph resolvers, orchestration facades, CLI loaders, and developer tools.
 
 ### Phase C: The 12 Audit Dimensions
 
@@ -48,7 +48,7 @@ Evaluate every read module against all 12 dimensions and assign deterministic Au
 
 1. **`STR` - Workspace Structure & Orphaned File Hygiene**:
    - Detect stray or un-ingested files in root, `src/`, `download/`, or `gtemp/`.
-   - Classify empty packages (e.g., `ancestry_desk`, `manager`, `engine` subpackages) as **Intentional Roadmap Stubs** vs. **Orphaned Legacy Directories**.
+   - Classify empty packages (e.g., `gen_desk`, `manager`, `engine` subpackages) as **Intentional Roadmap Stubs** vs. **Orphaned Legacy Directories**.
    - Flag dead/unreferenced private functions, constants, or classes.
 2. **`DOC` - Documentation, `README.md` & Comment Ratio Parity**:
    - Verify line 1 module docstring `Path: <rel_path>`, summary, `Operational Role:`, `__version__ = "1.0.0+build.X"`, and sorted `__all__`.

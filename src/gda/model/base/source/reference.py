@@ -23,7 +23,7 @@ from gda.model.atom.id import SourceID
 from gda.model.atom.scalar import ConfidenceScore, QuayScore
 from gda.model.base._coerce import coerce_optional_str, parse_json_payload
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 __all__ = ["SourceReference"]
 

@@ -21,7 +21,7 @@ from gda.model.atom.id import (
 )
 from gda.model.base.audit import AuditStamp
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "golden_audit",

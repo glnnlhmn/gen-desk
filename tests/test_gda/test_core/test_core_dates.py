@@ -30,7 +30,7 @@ import gda.core.dates as udate
 from gda.core.enums import CensusYearUS
 from gda.core.errors import ModelFormatError, ModelRangeError
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

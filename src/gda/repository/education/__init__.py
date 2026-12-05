@@ -8,7 +8,7 @@ from __future__ import annotations
 from gda.repository.education.collection import AcademicCredentialCollection
 from gda.repository.education.repository import AcademicCredentialRepository
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "AcademicCredentialCollection",

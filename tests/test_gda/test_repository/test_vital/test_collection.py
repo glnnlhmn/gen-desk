@@ -46,7 +46,7 @@ from gda.repository.vital.collection import (
     MarriageCollection,
 )
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 
 def _audit() -> AuditStamp:

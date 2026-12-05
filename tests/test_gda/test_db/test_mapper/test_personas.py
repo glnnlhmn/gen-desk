@@ -28,7 +28,7 @@ from gda.model.base.tombstone import Tombstone
 from gda.model.entity.family import Family
 from gda.model.entity.individual import Individual
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 _ST_PERSON_NAME = (
     st.from_regex(r"[A-Za-z][A-Za-z '\-]{0,20}", fullmatch=True)

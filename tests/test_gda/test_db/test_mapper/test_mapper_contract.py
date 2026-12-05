@@ -32,7 +32,7 @@ from gda.model.entity.location import Location
 from gda.model.entity.organization import Organization
 from gda.model.entity.site import Site
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

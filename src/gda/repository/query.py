@@ -18,7 +18,7 @@ from gda.core.introspectable import IntrospectableMixin
 from gda.core.types import SQL_IDENTIFIER_REGEX
 from gda.repository.errors import QueryValidationError
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "FilterOp",

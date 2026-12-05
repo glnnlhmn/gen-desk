@@ -17,7 +17,7 @@ from gda.core.enums.military import PensionClaimantRole
 from gda.core.errors import ModelFormatError
 from gda.model.source.military.pension.base import MilitaryPensionRecord
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = ["PensionVeteranClaimRecord"]
 

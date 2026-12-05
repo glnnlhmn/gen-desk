@@ -21,7 +21,7 @@ from gda.db.schema.manager import SCHEMA_MIGRATIONS_TABLE, SchemaManager, _split
 from gda.db.schema.migrations import MIGRATION_REGISTRY, Migration
 from gda.db.session import DatabaseSessionManager
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

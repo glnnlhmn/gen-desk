@@ -22,7 +22,7 @@ from gda.db.session import DatabaseSessionManager
 from gda.entity.locations.collection import Locations
 from gda.entity.locations.util import import_file, save_to_db
 
-__version__ = "1.0.0+build.8"
+__version__ = "1.0.1+build.1"
 
 logger = logging.getLogger("gda.cli.load_locations")
 

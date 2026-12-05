@@ -24,7 +24,7 @@ from gda.core.errors import GenealogyDeskError
 from gda.core.introspectable import IntrospectableMixin
 from gda.util.id import smart
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "BaseEntityCollection",

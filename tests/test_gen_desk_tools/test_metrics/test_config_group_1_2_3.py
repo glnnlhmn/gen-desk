@@ -17,7 +17,7 @@ import pytest
 from gen_desk_tools.metrics import config as config_mod
 from gen_desk_tools.metrics.config import load_config, resolve_batches
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.1+build.1"
 
 
 # ==========================================================================
@@ -118,7 +118,7 @@ def test_load_config_missing_files_uses_safe_defaults(tmp_path: Path) -> None:
         "gda": 95.0,
         "cli": 95.0,
         "system": 100.0,
-        "ancestry_desk": 85.0,
+        "gen_desk": 85.0,
     }
     assert cfg.batches == ()
 

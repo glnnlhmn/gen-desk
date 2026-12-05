@@ -22,7 +22,7 @@ from gda.model.atom.id import IndividualID, LocationID
 from gda.model.atom.year import HistoricalYear
 from gda.model.source.military.pension.base import MilitaryPensionRecord
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = ["PensionWidowDependentRecord"]
 

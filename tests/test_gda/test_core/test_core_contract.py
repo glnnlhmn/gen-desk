@@ -29,7 +29,7 @@ from gda.core import (
     LoggingConfig,
 )
 
-__version__ = "1.0.0+build.15"
+__version__ = "1.0.1+build.1"
 
 # ==============================================================================
 # AUTHORITATIVE CONTRACT SPECIFICATION

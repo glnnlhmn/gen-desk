@@ -31,7 +31,7 @@ from gda.repository.errors import (
 )
 from gda.repository.query import SortOrder
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 
 @dataclass(frozen=True)

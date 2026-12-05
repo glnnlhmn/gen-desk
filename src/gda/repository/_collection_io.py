@@ -21,7 +21,7 @@ from gda.model.atom.id import SourceID
 from gda.model.base.source import SourceRecord
 from gda.repository.errors import RecordNotFoundError, RepositoryError
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "read_collection_import",
