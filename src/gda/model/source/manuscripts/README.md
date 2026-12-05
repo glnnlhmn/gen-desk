@@ -10,9 +10,10 @@ Inscribed family Bible vital registers, personal diaries, correspondence, and un
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
-| Module | Version | Canonical Description |
-| :--- | :--- | :--- |
-| `bible.py` | `1.0.0+build.4` | Family Bible vital registers and genealogical inscriptions. |
+
+| Module         | Version         | Canonical Description                                                                               |
+| :------------- | :-------------- | :-------------------------------------------------------------------------------------------------- |
+| `bible.py`     | `1.0.0+build.4` | Family Bible vital registers and genealogical inscriptions.                                         |
 | `narrative.py` | `1.0.0+build.4` | Manuscript collections, personal correspondence, diaries, memoirs, depositions, and oral histories. |
 
 ## Public Exports & Consumption Contract
@@ -20,4 +21,4 @@ Exports: `BibleRegisterEntry`, `FamilyBibleRecord`, `NarrativeManuscriptRecord`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 23c3ec462ebfac3f -->
+<!-- gdrm-hash: b55dd2a0b4690803 -->

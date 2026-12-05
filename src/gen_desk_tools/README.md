@@ -20,8 +20,9 @@ Top-level namespace and workstation tooling root providing shared core primitive
 - **[structure/](structure/README.md)**: GenDesk Structure package (gd-struct).
 
 ## Module Inventory & Descriptions
-| Module | Version | Canonical Description |
-| :--- | :--- | :--- |
+
+| Module    | Version         | Canonical Description                                         |
+| :-------- | :-------------- | :------------------------------------------------------------ |
 | `menu.py` | `1.0.0+build.2` | Layered interactive console menu for GenDesk Tools (gd-menu). |
 
 ## Public Exports & Consumption Contract
@@ -29,4 +30,4 @@ Modules export public interfaces explicitly declared in `__all__`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 984a5276ef96b7d6 -->
+<!-- gdrm-hash: 9e6ad68f13c668d1 -->

@@ -22,7 +22,7 @@ from gda.db.session import DatabaseSessionManager
 from gda.entity.locations.collection import Locations
 from gda.entity.locations.util import import_file, save_to_db
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 logger = logging.getLogger("gda.cli.load_locations")
 
@@ -90,7 +90,8 @@ class LocationLoader(IntrospectableMixin):
         )
         return self.root_dir / Path(configured_dir)
 
-    def discover_and_sort_files(self, intake_dir: Path) -> list[Path]:
+    @staticmethod
+    def discover_and_sort_files(intake_dir: Path) -> list[Path]:
         """Scan intake directory and sort files numerically to ensure hierarchical loading."""
         if not intake_dir.is_dir():
             raise FileNotFoundError(f"Intake directory does not exist: {intake_dir}")

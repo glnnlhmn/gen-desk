@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from gda.model.source.cemetery.marker import CemeteryMarkerRecord
     from gda.model.source.vital.birth import BirthRecord
 
-__version__ = "1.0.0+build.10"
+__version__ = "1.0.0+build.11"
 
 __all__ = [
     "INVALID_BOOL_VALUES",
@@ -123,7 +123,7 @@ def managed_gda_logger(
     yield _make
 
     for gda_logger in created:
-        close_fn = getattr(gda_logger, "close", None)
+        close_fn: Any = getattr(gda_logger, "close", None)
         if callable(close_fn):
             close_fn()
             continue

@@ -10,14 +10,15 @@ Real property deeds, grantor/grantee conveyances, metes-and-bounds / PLSS parcel
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
-| Module | Version | Canonical Description |
-| :--- | :--- | :--- |
-| `deed.py` | `1.0.0+build.7` | Historical land deeds, indentures, quitclaims, mortgages, sheriff's deeds, and dower releases. |
-| `grant.py` | `1.0.0+build.7` | Sovereign land grants, patents, land warrants, bounty land claims, and metes-and-bounds surveys. |
+
+| Module     | Version         | Canonical Description                                                                            |
+| :--------- | :-------------- | :----------------------------------------------------------------------------------------------- |
+| `deed.py`  | `1.0.0+build.9` | Historical land deeds, indentures, quitclaims, mortgages, sheriff's deeds, and dower releases.   |
+| `grant.py` | `1.0.0+build.8` | Sovereign land grants, patents, land warrants, bounty land claims, and metes-and-bounds surveys. |
 
 ## Public Exports & Consumption Contract
 Exports: `DeedParty`, `LandDeedRecord`, `LandGrantRecord`, `LandParcel`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: ff6c2742b76bf8cd -->
+<!-- gdrm-hash: 1637c8088e4dfc17 -->

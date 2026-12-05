@@ -27,7 +27,7 @@ from pathlib import Path
 from gen_desk_tools.metrics.config import BatchDefinition
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.0+build.8"
+__version__ = "1.0.0+build.9"
 
 __all__ = [
     "BUILTIN_PYTEST_MARKERS",
@@ -359,10 +359,9 @@ def _tally_test_functions(
         custom_markers = [m for m in markers if m not in BUILTIN_PYTEST_MARKERS]
         if not custom_markers:
             unmarked += 1
-        for mark in custom_markers:
-            file_counts[mark] += 1
-        if mark not in valid_markers:
-            unregistered.add(mark)
+        else:
+            file_counts.update(custom_markers)
+            unregistered.update(m for m in custom_markers if m not in valid_markers)
 
         arg_names = [a.arg for a in func_node.args.args if a.arg not in IGNORED_PARAMS]
         for fix_name in (*arg_names, *use_fix):

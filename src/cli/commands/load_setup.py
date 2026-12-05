@@ -26,7 +26,7 @@ from gda.entity.sites.collection import Sites
 from gda.entity.sites.util import import_file as import_sites_file
 from gda.entity.sites.util import save_to_db as save_sites_to_db
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 logger = logging.getLogger("gda.cli.load_setup")
 
@@ -91,7 +91,8 @@ class SetupLoader(IntrospectableMixin):
             return self.root_dir / "data" / "setup" / env_slug / entity_type
         raise ValueError(f"Unsupported entity type: {entity_type}")
 
-    def discover_and_sort_files(self, source_dir: Path) -> list[Path]:
+    @staticmethod
+    def discover_and_sort_files(source_dir: Path) -> list[Path]:
         """Scan directory and sort partition files lexicographically."""
         if not source_dir.is_dir():
             raise FileNotFoundError(f"Setup directory does not exist: {source_dir}")

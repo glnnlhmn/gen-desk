@@ -34,7 +34,7 @@ from gen_desk_tools.core.logging import setup_tool_logger
 from gen_desk_tools.core.workspace import resolve_workspace_root
 from gen_desk_tools.readme_gen.parser import extract_module_metadata
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.0+build.4"
 
 __all__ = [
     "DEFAULT_PACKAGES_REL_PATH",
@@ -167,6 +167,21 @@ def _render_subpackages_section(pkg_dir: Path) -> list[str]:
     return lines
 
 
+def _format_markdown_table(
+    headers: tuple[str, ...],
+    rows: list[tuple[str, ...]],
+) -> list[str]:
+    """Render a left-aligned Markdown table with columns padded to max cell width."""
+    widths = [max(len(headers[i]), 4, *(len(row[i]) for row in rows)) for i in range(len(headers))]
+    header_line = "| " + " | ".join(headers[i].ljust(widths[i]) for i in range(len(headers))) + " |"
+    sep_line = "| " + " | ".join(":" + "-" * (widths[i] - 1) for i in range(len(headers))) + " |"
+    body_lines = [
+        "| " + " | ".join(row[i].ljust(widths[i]) for i in range(len(headers))) + " |"
+        for row in rows
+    ]
+    return [header_line, sep_line, *body_lines]
+
+
 def generate_package_readme(pkg_info: dict[str, Any], root_path: Path) -> str:
     """Render standardized Markdown README.md content with an embedded SHA-256 tag."""
     pkg_dir = root_path / pkg_info["path"]
@@ -191,19 +206,22 @@ def generate_package_readme(pkg_info: dict[str, Any], root_path: Path) -> str:
 
     # --- Optional Subpackages & Module Table ---
     lines.extend(_render_subpackages_section(pkg_dir))
-    lines.extend(
-        [
-            "## Module Inventory & Descriptions",
-            "| Module | Version | Canonical Description |",
-            "| :--- | :--- | :--- |",
-        ]
-    )
-    for py_file in py_files:
-        meta = extract_module_metadata(py_file)
-        lines.append(f"| `{py_file.name}` | `{meta['version']}` | {meta['description']} |")
+    if py_files:
+        table_rows: list[tuple[str, ...]] = []
+        for py_file in py_files:
+            meta = extract_module_metadata(py_file)
+            table_rows.append((f"`{py_file.name}`", f"`{meta['version']}`", meta["description"]))
+        lines.extend(["## Module Inventory & Descriptions", ""])
+        lines.extend(
+            _format_markdown_table(
+                ("Module", "Version", "Canonical Description"),
+                table_rows,
+            )
+        )
+        lines.append("")
 
     # --- Public Exports & Integrity Footer ---
-    lines.extend(["", "## Public Exports & Consumption Contract"])
+    lines.append("## Public Exports & Consumption Contract")
     init_file = pkg_dir / "__init__.py"
     if init_file.is_file():
         init_meta = extract_module_metadata(init_file)

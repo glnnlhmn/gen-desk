@@ -3,7 +3,7 @@
 Sixteenth U.S. Federal Population Schedule domain models (1940).
 
 Operational Role:
-    Models the 1940 Population Schedule introducing highest school grade completed,
+    Models the 1940 Population Schedule introducing the highest school grade completed,
     April 1, 1935 residence location, employment status, weeks worked in 1939,
     wage/salary income, and supplementary sample-line questions (lines 14 and 29).
 """

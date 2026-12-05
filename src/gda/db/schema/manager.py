@@ -22,7 +22,7 @@ from gda.db.exceptions import DatabaseError, SchemaMigrationError
 from gda.db.schema.migrations import MIGRATION_REGISTRY, Migration
 from gda.db.session import DatabaseSessionManager
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 __all__ = [
     "SCHEMA_MIGRATIONS_TABLE",
@@ -75,7 +75,8 @@ class SchemaManager(IntrospectableMixin):
         """Return the bound DatabaseSessionManager."""
         return self._session
 
-    def ensure_migration_table(self, conn: sqlite3.Connection) -> None:
+    @staticmethod
+    def ensure_migration_table(conn: sqlite3.Connection) -> None:
         """Ensure the schema_migrations tracking table exists.
 
         Args:

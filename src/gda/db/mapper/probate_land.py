@@ -28,7 +28,7 @@ from gda.model.source.land.grant import LandGrantRecord
 from gda.model.source.probate.inventory import EstateInventoryRecord
 from gda.model.source.probate.will import ProbateRecord
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "EstateInventoryRecordMapper",
@@ -139,23 +139,19 @@ class LandDeedRecordMapper(BaseRowMapper[LandDeedRecord]):
                 {
                     "office_title": entity.office_title,
                     "recording_locator": entity.recording_locator,
-                    "office_location_id": _opt_val(entity.office_location_id),
-                    "deed_book": entity.deed_book,
-                    "page_number": entity.page_number,
-                    "instrument_number": entity.instrument_number,
                     "written_year": _date_year(entity.date_written),
                     "written_date_sort": _date_sort(entity.date_written),
                     "recorded_year": _date_year(entity.date_recorded),
                     "recorded_date_sort": _date_sort(entity.date_recorded),
+                    "office_location_id": _opt_val(entity.office_location_id),
+                    "parcel_location_id": _opt_val(entity.parcel.location_id),
                     "primary_grantor_id": primary_grantor,
                     "primary_grantee_id": primary_grantee,
-                    "parcel_location_raw": entity.parcel.location_raw,
-                    "parcel_location_id": _opt_val(entity.parcel.location_id),
+                    "deed_book": entity.deed_book,
+                    "page_number": entity.page_number,
+                    "instrument_number": entity.instrument_number,
                     "acreage_numeric": entity.parcel.acreage_numeric,
                     "dower_relinquished": _opt_bool_int(entity.dower_relinquished),
-                    "grantor_count": len(entity.grantors),
-                    "grantee_count": len(entity.grantees),
-                    "parcel_count": len(entity.all_parcels),
                 }
             )
             return row
@@ -180,18 +176,21 @@ class LandGrantRecordMapper(BaseRowMapper[LandGrantRecord]):
             row = _base_source_columns(entity)
             row.update(
                 {
-                    "granting_authority": entity.issuing_authority,
-                    "patent_or_warrant_number": entity.patent_or_warrant_number,
-                    "authority_location_id": _opt_val(entity.office_location_id),
-                    "granted_year": _date_year(entity.date_patented),
-                    "granted_date_sort": _date_sort(entity.date_patented),
-                    "surveyed_year": _date_year(entity.date_surveyed),
-                    "primary_grantee_id": _opt_val(entity.patentee_id),
-                    "parcel_location_raw": entity.parcel.location_raw,
+                    "issuing_authority": entity.issuing_authority,
+                    "instrument_locator": entity.instrument_locator,
+                    "patentee_name_raw": entity.patentee_name_raw,
+                    "office_location_id": _opt_val(entity.office_location_id),
                     "parcel_location_id": _opt_val(entity.parcel.location_id),
+                    "patent_or_warrant_number": entity.patent_or_warrant_number,
+                    "certificate_or_entry_number": entity.certificate_or_entry_number,
+                    "grant_basis": _opt_val(entity.grant_basis),
+                    "patentee_id": _opt_val(entity.patentee_id),
+                    "assignee_id": _opt_val(entity.assignee_id),
+                    "warrant_year": _date_year(entity.date_warrant_or_entry),
+                    "surveyed_year": _date_year(entity.date_surveyed),
+                    "patented_year": _date_year(entity.date_patented),
+                    "patented_date_sort": _date_sort(entity.date_patented),
                     "acreage_numeric": entity.parcel.acreage_numeric,
-                    "grantee_count": 1,
-                    "parcel_count": 1,
                 }
             )
             return row

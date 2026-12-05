@@ -10,10 +10,11 @@ Published newspaper clippings, obituaries, marriage/legal notices, periodical ar
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
-| Module | Version | Canonical Description |
-| :--- | :--- | :--- |
-| `newspaper.py` | `1.0.0+build.5` | Newspaper article, obituary, vital notice, and clipping domain models. |
-| `periodical.py` | `1.0.0+build.5` | Periodical article, school yearbook, commencement program, and published history models. |
+
+| Module           | Version         | Canonical Description                                                                    |
+| :--------------- | :-------------- | :--------------------------------------------------------------------------------------- |
+| `newspaper.py`   | `1.0.0+build.6` | Newspaper article, obituary, vital notice, and clipping domain models.                   |
+| `periodical.py`  | `1.0.0+build.6` | Periodical article, school yearbook, commencement program, and published history models. |
 | `publication.py` | `1.0.0+build.4` | Master serial, newspaper, periodical, and monograph publication source container models. |
 
 ## Public Exports & Consumption Contract
@@ -21,4 +22,4 @@ Exports: `NewspaperClipRecord`, `PeriodicalArticleRecord`, `Publication`, `Publi
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 7981634cb30aa1e4 -->
+<!-- gdrm-hash: 39aa1023d9ec5abc -->

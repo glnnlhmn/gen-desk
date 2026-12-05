@@ -10,9 +10,10 @@ Combined Radon cyclomatic complexity (CC), maintainability index (MI), and raw l
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
-| Module | Version | Canonical Description |
-| :--- | :--- | :--- |
-| `cli.py` | `1.0.0+build.2` | Command-line interface entrypoint for GenDesk Radon Report (gdradon). |
+
+| Module       | Version         | Canonical Description                                                                |
+| :----------- | :-------------- | :----------------------------------------------------------------------------------- |
+| `cli.py`     | `1.0.0+build.2` | Command-line interface entrypoint for GenDesk Radon Report (gdradon).                |
 | `scanner.py` | `1.0.0+build.2` | Combined Radon static analysis report generator (CC, MI, and RAW) for GenDesk Tools. |
 
 ## Public Exports & Consumption Contract
@@ -20,4 +21,4 @@ Exports: `DEFAULT_MAX_DEPTH`, `MODE_TARGETS`, `__version__`, `build_combined_rad
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 0055d3e5e9e05096 -->
+<!-- gdrm-hash: 872c10692d9083dd -->

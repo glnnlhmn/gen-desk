@@ -33,14 +33,14 @@ from gda.entity.families.util import (
     undelete_family,
 )
 from gda.model.atom.date import IsoTimestamp
-from gda.model.atom.id import FamilyID, NoteID
+from gda.model.atom.id import FamilyID, IndividualID, NoteID
 from gda.model.base.audit import AuditStamp
 from gda.model.base.family import ChildLink
 from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.family import Family
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.0+build.4"
 
 _ST_IND_ID = st.integers(min_value=1, max_value=999999).map(lambda n: f"IND-{n:06d}")
 
@@ -305,7 +305,7 @@ def test_export_import_file_hypothesis_round_trip(
 
     coll = Families()
     created = coll.create(
-        partner_ids=partners,
+        partner_ids=list[IndividualID | str](partners),
         children=[("IND-000999", pedigree)],
     )
     assert export_file(coll, json_path) == 1

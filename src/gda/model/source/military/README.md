@@ -17,8 +17,9 @@ Evidentiary military source record models encompassing conscription, active serv
 - **[service/](service/README.md)**: Military service, enlistment, muster-in/out, CMSR, and discharge separation records.
 
 ## Module Inventory & Descriptions
-| Module | Version | Canonical Description |
-| :--- | :--- | :--- |
+
+| Module           | Version         | Canonical Description                                                        |
+| :--------------- | :-------------- | :--------------------------------------------------------------------------- |
 | `_validation.py` | `1.0.0+build.1` | Shared internal validation and coercion helpers for military source records. |
 
 ## Public Exports & Consumption Contract
@@ -26,4 +27,4 @@ Exports: `AwardScope`, `BountyLandAct`, `BountyLandWarrantRecord`, `CasualtyCate
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: d77c995e930c877b -->
+<!-- gdrm-hash: 2ff714546a65b9ec -->

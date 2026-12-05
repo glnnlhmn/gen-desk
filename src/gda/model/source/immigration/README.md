@@ -10,14 +10,15 @@ Ship passenger arrival manifests, border crossings, declarations of intention, p
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
-| Module | Version | Canonical Description |
-| :--- | :--- | :--- |
-| `manifest.py` | `1.0.0+build.6` | Historical ship passenger arrival manifests, customs lists, border crossings, and crew lists. |
-| `naturalization.py` | `1.0.0+build.7` | Historical naturalization declarations of intention, petitions, oaths, and certificates. |
+
+| Module              | Version         | Canonical Description                                                                         |
+| :------------------ | :-------------- | :-------------------------------------------------------------------------------------------- |
+| `manifest.py`       | `1.0.0+build.7` | Historical ship passenger arrival manifests, customs lists, border crossings, and crew lists. |
+| `naturalization.py` | `1.0.0+build.8` | Historical naturalization declarations of intention, petitions, oaths, and certificates.      |
 
 ## Public Exports & Consumption Contract
 Exports: `ImmigrationManifestRecord`, `ManifestPassenger`, `NaturalizationRecord`, `NaturalizationWitness`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: badaa0006880ec37 -->
+<!-- gdrm-hash: 843046f72f5dbc2d -->

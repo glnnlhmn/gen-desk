@@ -10,9 +10,10 @@ Workspace directory tree and Git-aware file tree scanner generating depth-bounde
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
-| Module | Version | Canonical Description |
-| :--- | :--- | :--- |
-| `cli.py` | `1.0.0+build.2` | Command-line interface entrypoint for GenDesk Structure (gd-struct). |
+
+| Module       | Version         | Canonical Description                                                          |
+| :----------- | :-------------- | :----------------------------------------------------------------------------- |
+| `cli.py`     | `1.0.0+build.2` | Command-line interface entrypoint for GenDesk Structure (gd-struct).           |
 | `scanner.py` | `1.0.0+build.3` | Directory tree scanner and report generator for GenDesk Structure (gd-struct). |
 
 ## Public Exports & Consumption Contract
@@ -20,4 +21,4 @@ Exports: `DEFAULT_MAX_DEPTH`, `MANDATORY_EXCLUSIONS`, `MODE_TARGETS`, `build_git
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: b20835d342708073 -->
+<!-- gdrm-hash: 5d88eac0cfe18641 -->

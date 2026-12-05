@@ -14,15 +14,16 @@ Multi-stage code quality, coverage, test suite AST analysis, module hygiene, imp
 - **[exporters/](exporters/README.md)**: Telemetry exporters for Google Sheets sync and local JSON snapshots.
 
 ## Module Inventory & Descriptions
-| Module | Version | Canonical Description |
-| :--- | :--- | :--- |
-| `cli.py` | `1.0.0+build.6` | Command-line interface and 7-stage pipeline orchestrator for gd_metrics. |
-| `config.py` | `1.0.0+build.6` | Layered configuration loader for gd_metrics with 4-tier diagnostic logging. |
-| `progress.py` | `1.0.0+build.3` | Real-time stage and file progress reporter for gd_metrics. |
+
+| Module        | Version         | Canonical Description                                                       |
+| :------------ | :-------------- | :-------------------------------------------------------------------------- |
+| `cli.py`      | `1.0.0+build.6` | Command-line interface and 7-stage pipeline orchestrator for gd_metrics.    |
+| `config.py`   | `1.0.0+build.6` | Layered configuration loader for gd_metrics with 4-tier diagnostic logging. |
+| `progress.py` | `1.0.0+build.3` | Real-time stage and file progress reporter for gd_metrics.                  |
 
 ## Public Exports & Consumption Contract
 Exports: `BatchDefinition`, `MetricsConfig`, `ProgressReporter`, `__version__`, `load_config`, `resolve_batches`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: ce6b4e846c3c6e90 -->
+<!-- gdrm-hash: d4c876d98fa20c6c -->

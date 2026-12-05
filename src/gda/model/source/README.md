@@ -23,13 +23,9 @@ Unified Tier-3 documentary SourceRecord and EnumeratedRollRecord suite spanning 
 - **[publications/](publications/README.md)**: Serial publications, newspaper clippings, periodicals, and published history models.
 - **[vital/](vital/README.md)**: Vital and sacramental event record definitions.
 
-## Module Inventory & Descriptions
-| Module | Version | Canonical Description |
-| :--- | :--- | :--- |
-
 ## Public Exports & Consumption Contract
 Exports: `AcademicCredentialRecord`, `AgriculturalScheduleEntry`, `AgriculturalScheduleRecord`, `AssessedProperty`, `BaptismRecord`, `BibleRegisterEntry`, `BirthRecord`, `BountyLandWarrantRecord`, `CemeteryMarkerRecord`, `CemeteryPlotEntry`, `CemeteryRegistryRecord`, `CensusLineEntry`, `CensusScheduleRecord`, `CivilWarDraftRecord`, `ColonialMilitiaRecord`, `CombatCasualtyRecord`, `DeathRecord`, `DeedParty`, `DirectoryEntry`, `DirectoryRollRecord`, `DivorceRecord`, `EnlistmentMusterRecord`, `EnumeratedRollRecord`, `EstateInventoryRecord`, `FamilyBibleRecord`, `HouseholdTallyEntry`, `ImmigrationManifestRecord`, `InventoryLineItem`, `LandDeedRecord`, `LandGrantRecord`, `LandParcel`, `ManifestPassenger`, `ManufacturingScheduleEntry`, `ManufacturingScheduleRecord`, `MarkerInterment`, `MarriageRecord`, `MilitaryAwardRecord`, `MilitaryBurialRecord`, `MilitaryCasualtyRecord`, `MilitaryDraftRecord`, `MilitaryPensionRecord`, `MilitaryServiceRecord`, `ModernSelectiveServiceRecord`, `MortalityScheduleEntry`, `MortalityScheduleRecord`, `NarrativeManuscriptRecord`, `NaturalizationRecord`, `NaturalizationWitness`, `NewspaperClipRecord`, `OrganizationMembershipRecord`, `OrganizationRosterEntry`, `OrganizationRosterRecord`, `OtherMiscellaneousRecord`, `PensionVeteranClaimRecord`, `PensionWidowDependentRecord`, `PeriodicalArticleRecord`, `Population1850_1870Entry`, `Population1880Entry`, `Population1900_1910Entry`, `Population1920Entry`, `Population1930Entry`, `Population1940Entry`, `Population1950Entry`, `PopulationLineEntry`, `PopulationSchedule1790_1840`, `PopulationSchedule1850_1870`, `PopulationSchedule1880`, `PopulationSchedule1900_1910`, `PopulationSchedule1920`, `PopulationSchedule1930`, `PopulationSchedule1940`, `PopulationSchedule1950`, `PopulationScheduleRecord`, `PrisonerOfWarRecord`, `ProbateLedgerEntry`, `ProbateRecord`, `Publication`, `PublicationEntry`, `RegistryInterment`, `SeparationDischargeRecord`, `SeptennialCensusRecord`, `SlaveScheduleEntry`, `SlaveScheduleRecord`, `TaxAssessmentRecord`, `Veterans1890Entry`, `Veterans1890ScheduleRecord`, `WillBequest`, `WwiDraftCardRecord`, `WwiPhysicalDescription`, `WwiiDraftCardRecord`, `WwiiPhysicalMetrics`, `cemetery`, `education`, `enumerated`, `immigration`, `land`, `manuscripts`, `military`, `orgs`, `other`, `probate`, `publications`, `vital`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 4c7882d9c4c0d6fa -->
+<!-- gdrm-hash: eb20af6ce578b3cc -->

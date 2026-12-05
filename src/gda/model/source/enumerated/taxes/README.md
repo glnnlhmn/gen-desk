@@ -10,9 +10,10 @@ Real and personal property tax assessment rolls, poll tax lists, and Pennsylvani
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
-| Module | Version | Canonical Description |
-| :--- | :--- | :--- |
-| `base.py` | `1.0.0+build.4` | Historical tax assessment and fiscal valuation roll domain models. |
+
+| Module          | Version         | Canonical Description                                                      |
+| :-------------- | :-------------- | :------------------------------------------------------------------------- |
+| `base.py`       | `1.0.0+build.4` | Historical tax assessment and fiscal valuation roll domain models.         |
 | `septennial.py` | `1.0.0+build.2` | Pennsylvania Septennial Census, Freemen List, and Exoneration List models. |
 
 ## Public Exports & Consumption Contract
@@ -20,4 +21,4 @@ Exports: `AssessedProperty`, `SeptennialCensusRecord`, `TaxAssessmentRecord`, `T
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 3a9e20b40707035b -->
+<!-- gdrm-hash: b14514305f8b0ceb -->

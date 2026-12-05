@@ -12,6 +12,7 @@ Operational Role:
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -44,7 +45,7 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.location import Location
 
-__version__ = "1.0.0+build.25"
+__version__ = "1.0.0+build.26"
 
 _ST_PLACE_NAME = (
     st.from_regex(r"[A-Za-z][A-Za-z0-9 ]{0,20}", fullmatch=True)
@@ -277,7 +278,7 @@ def test_tombstone_reparenting_and_undelete_lifecycle(
 )
 def test_build_jurisdiction_hierarchy_invalid_inputs_raise_error(
     empty_collection: Locations,
-    kwargs: dict[str, str | None],
+    kwargs: dict[str, Any],
     match_pattern: str,
 ) -> None:
     """Verify build_jurisdiction_hierarchy rejects missing intermediate tiers."""

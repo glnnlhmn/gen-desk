@@ -14,8 +14,9 @@ Shared base abstractions and enumeration district metadata for population and no
 - **[supplemental/](supplemental/README.md)**: Non-population federal census schedule models (mortality, agricultural, manufacturing, slave, veterans).
 
 ## Module Inventory & Descriptions
-| Module | Version | Canonical Description |
-| :--- | :--- | :--- |
+
+| Module    | Version         | Canonical Description                                                |
+| :-------- | :-------------- | :------------------------------------------------------------------- |
 | `base.py` | `1.0.0+build.6` | Foundational census schedule and row-level line entry domain models. |
 
 ## Public Exports & Consumption Contract
@@ -23,4 +24,4 @@ Exports: `AgriculturalScheduleEntry`, `AgriculturalScheduleRecord`, `CensusLineE
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: c927d7ac6eb1a6d0 -->
+<!-- gdrm-hash: 3c256f75b53791e8 -->

@@ -33,7 +33,7 @@ import gda.core.enums as ge
 from gda.core.enums import GDAIntEnum, GDAStrEnum, coerce_enum
 from gda.core.errors import ModelFormatError
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.0+build.8"
 
 _ALL_CONCRETE_ENUMS: tuple[type[Enum], ...] = tuple(
     attr
@@ -128,7 +128,7 @@ def test_enum_values_classmethod_returns_member_value_tuple(
 ) -> None:
     """Verify GDAStrEnum/GDAIntEnum.values() returns a tuple of raw member values."""
     for enum_cls in sample_coercible_enums:
-        values_fn = getattr(enum_cls, "values", None)
+        values_fn: Any = getattr(enum_cls, "values", None)
         assert callable(values_fn), f"{enum_cls.__name__}.values() missing"
         assert values_fn() == tuple(m.value for m in enum_cls)
 

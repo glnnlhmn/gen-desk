@@ -10,14 +10,15 @@ Pure string-level identifier primitives for 6+ digit SmartID formatting, parsing
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
-| Module | Version | Canonical Description |
-| :--- | :--- | :--- |
-| `smart.py` | `1.0.0+build.4` | Pure string-level SmartID mechanics: format, verify, parse, and high-water max scanning. |
-| `source.py` | `1.0.0+build.2` | Pure string-level UUIDv4 (SourceID) mechanics: mint and strict canonical verify. |
+
+| Module      | Version         | Canonical Description                                                                    |
+| :---------- | :-------------- | :--------------------------------------------------------------------------------------- |
+| `smart.py`  | `1.0.0+build.4` | Pure string-level SmartID mechanics: format, verify, parse, and high-water max scanning. |
+| `source.py` | `1.0.0+build.2` | Pure string-level UUIDv4 (SourceID) mechanics: mint and strict canonical verify.         |
 
 ## Public Exports & Consumption Contract
 Modules export public interfaces explicitly declared in `__all__`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 9b10421596c98d47 -->
+<!-- gdrm-hash: aa7cd15f5c453024 -->

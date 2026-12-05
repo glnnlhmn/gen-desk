@@ -13,13 +13,14 @@ Governs SQLite schema version discovery, idempotent migration execution, and ato
 - **[migrations/](migrations/README.md)**: Migration registry and automated script discovery for GDA DB schema.
 
 ## Module Inventory & Descriptions
-| Module | Version | Canonical Description |
-| :--- | :--- | :--- |
-| `manager.py` | `1.0.0+build.7` | Schema migration engine and DDL execution coordinator for GDA DB. |
+
+| Module       | Version         | Canonical Description                                             |
+| :----------- | :-------------- | :---------------------------------------------------------------- |
+| `manager.py` | `1.0.0+build.8` | Schema migration engine and DDL execution coordinator for GDA DB. |
 
 ## Public Exports & Consumption Contract
 Exports: `MIGRATION_REGISTRY`, `Migration`, `SchemaManager`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 998a29fe9ed23a12 -->
+<!-- gdrm-hash: 6db1c23cb3de4cd6 -->

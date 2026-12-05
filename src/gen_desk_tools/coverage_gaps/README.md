@@ -10,9 +10,10 @@ Parses line numbers, ranges, or branch arrow spans and extracts line-numbered so
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
-| Module | Version | Canonical Description |
-| :--- | :--- | :--- |
-| `cli.py` | `1.0.0+build.1` | Command-line interface entrypoint for GenDesk Coverage Gaps (gaps). |
+
+| Module         | Version         | Canonical Description                                                                 |
+| :------------- | :-------------- | :------------------------------------------------------------------------------------ |
+| `cli.py`       | `1.0.0+build.1` | Command-line interface entrypoint for GenDesk Coverage Gaps (gaps).                   |
 | `extractor.py` | `1.0.0+build.2` | Line-range parser and coverage gap report generator for GenDesk Coverage Gaps (gaps). |
 
 ## Public Exports & Consumption Contract
@@ -20,4 +21,4 @@ Exports: `build_parser`, `generate_gap_report`, `main`, `parse_gap_range`, `run`
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 68782538c678387b -->
+<!-- gdrm-hash: 0616f229102795a8 -->

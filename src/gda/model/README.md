@@ -16,13 +16,9 @@ Five-pillar structural data model hierarchy uniting atomic primitives (atom), co
 - **[source/](source/README.md)**: Archival documentary source record models across all historical domains.
 - **[xref/](xref/README.md)**: Cross-reference bridge and derived index models for the GDA domain layer.
 
-## Module Inventory & Descriptions
-| Module | Version | Canonical Description |
-| :--- | :--- | :--- |
-
 ## Public Exports & Consumption Contract
 Exports: `atom`, `base`, `entity`, `source`, `xref`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 1352afc4236af9db -->
+<!-- gdrm-hash: c845ff96259fac49 -->

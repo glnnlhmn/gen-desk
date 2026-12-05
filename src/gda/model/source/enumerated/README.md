@@ -15,8 +15,9 @@ Multi-entry tabular roll and schedule records encompassing US Federal Census pop
 - **[taxes/](taxes/README.md)**: Historical tax assessment rolls, septennial censuses, and freemen/exoneration lists.
 
 ## Module Inventory & Descriptions
-| Module | Version | Canonical Description |
-| :--- | :--- | :--- |
+
+| Module    | Version          | Canonical Description                                                    |
+| :-------- | :--------------- | :----------------------------------------------------------------------- |
 | `base.py` | `1.0.0+build.11` | Foundational enumerated and tabulated archival roll domain entity model. |
 
 ## Public Exports & Consumption Contract
@@ -24,4 +25,4 @@ Exports: `AgriculturalScheduleEntry`, `AgriculturalScheduleRecord`, `AssessedPro
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 90fc1cc60f932435 -->
+<!-- gdrm-hash: 5ade1f51a59e3b14 -->

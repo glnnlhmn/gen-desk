@@ -21,7 +21,7 @@ from typing import Any
 
 from gen_desk_tools.core.workspace import ensure_within_root
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.0+build.6"
 
 __all__ = [
     "HEADER_SCAN_LINES",
@@ -119,7 +119,7 @@ def _extract_raw_header_pair(
     if suffix == ".ipynb":
         try:
             return _extract_ipynb_path(content)
-        except Exception:
+        except (json.JSONDecodeError, AttributeError, TypeError, ValueError):
             return None, None
     if suffix in (".json", ".toml", ".yaml", ".yml", ".txt"):
         return _extract_structured_path(head_block)
@@ -161,7 +161,7 @@ def parse_metadata_header(file_path: Path, root_dir: Path) -> tuple[str | None, 
     """
     try:
         content = file_path.read_text(encoding="utf-8")
-    except Exception:
+    except (OSError, UnicodeDecodeError):
         return None, None
 
     suffix = file_path.suffix.lower()
