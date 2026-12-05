@@ -53,7 +53,7 @@ VALID_MODES: tuple[str, ...] = tuple(sorted([*MODE_TARGETS, "all"]))
 
 _STRUCT_MODE_FLAGS: dict[str, str] = {
     "gda": "--gd",
-    "ancestry_desk": "--ancestry-desk",
+    "gen_desk": "--gen-desk",
     "gd_tools": "--gd-tools",
     "system": "--system",
     "cli": "--cli",

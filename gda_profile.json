@@ -232,27 +232,27 @@
       "test_path": "tests/test_gda/test_json_schema/",
       "subgroups": {}
     },
-    "ancestry_desk": {
+    "gen_desk": {
       "group_number": 14,
       "bin_id": 1400,
       "name": "AncestryDesk Desktop Application",
-      "path": "src/ancestry_desk/",
-      "test_path": "tests/test_ancestry_desk/",
+      "path": "src/gen_desk/",
+      "test_path": "tests/test_gen_desk/",
       "subgroups": {
         "controllers": {
           "name": "Application Controllers",
-          "path": "src/ancestry_desk/controllers/",
-          "test_path": "tests/test_ancestry_desk/test_controllers/"
+          "path": "src/gen_desk/controllers/",
+          "test_path": "tests/test_gen_desk/test_controllers/"
         },
         "views": {
           "name": "UI Views & Panels",
-          "path": "src/ancestry_desk/views/",
-          "test_path": "tests/test_ancestry_desk/test_views/"
+          "path": "src/gen_desk/views/",
+          "test_path": "tests/test_gen_desk/test_views/"
         },
         "state": {
           "name": "Desktop Application State",
-          "path": "src/ancestry_desk/state/",
-          "test_path": "tests/test_ancestry_desk/test_state/"
+          "path": "src/gen_desk/state/",
+          "test_path": "tests/test_gen_desk/test_state/"
         }
       }
     }
@@ -1007,18 +1007,18 @@
     },
     {
       "task_id": 1401,
-      "group": "ancestry_desk",
+      "group": "gen_desk",
       "bin_id": 1400,
       "subgroup": "state",
       "title": "Implement desktop application state manager",
-      "description": "Construct reactive state container under src/ancestry_desk/state/ for desktop workspace with test harness.",
+      "description": "Construct reactive state container under src/gen_desk/state/ for desktop workspace with test harness.",
       "priority": "LOW",
       "estimate": 6.5,
       "estimate_status": "CONSENSUS"
     },
     {
       "task_id": 1402,
-      "group": "ancestry_desk",
+      "group": "gen_desk",
       "bin_id": 1400,
       "subgroup": "controllers",
       "title": "Implement desktop workspace controllers",
@@ -1029,11 +1029,11 @@
     },
     {
       "task_id": 1403,
-      "group": "ancestry_desk",
+      "group": "gen_desk",
       "bin_id": 1400,
       "subgroup": "views",
       "title": "Implement desktop graphical views",
-      "description": "Build user interface panels, tree renderers under src/ancestry_desk/views/, and visual component tests.",
+      "description": "Build user interface panels, tree renderers under src/gen_desk/views/, and visual component tests.",
       "priority": "LOW",
       "estimate": 8.0,
       "estimate_status": "CONSENSUS"

@@ -39,7 +39,7 @@ ROOT_MARKERS: tuple[str, ...] = ("pyproject.toml", ".git")
 # Canonical mode -> (source relative path, matching tests relative path)
 MODE_TARGETS: dict[str, tuple[str, str]] = {
     "gda": ("src/gda", "tests/test_gda"),
-    "ancestry_desk": ("src/ancestry_desk", "tests/test_ancestry_desk"),
+    "gen_desk": ("src/gen_desk", "tests/test_gen_desk"),
     "gd_tools": ("src/gen_desk_tools", "tests/test_gen_desk_tools"),
     "system": ("src/system", "tests/test_system"),
     "cli": ("src/cli", "tests/test_cli"),

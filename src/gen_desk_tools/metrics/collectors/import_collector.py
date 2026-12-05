@@ -48,7 +48,7 @@ _LAYER_PREFIXES: tuple[tuple[str, str], ...] = (
     ("gda", "gda.other"),
     ("cli", "cli"),
     ("system", "system"),
-    ("ancestry_desk", "ancestry_desk"),
+    ("gen_desk", "gen_desk"),
 )
 
 _INTERNAL_LAYERS = frozenset(layer for _, layer in _LAYER_PREFIXES)

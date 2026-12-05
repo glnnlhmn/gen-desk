@@ -34,8 +34,8 @@ def test_build_parser_and_resolve_mode_handle_defaults_and_flags() -> None:
     assert default_args.level == 7
     assert default_args.tests is False
 
-    custom_args = parser.parse_args(["--ancestry-desk", "-t", "-l", "4"])
-    assert cli.resolve_mode(custom_args) == "ancestry_desk"
+    custom_args = parser.parse_args(["--gen-desk", "-t", "-l", "4"])
+    assert cli.resolve_mode(custom_args) == "gen_desk"
     assert custom_args.tests is True
     assert custom_args.level == 4
 

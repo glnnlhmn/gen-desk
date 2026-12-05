@@ -118,7 +118,7 @@ def test_generate_structure_report_all_git_and_missing_target_modes(tmp_path: Pa
     assert cnt_git == 2
 
     # Missing target directory produces empty report without crashing
-    rpt_empty, cnt_empty = generate_structure_report("ancestry_desk", workspace_root=tmp_path)
+    rpt_empty, cnt_empty = generate_structure_report("gen_desk", workspace_root=tmp_path)
     assert cnt_empty == 0
     assert rpt_empty.read_text(encoding="utf-8") == ""
 

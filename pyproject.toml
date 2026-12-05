@@ -90,7 +90,7 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["gda*", "gen_desk_tools*", "ancestry_desk*", "cli*", "system*"]
+include = ["gda*", "gen_desk_tools*", "gen_desk*", "cli*", "system*"]
 
 # ------------------------------------------------------------------------------
 # 5. PYTEST HARNESS & TEST RUNNER SETTINGS
@@ -167,7 +167,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["gda", "gen_desk_tools", "ancestry_desk", "cli", "system"]
+known-first-party = ["gda", "gen_desk_tools", "gen_desk", "cli", "system"]
 
 [tool.ruff.lint.mccabe]
 # Set the maximum acceptable cyclomatic complexity (Radon CC target: average Grade A)
@@ -277,8 +277,8 @@ protected_domains = ["src", "tests", "schemas", "data/setup"]
 "tests/test_gda" = "backups_gda"
 "src/gen_desk_tools" = "backups_gen_desk_tools"
 "tests/test_gen_desk_tools" = "backups_gen_desk_tools"
-"src/ancestry_desk" = "backups_ancestry_desk"
-"tests/test_ancestry_desk" = "backups_ancestry_desk"
+"src/gen_desk" = "backups_gen_desk"
+"tests/test_gen_desk" = "backups_gen_desk"
 "src/cli" = "backups_cli"
 "tests/test_cli" = "backups_cli"
 "src/system" = "backups_system"

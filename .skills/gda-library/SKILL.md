@@ -33,7 +33,7 @@ Enforce a strict bottom-up dependency hierarchy so imports remain acyclic and do
    - Consumes Tiers 0 through 2.
 5. **Tier 4 - Analytical Engines and Managers (`gda.engine`, `gda.manager`):**
    - Graph traversal, kinship inference, biological plausibility checks (`gda.engine`), and vocabulary/reference governance (`gda.manager`).
-   - Consumes Tiers 0 through 3; consumed by `src/cli/` and `src/ancestry_desk/`.
+   - Consumes Tiers 0 through 3; consumed by `src/cli/` and `src/gen_desk/`.
 
 ## Core Behavioral Contracts
 

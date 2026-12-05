@@ -118,7 +118,7 @@ def test_load_config_missing_files_uses_safe_defaults(tmp_path: Path) -> None:
         "gda": 95.0,
         "cli": 95.0,
         "system": 100.0,
-        "ancestry_desk": 85.0,
+        "gen_desk": 85.0,
     }
     assert cfg.batches == ()
 

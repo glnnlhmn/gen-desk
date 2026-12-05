@@ -4,7 +4,7 @@ Command-line interface entrypoint for GenDesk Structure (gd-struct).
 
 Operational Role:
     Registers shared gen_desk_tools.core CLI flags alongside target mode flags
-    (--gd, --ancestry-desk, --gd-tools, -s/--system, --cli, --src, -a/--all,
+    (--gd, --gen-desk, --gd-tools, -s/--system, --cli, --src, -a/--all,
     -g/--git), -t/--tests, -l/--level (default 7), and --reports-dir.
 
 Functions:
@@ -52,11 +52,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Scan src/gda (default).",
     )
     mode_group.add_argument(
-        "--ancestry-desk",
+        "--gen-desk",
         dest="mode",
         action="store_const",
-        const="ancestry_desk",
-        help="Scan src/ancestry_desk.",
+        const="gen_desk",
+        help="Scan src/gen_desk.",
     )
     mode_group.add_argument(
         "--gd-tools",

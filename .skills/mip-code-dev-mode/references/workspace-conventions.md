@@ -19,7 +19,7 @@ Verify statement and branch coverage via `pytest --cov --cov-branch --cov-report
 
 | Subsystem | Test Directory | Minimum Statement & Branch Coverage |
 | :--- | :--- | :--- |
-| `src/ancestry_desk/` | `tests/test_ancestry_desk/` | >= 85.00% |
+| `src/gen_desk/` | `tests/test_gen_desk/` | >= 85.00% |
 | `src/gda/` | `tests/test_gda/` | >= 95.00% |
 | `src/cli/` | `tests/test_cli/` | >= 95.00% |
 | `src/system/` | `tests/test_system/` | 100.00% |

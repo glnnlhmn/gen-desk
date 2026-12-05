@@ -56,7 +56,7 @@ SCOPE_ALIASES: dict[str, str] = {
     "gdt": "src/gen_desk_tools",
     "gen_desk_tools": "src/gen_desk_tools",
     "system": "src/system",
-    "ancestry_desk": "src/ancestry_desk",
+    "gen_desk": "src/gen_desk",
 }
 
 _HASH_TAG_RE = re.compile(r"\n<!-- gdrm-hash: ([0-9a-f]{16}) -->\n?\Z")
@@ -101,7 +101,7 @@ def resolve_target_packages(
 ) -> list[dict[str, Any]]:
     """Filter configured packages by alias/prefix, or synthesize an entry for a directory.
 
-    Supports short subsystem aliases ('gda', 'cli', 'gdt', 'system', 'ancestry_desk')
+    Supports short subsystem aliases ('gda', 'cli', 'gdt', 'system', 'gen_desk')
     and directory prefixes ('src', 'src/gda/model').
 
     Raises:

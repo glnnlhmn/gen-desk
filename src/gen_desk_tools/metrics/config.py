@@ -49,12 +49,12 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_PACKAGE_CONFIG_REL_PATH = Path("src/gen_desk_tools/gen_desk_tools.toml")
 DEFAULT_CONFIG_REL_PATH = Path("src/gen_desk_tools/metrics/metrics.toml")
-VALID_SCOPES = frozenset({"gda", "system", "cli", "ancestry_desk", "all"})
+VALID_SCOPES = frozenset({"gda", "system", "cli", "gen_desk", "all"})
 DEFAULT_COVERAGE_GATES: dict[str, float] = {
     "gda": 95.0,
     "cli": 95.0,
     "system": 100.0,
-    "ancestry_desk": 85.0,
+    "gen_desk": 85.0,
 }
 
 _VALID_TELEMETRY_KEYS = frozenset(

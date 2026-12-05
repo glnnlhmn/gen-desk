@@ -111,7 +111,7 @@ _FORBIDDEN_IMPORTS = (
     "gda.db",
     "gda.engine",
     "cli",
-    "ancestry_desk",
+    "gen_desk",
 )
 
 
