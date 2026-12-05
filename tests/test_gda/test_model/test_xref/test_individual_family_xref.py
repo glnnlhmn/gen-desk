@@ -19,7 +19,7 @@ from gda.core.errors import ModelFormatError, ModelPrefixMismatchError
 from gda.model.atom.id import FamilyID, IndividualID
 from gda.model.xref import IndividualFamilyXRef
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 
 @pytest.mark.unit

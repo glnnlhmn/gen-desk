@@ -31,7 +31,7 @@ from gda.core.constants import (
 )
 from gda.core.enums import SmartIDPrefix
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "st_atom_id_strings",

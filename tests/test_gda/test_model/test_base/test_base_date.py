@@ -23,7 +23,7 @@ from gda.core.errors import ModelFormatError, ModelRangeError
 from gda.model.atom.date import DateString
 from gda.model.base.date import EventDate, TimePeriod
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

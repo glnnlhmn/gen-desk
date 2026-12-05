@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "VERBOSE",

@@ -13,7 +13,7 @@ from gda.model.source.publications.newspaper import NewspaperClipRecord
 from gda.model.source.publications.periodical import PeriodicalArticleRecord, PublicationEntry
 from gda.model.source.publications.publication import Publication
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "NewspaperClipRecord",  # gda.model.source.publications.newspaper

@@ -17,7 +17,7 @@ import pytest
 import gda.util.text as utext
 from gda.core.errors import ModelFormatError
 
-__version__ = "1.0.0+build.11"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

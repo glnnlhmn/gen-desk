@@ -18,7 +18,7 @@ from gda.io.atomic import atomic_write_text
 from gda.io.backup import GDABackupManager
 from gda.io.errors import FileReadError
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "GDATextIO",

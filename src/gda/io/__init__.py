@@ -30,7 +30,7 @@ from gda.io.errors import (
 from gda.io.json import GDAJsonIO
 from gda.io.text import GDATextIO
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "AtomicWriteError",  # errors.py

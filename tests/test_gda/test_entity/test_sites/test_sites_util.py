@@ -35,7 +35,7 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.site import Site
 
-__version__ = "1.0.0+build.16"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

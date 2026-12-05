@@ -25,7 +25,7 @@ from gen_desk_tools.metrics.config import MetricsConfig
 from gen_desk_tools.metrics.exporters.payload_builders import TAB_NAMES, build_sheet_payloads
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "TAB_NAMES",

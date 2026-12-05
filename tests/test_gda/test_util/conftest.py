@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pytest
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "sample_diacritic_text",

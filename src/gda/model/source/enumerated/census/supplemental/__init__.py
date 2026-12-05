@@ -26,7 +26,7 @@ from gda.model.source.enumerated.census.supplemental.veterans_1890 import (
     Veterans1890ScheduleRecord,
 )
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "AgriculturalScheduleEntry",  # gda.model.source.enumerated.census.supplemental.agricultural

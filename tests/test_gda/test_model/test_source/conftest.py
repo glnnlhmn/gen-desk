@@ -33,7 +33,7 @@ from gda.model.base.association import AssociatedIndividual
 from gda.model.base.audit import AuditStamp
 from gda.model.base.tombstone import Tombstone
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 SAMPLE_PARENT_SOURCE_UUID = "44444444-4444-4444-8444-444444444444"
 

@@ -47,7 +47,7 @@ from gen_desk_tools.metrics.collectors.ruff_collector import (
     run_ruff_check,
 )
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "BatchRadonRollup",

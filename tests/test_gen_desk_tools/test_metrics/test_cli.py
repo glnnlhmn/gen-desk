@@ -26,7 +26,7 @@ from gen_desk_tools.metrics.cli import main, run_pipeline
 from gen_desk_tools.metrics.config import load_config
 from gen_desk_tools.metrics.progress import ProgressReporter
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.1+build.1"
 
 _CLI_LOGGER = "gen_desk_tools.metrics.cli"
 

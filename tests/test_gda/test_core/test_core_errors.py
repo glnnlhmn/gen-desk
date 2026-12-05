@@ -38,7 +38,7 @@ from gda.core.errors import (
 )
 from gda.core.types import ISO_TIMESTAMP_REGEX
 
-__version__ = "1.0.0+build.9"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

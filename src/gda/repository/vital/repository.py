@@ -27,7 +27,7 @@ from gda.model.source.vital.divorce import DivorceRecord
 from gda.model.source.vital.marriage import MarriageRecord
 from gda.repository.base import BaseSQLiteRepository
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "BaptismRepository",

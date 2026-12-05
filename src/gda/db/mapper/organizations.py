@@ -33,7 +33,7 @@ from gda.model.base.audit import AuditStamp
 from gda.model.base.date import TimePeriod
 from gda.model.entity.organization import Organization
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "OrganizationRowMapper",

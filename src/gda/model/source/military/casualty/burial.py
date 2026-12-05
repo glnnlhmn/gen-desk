@@ -21,7 +21,7 @@ from gda.model.atom.id import LocationID
 from gda.model.atom.year import HistoricalYear
 from gda.model.source.military.casualty.base import MilitaryCasualtyRecord
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = ["MilitaryBurialRecord"]
 

@@ -26,7 +26,7 @@ from gda.model.atom.id import FactID, IndividualID, LocationID, SiteID
 from gda.model.atom.year import HistoricalYear
 from gda.model.entity.fact import Fact
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "FactParticipantXRef",

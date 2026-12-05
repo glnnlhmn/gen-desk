@@ -16,7 +16,7 @@ import gda.db.schema as schema_pkg
 from gda.db.schema.manager import SchemaManager
 from gda.db.schema.migrations import MIGRATION_REGISTRY, Migration
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

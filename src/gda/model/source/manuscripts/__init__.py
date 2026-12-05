@@ -12,7 +12,7 @@ from __future__ import annotations
 from gda.model.source.manuscripts.bible import BibleRegisterEntry, FamilyBibleRecord
 from gda.model.source.manuscripts.narrative import NarrativeManuscriptRecord
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "BibleRegisterEntry",  # gda.model.source.manuscripts.bible

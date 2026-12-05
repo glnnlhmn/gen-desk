@@ -31,7 +31,7 @@ from tests.test_gda.test_core.strategies import (
 
 import gda.core.types as prim
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 
 class _SampleIntEnum(IntEnum):

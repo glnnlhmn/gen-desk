@@ -32,7 +32,7 @@ from gda.model.entity.site import Site
 from gda.repository.base import BaseSQLiteRepository
 from gda.util.text import clean_string
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "FactRepository",

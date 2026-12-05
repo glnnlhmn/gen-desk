@@ -25,7 +25,7 @@ from gda.core.enums.probate import (
     ProbateLedgerEntryKind,
 )
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

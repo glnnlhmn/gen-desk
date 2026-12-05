@@ -26,7 +26,7 @@ from gda.model.atom.year import HistoricalYear
 from gda.model.entity.fact import Fact
 from gda.model.xref.fact_participant_xref import FactParticipantXRef
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 __all__ = ["FactParticipantResolver"]
 

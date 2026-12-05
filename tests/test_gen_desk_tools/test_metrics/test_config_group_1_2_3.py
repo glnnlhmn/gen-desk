@@ -17,7 +17,7 @@ import pytest
 from gen_desk_tools.metrics import config as config_mod
 from gen_desk_tools.metrics.config import load_config, resolve_batches
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.1+build.1"
 
 
 # ==========================================================================

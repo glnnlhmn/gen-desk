@@ -22,7 +22,7 @@ from gda.model.atom.id import MediaID
 from gda.model.base.audit import AuditStamp
 from gda.model.base.media import Media
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

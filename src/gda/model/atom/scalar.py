@@ -37,7 +37,7 @@ from gda.core.errors import ModelFormatError, ModelRangeError
 from gda.core.introspectable import IntrospectableMixin
 from gda.core.types import NEWS_CATEGORY_REGEX, PUB_CODE_REGEX
 
-__version__ = "1.0.0+build.8"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "AhnentafelNumber",

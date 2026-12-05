@@ -20,7 +20,7 @@ import gda.model.source.enumerated as ge_model
 from gda.core.introspectable import IntrospectableMixin
 from gda.model.base.source import SourceRecord
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

@@ -23,7 +23,7 @@ from gda.core.introspectable import IntrospectableMixin
 from gda.model.base._coerce import coerce_optional_str, parse_json_payload
 from gda.model.base.geo import Coordinates
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = ["Address"]
 

@@ -36,7 +36,7 @@ from gda.db.mapper import (
 from gda.db.schema import MIGRATION_REGISTRY, Migration, SchemaManager
 from gda.db.session import DatabaseSessionManager
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "BaseRowMapper",

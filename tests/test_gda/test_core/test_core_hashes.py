@@ -29,7 +29,7 @@ from tests.test_gda.test_core.strategies import binary_and_chunk_size, bool_or_n
 
 import gda.core.hashes as uhash
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

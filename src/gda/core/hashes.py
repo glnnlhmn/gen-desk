@@ -16,7 +16,7 @@ from typing import Any
 
 from gda.core.types import SHA256_REGEX, is_strict_int
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "is_valid_sha256",

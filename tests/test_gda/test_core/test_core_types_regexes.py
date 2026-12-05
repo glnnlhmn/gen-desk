@@ -28,7 +28,7 @@ from tests.test_gda.test_core.strategies import iso_date_strings, utc_timestamps
 
 import gda.core.types as prim
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 ALL_14_URN_NAMESPACES: set[str] = {
     "SRC",

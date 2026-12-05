@@ -13,7 +13,7 @@ from gda.model.base.source.metadata import RecordMetadata
 from gda.model.base.source.record import SourceRecord
 from gda.model.base.source.reference import SourceReference
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "RecordMetadata",

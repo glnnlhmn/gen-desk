@@ -22,7 +22,7 @@ from gda.core.errors import ModelFormatError, ModelRangeError
 from gda.model.atom.date import IsoTimestamp
 from gda.model.base.audit import AuditStamp, is_modified, touch_audit
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

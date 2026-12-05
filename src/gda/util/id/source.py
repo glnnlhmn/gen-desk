@@ -13,7 +13,7 @@ import uuid
 
 from gda.core.types import UUID_V4_REGEX
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "mint",

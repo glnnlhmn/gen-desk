@@ -18,7 +18,7 @@ from __future__ import annotations
 from gda.core.types import ALPHA_FILTER_REGEX
 from gda.util.text import normalize_ascii
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "phonetic_nysiis",

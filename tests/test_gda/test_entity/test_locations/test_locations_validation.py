@@ -26,7 +26,7 @@ from gda.entity.locations.validation import (
     validate_urn_tier_sequence,
 )
 
-__version__ = "1.0.0+build.25"
+__version__ = "1.0.1+build.1"
 
 type _HierarchyNode = tuple[str, str | None, JurisdictionCategory, bool]
 

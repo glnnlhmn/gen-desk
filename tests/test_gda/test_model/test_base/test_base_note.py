@@ -23,7 +23,7 @@ from gda.model.atom.id import NoteID, SourceID
 from gda.model.base.audit import AuditStamp
 from gda.model.base.note import Note
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

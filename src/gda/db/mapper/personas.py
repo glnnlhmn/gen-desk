@@ -34,7 +34,7 @@ from gda.model.base.name import NamePerson
 from gda.model.entity.family import Family
 from gda.model.entity.individual import Individual
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "FamilyRowMapper",

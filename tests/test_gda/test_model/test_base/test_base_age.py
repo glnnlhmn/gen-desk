@@ -21,7 +21,7 @@ from tests.test_gda.test_model.test_base.strategies import st_ages
 from gda.core.errors import ModelFormatError, ModelRangeError
 from gda.model.base.age import Age
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

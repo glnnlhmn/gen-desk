@@ -24,7 +24,7 @@ from gda.model.source.education.credential import AcademicCredentialRecord
 from gda.repository.education.repository import AcademicCredentialRepository
 from gda.repository.errors import RecordNotFoundError
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

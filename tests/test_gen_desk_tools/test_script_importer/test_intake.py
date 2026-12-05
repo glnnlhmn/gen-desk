@@ -12,7 +12,7 @@ import pytest
 
 from gen_desk_tools.script_importer.intake import run_intake
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 
 def _close_gsi_logger() -> None:

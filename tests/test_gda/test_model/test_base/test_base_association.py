@@ -22,7 +22,7 @@ from gda.core.errors import ModelFormatError
 from gda.model.atom.id import IndividualID, SiteID
 from gda.model.base.association import AssociatedIndividual
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

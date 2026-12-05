@@ -16,7 +16,7 @@ from gda.model.source.military.pension.bounty_land import BountyLandWarrantRecor
 from gda.model.source.military.pension.veteran_claim import PensionVeteranClaimRecord
 from gda.model.source.military.pension.widow_dependent import PensionWidowDependentRecord
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "BountyLandAct",  # gda.core.enums.military

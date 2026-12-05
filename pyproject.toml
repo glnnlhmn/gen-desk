@@ -17,7 +17,7 @@ build-backend = "setuptools.build_meta"
 # ------------------------------------------------------------------------------
 [project]
 name = "genealogy-digital-archive"
-version = "1.0.0+build.7"
+version = "1.0.1+build.1"
 description = "Consolidated Digital Archive Engine, CLI, GenDesk Tools & Ancestry Desk UI"
 readme = "README.md"
 requires-python = ">=3.13"

@@ -30,7 +30,7 @@ import gda.model.atom.urn as atom_urn
 import gda.model.atom.year as atom_year
 from gda.core.introspectable import IntrospectableMixin
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 AUTHORITATIVE_ATOM_EXPORTS: frozenset[str] = frozenset(
     {

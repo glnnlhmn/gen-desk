@@ -22,7 +22,7 @@ from gda.core.types import BACKUP_TIMESTAMP_SUFFIX_REGEX
 from gda.io.atomic import AtomicWriter, atomic_write_stream
 from gda.io.errors import BackupError, GDAIOError
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "GDABackupManager",

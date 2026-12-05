@@ -9,7 +9,7 @@ from gda.engine.fact_resolver import FactParticipantResolver
 from gda.engine.media_resolver import MediaXRefResolver
 from gda.engine.resolver import IndividualFamilyResolver
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "FactParticipantResolver",

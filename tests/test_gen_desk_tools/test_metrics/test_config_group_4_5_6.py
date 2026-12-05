@@ -26,7 +26,7 @@ from gen_desk_tools.metrics.config import (
     resolve_batches,
 )
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 _CONFIG_LOGGER = "gen_desk_tools.metrics.config"
 

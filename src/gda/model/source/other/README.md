@@ -13,11 +13,11 @@ General evidentiary source records for bespoke or uncategorized historical artif
 
 | Module             | Version         | Canonical Description                                                                                 |
 | :----------------- | :-------------- | :---------------------------------------------------------------------------------------------------- |
-| `miscellaneous.py` | `1.0.0+build.6` | Flexible catch-all model for miscellaneous historical sources, ephemera, receipts, and untyped items. |
+| `miscellaneous.py` | `1.0.1+build.1` | Flexible catch-all model for miscellaneous historical sources, ephemera, receipts, and untyped items. |
 
 ## Public Exports & Consumption Contract
 Exports: `OtherMiscellaneousRecord`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: d75d87ccb927b15b -->
+<!-- gdrm-hash: 0b9149ace5fca6e3 -->

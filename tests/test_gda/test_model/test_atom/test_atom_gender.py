@@ -27,7 +27,7 @@ from tests.test_gda.test_model.test_atom.conftest import (
 from gda.core.errors import ModelFormatError
 from gda.model.atom.gender import GenderAtom
 
-__version__ = "1.0.0+build.10"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

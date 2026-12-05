@@ -19,7 +19,7 @@ import pytest
 
 from cli.commands.load_locations import LocationLoader, build_parser, main
 
-__version__ = "1.0.0+build.12"
+__version__ = "1.0.1+build.1"
 
 
 # ==========================================================================

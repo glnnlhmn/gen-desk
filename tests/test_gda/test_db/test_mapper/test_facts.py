@@ -26,7 +26,7 @@ from gda.model.base.source import SourceReference
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.fact import Fact, FactParticipant
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 _ST_TITLE = (
     st.from_regex(r"[A-Za-z][A-Za-z0-9 '\-]{0,24}", fullmatch=True)

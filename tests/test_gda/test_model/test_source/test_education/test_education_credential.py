@@ -33,7 +33,7 @@ from gda.model.base.date import EventDate
 from gda.model.base.tombstone import Tombstone
 from gda.model.source.education import AcademicCredentialRecord
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.1+build.1"
 
 _URN_DIP = "URN:DIPLOMA:1878:US_NH_DARTMOUTH:AB_DIPLOMA_1878"
 _URN_SRC = "URN:SRC:1874:US_NH_CONCORD:HS_COMMENCEMENT_1874"

@@ -19,7 +19,7 @@ import pytest
 
 import system.hooks.pre_push as pp
 
-__version__ = "1.0.0+build.9"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

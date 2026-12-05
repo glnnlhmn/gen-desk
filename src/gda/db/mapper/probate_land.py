@@ -28,7 +28,7 @@ from gda.model.source.land.grant import LandGrantRecord
 from gda.model.source.probate.inventory import EstateInventoryRecord
 from gda.model.source.probate.will import ProbateRecord
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "EstateInventoryRecordMapper",

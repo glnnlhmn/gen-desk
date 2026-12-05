@@ -24,7 +24,7 @@ from tests.test_gda.test_model.test_atom.conftest import INVALID_NON_NUMERIC_VAL
 from gda.core.errors import ModelFormatError, ModelRangeError
 from gda.model.atom.geo import Latitude, Longitude
 
-__version__ = "1.0.0+build.10"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

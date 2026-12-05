@@ -17,7 +17,7 @@ from gda.core.dates import utc_now_iso
 from gda.core.introspectable import IntrospectableMixin
 from gda.model.atom.date import IsoTimestamp
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "BaseXRefResolver",

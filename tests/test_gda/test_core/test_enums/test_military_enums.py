@@ -23,7 +23,7 @@ import pytest
 import gda.core.enums as enums_pkg
 import gda.core.enums.military as mil_enums
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

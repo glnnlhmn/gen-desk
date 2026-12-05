@@ -22,7 +22,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "MANDATORY_EXCLUSIONS",

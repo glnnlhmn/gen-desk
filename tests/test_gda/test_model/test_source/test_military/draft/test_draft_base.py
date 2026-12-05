@@ -26,7 +26,7 @@ from gda.model.atom.year import HistoricalYear
 from gda.model.base.audit import AuditStamp
 from gda.model.source.military.draft.base import MilitaryDraftRecord
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 
 @pytest.mark.unit

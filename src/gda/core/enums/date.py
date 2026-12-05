@@ -17,7 +17,7 @@ from typing import Any, Self
 from gda.core.enums.base import GDAIntEnum, GDAStrEnum
 from gda.core.errors import ModelFormatError
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "CensusYearUS",

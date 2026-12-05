@@ -29,7 +29,7 @@ from gda.model.source.military.pension import (
     PensionPaymentAuthority,
 )
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 
 @pytest.mark.unit

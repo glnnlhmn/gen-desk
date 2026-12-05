@@ -23,7 +23,7 @@ from system.hooks.pre_commit import (
     run_targeted_tests,
 )
 
-__version__ = "1.0.0+build.8"
+__version__ = "1.0.1+build.1"
 
 
 # ==========================================================================

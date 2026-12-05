@@ -29,7 +29,7 @@ from gda.model.atom.id import (
 )
 from gda.model.xref.location_xref import _coerce_atom_subclass, _resolve_target_id
 
-__version__ = "1.0.0+build.6"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "SiteTargetID",

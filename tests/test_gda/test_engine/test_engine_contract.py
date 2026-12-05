@@ -16,7 +16,7 @@ import gda.engine as engine_pkg
 from gda.engine import FactParticipantResolver, IndividualFamilyResolver, MediaXRefResolver
 from gda.engine._base_resolver import discard_from_set_bucket, prune_list_bucket
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 _PEP440_BUILD_RE = re.compile(r"^\d+\.\d+\.\d+\+build\.\d+$")
 

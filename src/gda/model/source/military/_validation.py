@@ -16,7 +16,7 @@ from gda.core.errors import ModelFormatError
 from gda.model.atom.year import HistoricalYear
 from gda.model.base.source import SourceRecord
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "coerce_military_year",

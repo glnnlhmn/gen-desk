@@ -32,7 +32,7 @@ from gda.model.source.orgs.membership import OrganizationMembershipRecord
 from gda.model.source.orgs.roster import OrganizationRosterRecord
 from gda.model.source.other.miscellaneous import OtherMiscellaneousRecord
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "AcademicCredentialRecordMapper",

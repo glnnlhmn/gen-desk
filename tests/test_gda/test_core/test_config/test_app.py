@@ -20,7 +20,7 @@ import gda.core.config as cfg_mod
 from gda.core.config import AppConfig
 from gda.core.errors import ConfigParseError, ConfigValidationError
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

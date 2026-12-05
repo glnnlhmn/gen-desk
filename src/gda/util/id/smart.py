@@ -15,7 +15,7 @@ from collections.abc import Iterable
 from gda.core.enums import SmartIDPrefix
 from gda.core.types import SMART_ID_REGEX, is_strict_int
 
-__version__ = "1.0.0+build.4"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "format",

@@ -34,7 +34,7 @@ from gda.model.base.date import EventDate
 from gda.model.base.tombstone import Tombstone
 from gda.model.source.immigration import NaturalizationRecord, NaturalizationWitness
 
-__version__ = "1.0.0+build.5"
+__version__ = "1.0.1+build.1"
 
 _URN_NAT = "URN:NATURALIZATION:1898:US_NH_MERRIMACK:PET_V4_P112"
 _URN_SRC = "URN:SRC:1895:US_NH_MERRIMACK:DECL_1895_44"

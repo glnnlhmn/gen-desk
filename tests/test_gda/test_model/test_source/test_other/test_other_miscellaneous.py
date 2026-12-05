@@ -32,7 +32,7 @@ from gda.model.base.date import EventDate
 from gda.model.base.tombstone import Tombstone
 from gda.model.source.other import OtherMiscellaneousRecord
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 _URN_OTHER = "URN:OTHER:1884:US_NH_CONCORD:MASONIC_DUES_RECEIPT_19"
 _URN_SRC = "URN:SRC:1891:US_NH_CONCORD:TIN_TYPE_PORTRAIT_04"

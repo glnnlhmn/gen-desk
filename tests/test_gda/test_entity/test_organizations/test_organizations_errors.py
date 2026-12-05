@@ -15,7 +15,7 @@ from gda.entity.organizations.errors import (
     OrganizationValidationError,
 )
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 
 @pytest.mark.unit

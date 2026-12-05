@@ -33,7 +33,7 @@ import gda.core.logging as log_mod
 from gda.core.errors import GenealogyDeskError
 from gda.core.logging import ConsoleFormatter, JsonFormatter
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

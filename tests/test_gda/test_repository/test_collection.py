@@ -36,7 +36,7 @@ from gda.repository.errors import (
 )
 from gda.repository.vital.collection import BirthCollection
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 
 def _audit() -> AuditStamp:

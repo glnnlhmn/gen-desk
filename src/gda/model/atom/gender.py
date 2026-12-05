@@ -22,7 +22,7 @@ from gda.core.constants import GENDER_CODES
 from gda.core.errors import ModelFormatError
 from gda.core.introspectable import IntrospectableMixin
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.1+build.1"
 
 __all__ = ["GenderAtom"]
 

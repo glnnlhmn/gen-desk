@@ -19,7 +19,7 @@ from gda.core.errors import ModelFormatError
 from gda.model.base.name import CanonicalName
 from gda.model.base.name.person import NameBase, NamePerson
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

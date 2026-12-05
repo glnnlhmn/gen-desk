@@ -37,7 +37,7 @@ from gda.model.source.cemetery import (
     RegistryInterment,
 )
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 _ST_TRIMMED_TEXT = st.text(
     alphabet=st.characters(blacklist_categories=("Cc", "Cs")),

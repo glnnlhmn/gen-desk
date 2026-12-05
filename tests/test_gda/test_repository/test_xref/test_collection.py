@@ -67,7 +67,7 @@ from gda.repository.xref.collection import (
     SurnameXRefCollection,
 )
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

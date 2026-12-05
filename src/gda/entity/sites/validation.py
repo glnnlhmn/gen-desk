@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     from gda.entity.locations.collection import Locations
     from gda.entity.sites.collection import Sites
 
-__version__ = "1.0.0+build.10"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "valid_collection_all",

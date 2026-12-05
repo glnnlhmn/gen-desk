@@ -23,7 +23,7 @@ from gda.model.base.name import NameThing
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.site import Site
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "make_site",

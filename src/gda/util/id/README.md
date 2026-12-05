@@ -13,12 +13,12 @@ Pure string-level identifier primitives for 6+ digit SmartID formatting, parsing
 
 | Module      | Version         | Canonical Description                                                                    |
 | :---------- | :-------------- | :--------------------------------------------------------------------------------------- |
-| `smart.py`  | `1.0.0+build.4` | Pure string-level SmartID mechanics: format, verify, parse, and high-water max scanning. |
-| `source.py` | `1.0.0+build.2` | Pure string-level UUIDv4 (SourceID) mechanics: mint and strict canonical verify.         |
+| `smart.py`  | `1.0.1+build.1` | Pure string-level SmartID mechanics: format, verify, parse, and high-water max scanning. |
+| `source.py` | `1.0.1+build.1` | Pure string-level UUIDv4 (SourceID) mechanics: mint and strict canonical verify.         |
 
 ## Public Exports & Consumption Contract
 Modules export public interfaces explicitly declared in `__all__`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: aa7cd15f5c453024 -->
+<!-- gdrm-hash: 7a27e95d8b108b42 -->

@@ -14,14 +14,14 @@ Pure Tier-0 utility facade uniting SmartID and UUIDv4 identifier mechanics (id),
 
 ## Module Inventory & Descriptions
 
-| Module         | Version          | Canonical Description                                                             |
-| :------------- | :--------------- | :-------------------------------------------------------------------------------- |
-| `phonetics.py` | `1.0.0+build.2`  | Pure stateless historical phonetic encoding algorithms for genealogical indexing. |
-| `text.py`      | `1.0.0+build.22` | Pure stateless text normalization, deduplication, and slugging utilities.         |
+| Module         | Version         | Canonical Description                                                             |
+| :------------- | :-------------- | :-------------------------------------------------------------------------------- |
+| `phonetics.py` | `1.0.1+build.1` | Pure stateless historical phonetic encoding algorithms for genealogical indexing. |
+| `text.py`      | `1.0.1+build.1` | Pure stateless text normalization, deduplication, and slugging utilities.         |
 
 ## Public Exports & Consumption Contract
 Exports: `clean_string`, `clean_unique_strings`, `normalize_ascii`, `phonetic_nysiis`, `phonetic_soundex`, `slugify`, `smart`, `source`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 8d946bc0471e0e69 -->
+<!-- gdrm-hash: 0ffddb30e5699d47 -->

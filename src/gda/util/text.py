@@ -32,7 +32,7 @@ from gda.core.types import (
     URN_CLEAN_TOKEN_REGEX,
 )
 
-__version__ = "1.0.0+build.22"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "clean_string",

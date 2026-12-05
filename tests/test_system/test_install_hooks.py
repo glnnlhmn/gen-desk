@@ -20,7 +20,7 @@ import pytest
 
 import system.install_hooks as ih
 
-__version__ = "1.0.0+build.11"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

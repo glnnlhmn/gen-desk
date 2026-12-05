@@ -29,7 +29,7 @@ from gda.model.base.tombstone import Tombstone
 if TYPE_CHECKING:
     from gda.db.session import DatabaseSessionManager
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "deserialize_entity_notes",

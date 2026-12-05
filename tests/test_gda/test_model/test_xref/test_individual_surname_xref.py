@@ -22,7 +22,7 @@ from gda.model.base.name import NamePerson
 from gda.model.entity.individual import Individual
 from gda.model.xref import IndividualSurnameXRef
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 
 @pytest.mark.unit

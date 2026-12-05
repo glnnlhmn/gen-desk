@@ -46,7 +46,7 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.util.id import smart
 
-__version__ = "1.0.0+build.13"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "BaseEntity",

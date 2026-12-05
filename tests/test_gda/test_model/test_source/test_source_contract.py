@@ -37,7 +37,7 @@ from gda.model.atom.urn import (
 )
 from gda.model.base.source import SourceRecord
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 _EXPECTED_SUBPACKAGES = {
     "cemetery",

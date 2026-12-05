@@ -5,7 +5,7 @@
 
 import sys
 
-__version__ = "1.0.0+build.r1"
+__version__ = "1.0.1+build.1"
 
 
 def main() -> None:

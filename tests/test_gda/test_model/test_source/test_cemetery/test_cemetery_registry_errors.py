@@ -28,7 +28,7 @@ from gda.model.source.cemetery import (
     RegistryInterment,
 )
 
-__version__ = "1.0.0+build.1"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

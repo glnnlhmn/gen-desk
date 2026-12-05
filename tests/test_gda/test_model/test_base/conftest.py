@@ -28,7 +28,7 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.base.transcript import Transcript
 
-__version__ = "1.0.0+build.7"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "DummyAuditedEntity",

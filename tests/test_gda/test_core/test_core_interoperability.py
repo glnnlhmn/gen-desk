@@ -36,7 +36,7 @@ from gda.core import (
     validate_iso_timestamp,
 )
 
-__version__ = "1.0.0+build.11"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

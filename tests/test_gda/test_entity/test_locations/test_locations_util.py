@@ -45,7 +45,7 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.location import Location
 
-__version__ = "1.0.0+build.26"
+__version__ = "1.0.1+build.1"
 
 _ST_PLACE_NAME = (
     st.from_regex(r"[A-Za-z][A-Za-z0-9 ]{0,20}", fullmatch=True)

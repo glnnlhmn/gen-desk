@@ -47,7 +47,7 @@ if TYPE_CHECKING:
     from gda.db.session import DatabaseSessionManager
     from gda.entity.locations.collection import Locations
 
-__version__ = "1.0.0+build.52"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "build_jurisdiction_hierarchy",

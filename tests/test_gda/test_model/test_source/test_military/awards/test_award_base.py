@@ -34,7 +34,7 @@ from gda.model.source.military.awards import (
 )
 from gda.model.source.military.service import MilitaryBranch
 
-__version__ = "1.0.0+build.3"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================

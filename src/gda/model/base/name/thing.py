@@ -26,7 +26,7 @@ from gda.model.base.name._helpers import _clean_optional_part
 from gda.model.base.name.person import NameBase, _extract_comment_str, _extract_list_or_none
 from gda.util.text import clean_unique_strings
 
-__version__ = "1.0.0+build.2"
+__version__ = "1.0.1+build.1"
 
 __all__ = [
     "HistoricNameType",

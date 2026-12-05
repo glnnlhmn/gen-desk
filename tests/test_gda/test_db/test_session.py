@@ -30,7 +30,7 @@ from gda.db.exceptions import (
 )
 from gda.db.session import DatabaseSessionManager
 
-__version__ = "1.0.0+build.16"
+__version__ = "1.0.1+build.1"
 
 
 # ==============================================================================
