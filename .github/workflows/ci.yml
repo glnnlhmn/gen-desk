@@ -27,12 +27,12 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
 
-      - name: Install project and standalone dev tools
+      - name: Install build backend, project, and quality/test tools
         run: |
-          python -m pip install --upgrade pip
+          python -m pip install --upgrade pip setuptools wheel
           pip install --no-build-isolation --no-deps -e .
           pip install "gen-desk-tools @ git+https://github.com/glnnlhmn/gen-desk-tools.git@v1.1.0"
-          pip install ruff mypy pytest pytest-cov radon hypothesis
+          pip install pydantic ruff mypy pytest pytest-cov radon hypothesis
 
       - name: Check Ruff formatting
         run: ruff format --check src/ tests/
@@ -50,5 +50,4 @@ jobs:
             --cov-branch --cov-fail-under=95
 
       - name: Report Radon cyclomatic complexity baseline
-        if: always()
         run: radon cc src/gda src/system src/cli src/gen_desk -s -a -n C
