@@ -93,8 +93,8 @@ include = ["gda*", "gen_desk*", "cli*", "system*"]
 # ------------------------------------------------------------------------------
 [tool.pytest.ini_options]
 minversion = "8.0"
-# Route temporary test directories to local C:/temp/pytest_tmp to avoid Google Drive file-locking
-addopts = "-ra -q --basetemp=C:/temp/pytest_tmp --strict-markers --import-mode=importlib"
+# Route temporary test directories to local C:/gen_desk_local/gtemp/pytest_tmp to avoid Google Drive file-locking
+addopts = "-ra -q --basetemp=C:/gen_desk_local/gtemp/pytest_tmp --strict-markers --import-mode=importlib"
 testpaths = [
     "tests/test_gda",
     "tests/test_system",

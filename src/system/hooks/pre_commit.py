@@ -178,7 +178,7 @@ def run_targeted_tests(repo_root: Path, test_targets: list[str]) -> int:
         "-v",
         "-m",
         "smoke or unit",
-        "--basetemp=C:/temp/pytest_tmp",
+        "--basetemp=C:/gen_desk_local/gtemp/pytest_tmp",
     ]
     res = subprocess.run(cmd, cwd=str(repo_root))
     return res.returncode
