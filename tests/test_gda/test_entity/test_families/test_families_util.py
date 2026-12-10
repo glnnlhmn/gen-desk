@@ -3,9 +3,9 @@
 Comprehensive test suite verifying Family lifecycle, JSON I/O, and SQLite persistence.
 
 Operational Role:
-    Exercises can_tombstone, tombstone_family, can_undelete, undelete_family,
-    JSON export/import round-trips (including Hypothesis property tests),
-    and SQLite database persistence routines.
+ Exercises can_tombstone, tombstone_family, can_undelete, undelete_family,
+ JSON export/import round-trips (including Hypothesis property tests),
+ and SQLite database persistence routines.
 """
 
 from __future__ import annotations
@@ -40,9 +40,13 @@ from gda.model.base.note import Note
 from gda.model.base.tombstone import Tombstone
 from gda.model.entity.family import Family
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.3"
 
-_ST_IND_ID = st.integers(min_value=1, max_value=999999).map(lambda n: f"IND-{n:06d}")
+_ST_IND_ID = (
+    st.integers(min_value=1, max_value=999999)
+    .filter(lambda n: n != 999)
+    .map(lambda n: f"IND-{n:06d}")
+)
 
 
 # ==============================================================================

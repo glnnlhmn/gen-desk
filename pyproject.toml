@@ -1,7 +1,7 @@
 # Path: pyproject.toml
 # ==============================================================================
 # Genealogy Digital Archive (GDA) - Project Configuration
-# Governs PEP 517/621 builds, runtime toolchains, test harnesses, and environments.
+# Governs PEP 517/621 builds, runtime dependencies, test harnesses, and linters.
 # Canonical Workspace Root: G:/My Drive/genealogy-workspace
 # ==============================================================================
 
@@ -43,14 +43,9 @@ dependencies = [
 # ------------------------------------------------------------------------------
 
 # --- 3.1 Console Script Entrypoints ---
+# Legacy gen-desk-tools entrypoints (gdrm, gdb, gd-metrics, gd-gaps, gd-struct, gsi)
+# are removed here and provided by the standalone gen-desk-tools package.
 [project.scripts]
-# Uncomment each GDT entrypoint as its package migration completes:
-gdrm = "gen_desk_tools.readme_gen.cli:main"
-gdb = "gen_desk_tools.backup_mgr.cli:main"
-gd-metrics = "gen_desk_tools.metrics.cli:main"
-gd-gaps = "gen_desk_tools.coverage_gaps.cli:main"
-gd-struct = "gen_desk_tools.structure.cli:main"
-gsi = "gen_desk_tools.script_importer.cli:main"  # Migrate last
 
 # --- 3.2 Optional & Development Dependency Groups ---
 [project.optional-dependencies]
@@ -90,7 +85,7 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["gda*", "gen_desk_tools*", "gen_desk*", "cli*", "system*"]
+include = ["gda*", "gen_desk*", "cli*", "system*"]
 
 # ------------------------------------------------------------------------------
 # 5. PYTEST HARNESS & TEST RUNNER SETTINGS
@@ -101,8 +96,8 @@ minversion = "8.0"
 addopts = "-ra -q --basetemp=C:/temp/pytest_tmp --strict-markers --import-mode=importlib"
 testpaths = [
     "tests/test_gda",
-    "tests/test_gen_desk_tools",
     "tests/test_system",
+    "tests/test_cli",
 ]
 pythonpath = ["src"]
 markers = [
@@ -167,7 +162,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["gda", "gen_desk_tools", "gen_desk", "cli", "system"]
+known-first-party = ["gda", "gen_desk", "cli", "system"]
 
 [tool.ruff.lint.mccabe]
 # Set the maximum acceptable cyclomatic complexity (Radon CC target: average Grade A)
@@ -254,43 +249,3 @@ engine = "sqlite"
 db_name = "gda_prod.db"
 db_path = "data/db/gda_prod.db"
 timeout_seconds = 30.0
-
-# ------------------------------------------------------------------------------
-# 11. GENDESK TOOLS (GDT) CONFIGURATION
-# ------------------------------------------------------------------------------
-
-# --- 11.1 Workspace Directory Defaults ---
-[tool.gen_desk_tools.workspace]
-root = "."
-download_dir = "download"
-archive_dir = "archive"
-logs_dir = "logs"
-reports_dir = "reports"
-gtemp_dir = "gtemp"
-
-# --- 11.2 Protected Domains & Backup Routing ---
-[tool.gen_desk_tools.code_domains]
-protected_domains = ["src", "tests", "schemas", "data/setup"]
-
-[tool.gen_desk_tools.backup_routing]
-"src/gda" = "backups_gda"
-"tests/test_gda" = "backups_gda"
-"src/gen_desk_tools" = "backups_gen_desk_tools"
-"tests/test_gen_desk_tools" = "backups_gen_desk_tools"
-"src/gen_desk" = "backups_gen_desk"
-"tests/test_gen_desk" = "backups_gen_desk"
-"src/cli" = "backups_cli"
-"tests/test_cli" = "backups_cli"
-"src/system" = "backups_system"
-"tests/test_system" = "backups_system"
-"schemas" = "backups_schemas"
-"data/setup" = "backups_data_setup"
-"default" = "backups_gen_desk_tools"
-
-# --- 11.3 Logging & Retention Defaults ---
-[tool.gen_desk_tools.logging]
-log_level = "INFO"
-
-[tool.gen_desk_tools.retention]
-max_versions = 5
-max_age_days = 90
