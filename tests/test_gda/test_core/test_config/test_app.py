@@ -3,9 +3,9 @@
 Smoke, unit, regression, integration, and integrity tests for gda.core.config.app.
 
 Operational Role:
-    Verifies the public `gda.core.config` export surface, `AppConfig` path
-    derivation, multi-tier precedence (TOML -> env overlay -> env vars ->
-    overrides), directory provisioning, error wrapping, and immutability.
+ Verifies the public `gda.core.config` export surface, `AppConfig` path
+ derivation, multi-tier precedence (TOML -> env overlay -> env vars ->
+ overrides), directory provisioning, error wrapping, and immutability.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import gda.core.config as cfg_mod
 from gda.core.config import AppConfig
 from gda.core.errors import ConfigParseError, ConfigValidationError
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 
 # ==============================================================================
@@ -349,12 +349,12 @@ def test_app_config_for_environment_from_pyproject(tmp_path: Path) -> None:
 
 
 @pytest.mark.integration
-def test_app_config_discovers_gda_config_pyproject_and_env_path(
+def test_app_config_discovers_gen_desk_config_pyproject_and_env_path(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Verify automatic discovery of gda_config.toml, pyproject.toml, and GDA_CONFIG_PATH."""
-    dedicated = tmp_path / "gda_config.toml"
+    """Verify automatic discovery of gen_desk_config.toml, pyproject.toml, and GDA_CONFIG_PATH."""
+    dedicated = tmp_path / "gen_desk_config.toml"
     dedicated.write_text('app_name = "Dedicated TOML"\n', encoding="utf-8")
     assert AppConfig.load(root_path=tmp_path).app_name == "Dedicated TOML"
     dedicated.unlink()

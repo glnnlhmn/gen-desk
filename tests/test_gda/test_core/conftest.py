@@ -3,10 +3,10 @@
 Shared pytest fixtures and synthetic baselines for gda.core test suites.
 
 Operational Role:
-    Provides centralized, in-memory fixture factories and synthetic entities
-    organized by core subsystem: configuration file factory (config.py),
-    logging and error payloads (logging.py, errors.py), and runtime
-    introspection entities (introspectable.py).
+ Provides centralized, in-memory fixture factories and synthetic entities
+ organized by core subsystem: configuration file factory (config.py),
+ logging and error payloads (logging.py, errors.py), and runtime
+ introspection entities (introspectable.py).
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from gda.core.errors import GenealogyDeskError
 from gda.core.introspectable import IntrospectableMixin
 from gda.core.logging import GDALogger
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "EmptyEntity",
@@ -53,7 +53,7 @@ __all__ = [
 def make_toml_file(tmp_path: Path) -> Callable[[str, str], Path]:
     """Return a factory that writes UTF-8 TOML text into tmp_path and returns its Path."""
 
-    def _write(content: str, filename: str = "gda_config.toml") -> Path:
+    def _write(content: str, filename: str = "gen_desk_config.toml") -> Path:
         target = tmp_path / filename
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(content, encoding="utf-8")
