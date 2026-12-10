@@ -3,10 +3,10 @@
 Smoke, unit, regression, and integration test suite for gda.io.atomic.
 
 Operational Role:
-    Verifies same-directory atomic staging, parent directory auto-creation,
-    buffer flushing with os.fsync(), Windows lock retry mechanics, fail-fast
-    EXDEV handling (RARE-09), mode/retry validation, newline control, and
-    text/bytes/stream convenience helpers with 100% statement and branch coverage.
+ Verifies same-directory atomic staging, parent directory auto-creation,
+ buffer flushing with os.fsync(), Windows lock retry mechanics, fail-fast
+ EXDEV handling (RARE-09), mode/retry validation, newline control, and
+ text/bytes/stream convenience helpers with 100% statement and branch coverage.
 """
 
 from __future__ import annotations
@@ -27,7 +27,13 @@ from gda.io.atomic import (
 )
 from gda.io.errors import AtomicWriteError, DirectoryCreationError, FileLockError
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
+
+
+class _SharingViolationOSError(OSError):
+    """Test OSError subclass carrying a Windows sharing-violation code."""
+
+    winerror: int = 32
 
 
 # ==============================================================================
@@ -132,10 +138,8 @@ def test_replace_with_retry_recovers_after_transient_permission_and_winerror(
         if attempts == 1:
             raise PermissionError("Access denied")
         if attempts == 2:
-            # Simulate Windows sharing violation (winerror=32) on non-PermissionError OSError
-            err = OSError("Sharing violation")
-            err.winerror = 32
-            raise err
+            # Simulate Windows sharing violation (winerror=32) on non-PermissionError OSError.
+            raise _SharingViolationOSError("Sharing violation")
         Path(d).write_text(Path(s).read_text(encoding="utf-8"), encoding="utf-8")
         Path(s).unlink()
 
