@@ -1,11 +1,11 @@
 <!--Path: src/gda/entity/sites/README.md-->
-# Physical Site Collection Manager & Spatial Lookup Index (src/gda/entity/sites)
+# Package Documentation (src/gda/entity/sites)
 
 ## Architectural Role
-Authoritative in-memory collection, governing LocationID and SiteType bucket indexing, multi-entity alias lookup, graveyard lifecycle, and persistence gateway for physical Site entities.
+Authoritative physical site entity management subpackage.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_entity/test_sites/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -22,5 +22,5 @@ Authoritative in-memory collection, governing LocationID and SiteType bucket ind
 Exports: `SiteError`, `SiteNotFoundError`, `SiteValidationError`, `Sites`, `can_tombstone`, `can_undelete`, `export_file`, `import_file`, `load_from_db`, `save_to_db`, `tombstone_site`, `undelete_site`, `valid_collection_all`, `valid_collection_indexes`, `valid_collection_locations`, `valid_collection_tombstones`, `valid_site`, `valid_site_address`, `valid_urn`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: bafd04969ea8c233 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: c60a004e4ebd6674 -->

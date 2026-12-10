@@ -1,11 +1,11 @@
 <!--Path: src/gda/model/source/military/README.md-->
-# Military Source Records Suite (src/gda/model/source/military)
+# Package Documentation (src/gda/model/source/military)
 
 ## Architectural Role
-Evidentiary military source record models encompassing conscription, active service, pensions, bounty land, casualties, burials, and valor awards.
+Authoritative military service, draft, pension, casualty, and awards domain models.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_military/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -26,5 +26,5 @@ Evidentiary military source record models encompassing conscription, active serv
 Exports: `AwardScope`, `BountyLandAct`, `BountyLandWarrantRecord`, `CasualtyCategory`, `CivilWarConscriptionAllegiance`, `CivilWarDraftRecord`, `CivilWarEnrollmentClass`, `ColonialMilitiaClass`, `ColonialMilitiaRecord`, `ColonialWarPeriod`, `CombatCasualtyRecord`, `DraftCardTier`, `EnlistmentMusterRecord`, `IntermentCemeteryType`, `MilitaryAwardRecord`, `MilitaryAwardTier`, `MilitaryBranch`, `MilitaryBurialRecord`, `MilitaryCasualtyRecord`, `MilitaryDraftRecord`, `MilitaryPensionRecord`, `MilitaryServiceRecord`, `ModernDraftEra`, `ModernSelectiveServiceRecord`, `MusterRollType`, `PensionClaimantRole`, `PensionPaymentAuthority`, `PensionVeteranClaimRecord`, `PensionWidowDependentRecord`, `PowCampType`, `PrisonerOfWarRecord`, `SeparationCharacter`, `SeparationDischargeRecord`, `SeparationFormType`, `ServiceComponent`, `SssClassification`, `WwiCitizenshipStatus`, `WwiDraftCardRecord`, `WwiPhysicalDescription`, `WwiiDraftCardRecord`, `WwiiDraftWave`, `WwiiPhysicalMetrics`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 1e582a81e69d5181 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: cb21211263c886d3 -->

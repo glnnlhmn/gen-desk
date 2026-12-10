@@ -1,11 +1,11 @@
 <!--Path: src/gda/model/README.md-->
-# Authoritative Domain Model Suite (src/gda/model)
+# Package Documentation (src/gda/model)
 
 ## Architectural Role
-Five-pillar structural data model hierarchy uniting atomic primitives (atom), composite base structures (base), canonical graph entities (entity), documentary source records (source), and derived cross-reference edges (xref).
+Authoritative five-pillar domain model suite for the Genealogy Digital Archive.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -20,5 +20,5 @@ Five-pillar structural data model hierarchy uniting atomic primitives (atom), co
 Exports: `atom`, `base`, `entity`, `source`, `xref`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: c845ff96259fac49 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: fa105266dc5ec26b -->

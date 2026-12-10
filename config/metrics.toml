@@ -1,0 +1,79 @@
+# Path: config/metrics.toml
+# ==============================================================================
+# GenDesk & GDA Telemetry Configuration (gd-metrics)
+# Defines subsystem scopes, quality gates, and telemetry batch mappings.
+# ==============================================================================
+
+[telemetry]
+default_scopes = ["gda", "system", "cli"]
+sync_sheets_by_default = false
+write_local_report = true
+
+[gates.coverage]
+gda = 95.0
+system = 100.0
+cli = 100.0
+gen_desk = 85.0
+
+[[batches]]
+id = "GDA-Core"
+scope = "gda"
+tier = "Tier 0"
+paths = ["src/gda/core"]
+test_paths = ["tests/test_gda/test_core"]
+
+[[batches]]
+id = "GDA-Enums-Types"
+scope = "gda"
+tier = "Tier 1"
+paths = ["src/gda/enums", "src/gda/types"]
+test_paths = ["tests/test_gda/test_enums", "tests/test_gda/test_types"]
+
+[[batches]]
+id = "GDA-IO"
+scope = "gda"
+tier = "Tier 2"
+paths = ["src/gda/io"]
+test_paths = ["tests/test_gda/test_io"]
+
+[[batches]]
+id = "GDA-DB"
+scope = "gda"
+tier = "Tier 2"
+paths = ["src/gda/db"]
+test_paths = ["tests/test_gda/test_db"]
+
+[[batches]]
+id = "GDA-Model"
+scope = "gda"
+tier = "Tier 3"
+paths = ["src/gda/model"]
+test_paths = ["tests/test_gda/test_model"]
+
+[[batches]]
+id = "GDA-Entity"
+scope = "gda"
+tier = "Tier 4"
+paths = ["src/gda/entity"]
+test_paths = ["tests/test_gda/test_entity"]
+
+[[batches]]
+id = "System-Plumbing"
+scope = "system"
+tier = "System"
+paths = ["src/system"]
+test_paths = ["tests/test_system"]
+
+[[batches]]
+id = "CLI-Orchestrators"
+scope = "cli"
+tier = "CLI"
+paths = ["src/cli"]
+test_paths = ["tests/test_cli"]
+
+[[batches]]
+id = "GenDesk-UI"
+scope = "gen_desk"
+tier = "UI"
+paths = ["src/gen_desk"]
+test_paths = ["tests/test_gen_desk"]

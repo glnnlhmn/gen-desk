@@ -1,11 +1,11 @@
 <!--Path: src/gda/entity/organizations/README.md-->
-# Voluntary & Institutional Organization Collection Manager (src/gda/entity/organizations)
+# Package Documentation (src/gda/entity/organizations)
 
 ## Architectural Role
-Authoritative in-memory collection supporting standalone local chapters and parent/child hierarchies, multi-entity alias indexing, atomic child-reparenting retirement, and persistence gateway for Organization entities.
+Authoritative voluntary association and institutional organization entity management subpackage.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_entity/test_organizations/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -22,5 +22,5 @@ Authoritative in-memory collection supporting standalone local chapters and pare
 Exports: `OrganizationError`, `OrganizationHierarchyError`, `OrganizationNotFoundError`, `OrganizationValidationError`, `Organizations`, `can_tombstone`, `can_undelete`, `export_file`, `import_file`, `load_from_db`, `save_to_db`, `tombstone_organization`, `undelete_organization`, `valid_collection_all`, `valid_collection_hierarchy`, `valid_collection_indexes`, `valid_collection_references`, `valid_collection_tombstones`, `valid_organization`, `valid_urn`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: e3da95de53d188e0 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 55255da8f26e3d71 -->

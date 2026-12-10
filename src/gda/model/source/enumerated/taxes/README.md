@@ -1,12 +1,12 @@
 <!--Path: src/gda/model/source/enumerated/taxes/README.md-->
-# Tax Assessment & Septennial Rolls (src/gda/model/source/enumerated/taxes)
+# Package Documentation (src/gda/model/source/enumerated/taxes)
 
 ## Architectural Role
-Real and personal property tax assessment rolls, poll tax lists, and Pennsylvania Septennial Census enumerations.
+Historical tax assessment rolls, septennial censuses, and freemen/exoneration lists.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
-- **Verification Suite:** `tests/test_gda/test_model/test_source/test_enumerated/taxes/`
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
+- **Verification Suite:** `tests/test_gda/test_model/test_source/test_enumerated/test_taxes/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
@@ -20,5 +20,5 @@ Real and personal property tax assessment rolls, poll tax lists, and Pennsylvani
 Exports: `AssessedProperty`, `SeptennialCensusRecord`, `TaxAssessmentRecord`, `TaxpayerClassification`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 441d2d97bd888ab0 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 5f9eb8bf12759611 -->

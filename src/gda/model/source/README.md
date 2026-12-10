@@ -1,11 +1,11 @@
 <!--Path: src/gda/model/source/README.md-->
-# Archival Documentary Source Record Suite (src/gda/model/source)
+# Package Documentation (src/gda/model/source)
 
 ## Architectural Role
-Unified Tier-3 documentary SourceRecord and EnumeratedRollRecord suite spanning all 12 historical and evidentiary domains.
+Archival documentary source record models across all historical domains.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -27,5 +27,5 @@ Unified Tier-3 documentary SourceRecord and EnumeratedRollRecord suite spanning 
 Exports: `AcademicCredentialRecord`, `AgriculturalScheduleEntry`, `AgriculturalScheduleRecord`, `AssessedProperty`, `BaptismRecord`, `BibleRegisterEntry`, `BirthRecord`, `BountyLandWarrantRecord`, `CemeteryMarkerRecord`, `CemeteryPlotEntry`, `CemeteryRegistryRecord`, `CensusLineEntry`, `CensusScheduleRecord`, `CivilWarDraftRecord`, `ColonialMilitiaRecord`, `CombatCasualtyRecord`, `DeathRecord`, `DeedParty`, `DirectoryEntry`, `DirectoryRollRecord`, `DivorceRecord`, `EnlistmentMusterRecord`, `EnumeratedRollRecord`, `EstateInventoryRecord`, `FamilyBibleRecord`, `HouseholdTallyEntry`, `ImmigrationManifestRecord`, `InventoryLineItem`, `LandDeedRecord`, `LandGrantRecord`, `LandParcel`, `ManifestPassenger`, `ManufacturingScheduleEntry`, `ManufacturingScheduleRecord`, `MarkerInterment`, `MarriageRecord`, `MilitaryAwardRecord`, `MilitaryBurialRecord`, `MilitaryCasualtyRecord`, `MilitaryDraftRecord`, `MilitaryPensionRecord`, `MilitaryServiceRecord`, `ModernSelectiveServiceRecord`, `MortalityScheduleEntry`, `MortalityScheduleRecord`, `NarrativeManuscriptRecord`, `NaturalizationRecord`, `NaturalizationWitness`, `NewspaperClipRecord`, `OrganizationMembershipRecord`, `OrganizationRosterEntry`, `OrganizationRosterRecord`, `OtherMiscellaneousRecord`, `PensionVeteranClaimRecord`, `PensionWidowDependentRecord`, `PeriodicalArticleRecord`, `Population1850_1870Entry`, `Population1880Entry`, `Population1900_1910Entry`, `Population1920Entry`, `Population1930Entry`, `Population1940Entry`, `Population1950Entry`, `PopulationLineEntry`, `PopulationSchedule1790_1840`, `PopulationSchedule1850_1870`, `PopulationSchedule1880`, `PopulationSchedule1900_1910`, `PopulationSchedule1920`, `PopulationSchedule1930`, `PopulationSchedule1940`, `PopulationSchedule1950`, `PopulationScheduleRecord`, `PrisonerOfWarRecord`, `ProbateLedgerEntry`, `ProbateRecord`, `Publication`, `PublicationEntry`, `RegistryInterment`, `SeparationDischargeRecord`, `SeptennialCensusRecord`, `SlaveScheduleEntry`, `SlaveScheduleRecord`, `TaxAssessmentRecord`, `Veterans1890Entry`, `Veterans1890ScheduleRecord`, `WillBequest`, `WwiDraftCardRecord`, `WwiPhysicalDescription`, `WwiiDraftCardRecord`, `WwiiPhysicalMetrics`, `cemetery`, `education`, `enumerated`, `immigration`, `land`, `manuscripts`, `military`, `orgs`, `other`, `probate`, `publications`, `vital`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: eb20af6ce578b3cc -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: cd7a6137f79aebaf -->

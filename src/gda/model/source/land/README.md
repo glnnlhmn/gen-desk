@@ -1,11 +1,11 @@
 <!--Path: src/gda/model/source/land/README.md-->
-# Land Deeds, Conveyances & Sovereign Grants (src/gda/model/source/land)
+# Package Documentation (src/gda/model/source/land)
 
 ## Architectural Role
-Real property deeds, grantor/grantee conveyances, metes-and-bounds / PLSS parcel descriptions, and sovereign land patents.
+Historical land deeds, conveyances, mortgages, patents, warrants, and survey models.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_land/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -20,5 +20,5 @@ Real property deeds, grantor/grantee conveyances, metes-and-bounds / PLSS parcel
 Exports: `DeedParty`, `LandDeedRecord`, `LandGrantRecord`, `LandParcel`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 2d26be141fa5ccd8 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 7d6046112e2dcb34 -->

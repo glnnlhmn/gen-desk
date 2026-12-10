@@ -1,12 +1,12 @@
 <!--Path: src/gda/model/source/military/casualty/README.md-->
-# Military Casualties, POW & Burials (src/gda/model/source/military/casualty)
+# Package Documentation (src/gda/model/source/military/casualty)
 
 ## Architectural Role
-Battlefield casualty reports, combat injury logs, prisoner-of-war internment records, and national cemetery military burials.
+Military casualty reports, combat actions, prisoner of war records, and burials.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
-- **Verification Suite:** `tests/test_gda/test_model/test_source/test_military/casualty/`
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
+- **Verification Suite:** `tests/test_gda/test_model/test_source/test_military/test_casualty/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
@@ -22,5 +22,5 @@ Battlefield casualty reports, combat injury logs, prisoner-of-war internment rec
 Exports: `CasualtyCategory`, `CombatCasualtyRecord`, `IntermentCemeteryType`, `MilitaryBurialRecord`, `MilitaryCasualtyRecord`, `PowCampType`, `PrisonerOfWarRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 2c155a12d93d583e -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: bb458b61b1548e27 -->

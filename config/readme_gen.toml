@@ -1,0 +1,534 @@
+# Path: G:/My Drive/genealogy-workspace/config/readme_gen.toml
+# Auto-synced by gen_desk_tools.readme_gen (gd-readme --sync-manifest).
+
+[[packages]]
+path = "src/cli/commands"
+title = "Package Documentation (src/cli/commands)"
+role = "Operational CLI command suite for Genealogy Digital Archive pipelines."
+test_path = "tests/test_cli/test_commands"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/cli/formatters"
+title = "Package Documentation (src/cli/formatters)"
+role = "Architectural subsystem package."
+test_path = "tests/test_cli/test_formatters"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/core"
+title = "Package Documentation (src/gda/core)"
+role = "Core infrastructure, configuration, error contracts, and runtime introspection."
+test_path = "tests/test_gda/test_core"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/core/config"
+title = "Package Documentation (src/gda/core/config)"
+role = "Public configuration interface for GDA Core components."
+test_path = "tests/test_gda/test_core/test_config"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/core/constants"
+title = "Package Documentation (src/gda/core/constants)"
+role = "Public facade for centralized GDA domain, military, and census constants."
+test_path = "tests/test_gda/test_core/test_constants"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/core/enums"
+title = "Package Documentation (src/gda/core/enums)"
+role = "Authoritative categorical and domain enumerations package for GDA Core."
+test_path = "tests/test_gda/test_core/test_enums"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/db"
+title = "Package Documentation (src/gda/db)"
+role = "Database persistence, schema migration, and entity mapping facade for GDA."
+test_path = "tests/test_gda/test_db"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/db/mapper"
+title = "Package Documentation (src/gda/db/mapper)"
+role = "Public facade and registry for GDA bidirectional SQLite row mappers."
+test_path = "tests/test_gda/test_db/test_mapper"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/db/schema"
+title = "Package Documentation (src/gda/db/schema)"
+role = "Schema management facade for GDA persistence layer."
+test_path = "tests/test_gda/test_db/test_schema"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/db/schema/migrations"
+title = "Package Documentation (src/gda/db/schema/migrations)"
+role = "Migration registry and automated script discovery for GDA DB schema."
+test_path = "tests/test_gda/test_db/test_schema/test_migrations"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/engine"
+title = "Package Documentation (src/gda/engine)"
+role = "Kinship graph analysis, plausibility engines, and relationship resolvers."
+test_path = "tests/test_gda/test_engine"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/engine/kinship"
+title = "Package Documentation (src/gda/engine/kinship)"
+role = "Kinship graph traversal, reciprocal calculations, and common ancestor discovery."
+test_path = "tests/test_gda/test_engine/test_kinship"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/engine/plausibility"
+title = "Package Documentation (src/gda/engine/plausibility)"
+role = "Biological plausibility boundary audits and chronological validation rules."
+test_path = "tests/test_gda/test_engine/test_plausibility"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/entity"
+title = "Package Documentation (src/gda/entity)"
+role = "Domain entity collection managers, validation services, and persistence gateways."
+test_path = "tests/test_gda/test_entity"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/entity/facts"
+title = "Package Documentation (src/gda/entity/facts)"
+role = "Authoritative evidentiary fact entity management subpackage."
+test_path = "tests/test_gda/test_entity/test_facts"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/entity/families"
+title = "Package Documentation (src/gda/entity/families)"
+role = "Authoritative domestic family unit entity management subpackage."
+test_path = "tests/test_gda/test_entity/test_families"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/entity/individuals"
+title = "Package Documentation (src/gda/entity/individuals)"
+role = "Authoritative individual persona entity management subpackage."
+test_path = "tests/test_gda/test_entity/test_individuals"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/entity/locations"
+title = "Package Documentation (src/gda/entity/locations)"
+role = "Authoritative jurisdiction and location entity management subpackage."
+test_path = "tests/test_gda/test_entity/test_locations"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/entity/organizations"
+title = "Package Documentation (src/gda/entity/organizations)"
+role = "Authoritative voluntary association and institutional organization entity management subpackage."
+test_path = "tests/test_gda/test_entity/test_organizations"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/entity/sites"
+title = "Package Documentation (src/gda/entity/sites)"
+role = "Authoritative physical site entity management subpackage."
+test_path = "tests/test_gda/test_entity/test_sites"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/io"
+title = "Package Documentation (src/gda/io)"
+role = "Genealogy Digital Archive I/O and persistence infrastructure."
+test_path = "tests/test_gda/test_io"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/manager"
+title = "Package Documentation (src/gda/manager)"
+role = "Domain governance, reference resolution, and controlled vocabulary management."
+test_path = "tests/test_gda/test_manager"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/manager/referencer"
+title = "Package Documentation (src/gda/manager/referencer)"
+role = "Canonical URN minting, URI resolution, and colloquial geographic mapping."
+test_path = "tests/test_gda/test_manager/test_referencer"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/manager/vocab"
+title = "Package Documentation (src/gda/manager/vocab)"
+role = "Controlled vocabulary token governance, taxonomy indexing, and drift detection."
+test_path = "tests/test_gda/test_manager/test_vocab"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model"
+title = "Package Documentation (src/gda/model)"
+role = "Authoritative five-pillar domain model suite for the Genealogy Digital Archive."
+test_path = "tests/test_gda/test_model"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/atom"
+title = "Package Documentation (src/gda/model/atom)"
+role = "Atomic identification, temporal, metric, and spatial primitives package."
+test_path = "tests/test_gda/test_model/test_atom"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/base"
+title = "Package Documentation (src/gda/model/base)"
+role = "Foundational composite value objects, entity envelopes, and lifecycle mixins."
+test_path = "tests/test_gda/test_model/test_base"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/base/name"
+title = "Package Documentation (src/gda/model/base/name)"
+role = "Onomastic domain composites for personal names and historical entity appellations."
+test_path = "tests/test_gda/test_model/test_base/test_name"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/base/source"
+title = "Package Documentation (src/gda/model/base/source)"
+role = "Foundational documentary source citations, metadata headers, and base record models."
+test_path = "tests/test_gda/test_model/test_base/test_source"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/entity"
+title = "Package Documentation (src/gda/model/entity)"
+role = "Authoritative domain entity dataclass definitions extending BaseEntity."
+test_path = "tests/test_gda/test_model/test_entity"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source"
+title = "Package Documentation (src/gda/model/source)"
+role = "Archival documentary source record models across all historical domains."
+test_path = "tests/test_gda/test_model/test_source"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/cemetery"
+title = "Package Documentation (src/gda/model/source/cemetery)"
+role = "Cemetery marker, monument, plot ledger, and grave survey domain models."
+test_path = "tests/test_gda/test_model/test_source/test_cemetery"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/education"
+title = "Package Documentation (src/gda/model/source/education)"
+role = "Historical diplomas, graduation certificates, yearbooks, and educational credentials."
+test_path = "tests/test_gda/test_model/test_source/test_education"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/enumerated"
+title = "Package Documentation (src/gda/model/source/enumerated)"
+role = "Enumerated and tabulated archival source records (census, tax, and directory schedules)."
+test_path = "tests/test_gda/test_model/test_source/test_enumerated"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/enumerated/census"
+title = "Package Documentation (src/gda/model/source/enumerated/census)"
+role = "Federal, state, and special census schedule source models."
+test_path = "tests/test_gda/test_model/test_source/test_enumerated/test_census"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/enumerated/census/population"
+title = "Package Documentation (src/gda/model/source/enumerated/census/population)"
+role = "Decennial U.S. Federal Population Schedule models across historical eras (1790-1950)."
+test_path = "tests/test_gda/test_model/test_source/test_enumerated/test_census/test_population"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/enumerated/census/supplemental"
+title = "Package Documentation (src/gda/model/source/enumerated/census/supplemental)"
+role = "Non-population federal census schedule models (mortality, agricultural, manufacturing, slave, veterans)."
+test_path = "tests/test_gda/test_model/test_source/test_enumerated/test_census/test_supplemental"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/enumerated/directories"
+title = "Package Documentation (src/gda/model/source/enumerated/directories)"
+role = "City, business, farmers', and civic/voter directory enumeration records."
+test_path = "tests/test_gda/test_model/test_source/test_enumerated/test_directories"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/enumerated/taxes"
+title = "Package Documentation (src/gda/model/source/enumerated/taxes)"
+role = "Historical tax assessment rolls, septennial censuses, and freemen/exoneration lists."
+test_path = "tests/test_gda/test_model/test_source/test_enumerated/test_taxes"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/immigration"
+title = "Package Documentation (src/gda/model/source/immigration)"
+role = "Historical ship passenger arrival manifests, border crossings, and naturalization models."
+test_path = "tests/test_gda/test_model/test_source/test_immigration"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/land"
+title = "Package Documentation (src/gda/model/source/land)"
+role = "Historical land deeds, conveyances, mortgages, patents, warrants, and survey models."
+test_path = "tests/test_gda/test_model/test_source/test_land"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/manuscripts"
+title = "Package Documentation (src/gda/model/source/manuscripts)"
+role = "Family Bible vital registers, manuscript collections, correspondence, diaries, and narratives."
+test_path = "tests/test_gda/test_model/test_source/test_manuscripts"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/military"
+title = "Package Documentation (src/gda/model/source/military)"
+role = "Authoritative military service, draft, pension, casualty, and awards domain models."
+test_path = "tests/test_gda/test_model/test_source/test_military"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/military/awards"
+title = "Package Documentation (src/gda/model/source/military/awards)"
+role = "Military awards, valor decorations, unit citations, and campaign medals."
+test_path = "tests/test_gda/test_model/test_source/test_military/test_awards"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/military/casualty"
+title = "Package Documentation (src/gda/model/source/military/casualty)"
+role = "Military casualty reports, combat actions, prisoner of war records, and burials."
+test_path = "tests/test_gda/test_model/test_source/test_military/test_casualty"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/military/draft"
+title = "Package Documentation (src/gda/model/source/military/draft)"
+role = "Military draft registration, militia enrollment, and selective service records."
+test_path = "tests/test_gda/test_model/test_source/test_military/test_draft"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/military/pension"
+title = "Package Documentation (src/gda/model/source/military/pension)"
+role = "Military pension applications, invalid disability claims, widow/dependent files,"
+test_path = "tests/test_gda/test_model/test_source/test_military/test_pension"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/military/service"
+title = "Package Documentation (src/gda/model/source/military/service)"
+role = "Military service, enlistment, muster-in/out, CMSR, and discharge separation records."
+test_path = "tests/test_gda/test_model/test_source/test_military/test_service"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/orgs"
+title = "Package Documentation (src/gda/model/source/orgs)"
+role = "Organizational affiliation and enumerated membership roster source records."
+test_path = "tests/test_gda/test_model/test_source/test_orgs"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/other"
+title = "Package Documentation (src/gda/model/source/other)"
+role = "Flexible catch-all models for miscellaneous historical records, ephemera, and untyped items."
+test_path = "tests/test_gda/test_model/test_source/test_other"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/probate"
+title = "Package Documentation (src/gda/model/source/probate)"
+role = "Last wills and testaments, codicils, estate inventories, and probate accounting models."
+test_path = "tests/test_gda/test_model/test_source/test_probate"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/publications"
+title = "Package Documentation (src/gda/model/source/publications)"
+role = "Serial publications, newspaper clippings, periodicals, and published history models."
+test_path = "tests/test_gda/test_model/test_source/test_publications"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/source/vital"
+title = "Package Documentation (src/gda/model/source/vital)"
+role = "Vital and sacramental event record definitions."
+test_path = "tests/test_gda/test_model/test_source/test_vital"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/model/xref"
+title = "Package Documentation (src/gda/model/xref)"
+role = "Cross-reference bridge and derived index models for the GDA domain layer."
+test_path = "tests/test_gda/test_model/test_xref"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/repository"
+title = "Package Documentation (src/gda/repository)"
+role = "Unified persistence, query, and in-memory collection layer for GDA."
+test_path = "tests/test_gda/test_repository"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/repository/cemetery"
+title = "Package Documentation (src/gda/repository/cemetery)"
+role = "SQLite repositories and in-memory collections for Cemetery archival source records."
+test_path = "tests/test_gda/test_repository/test_cemetery"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/repository/education"
+title = "Package Documentation (src/gda/repository/education)"
+role = "SQLite repository and in-memory collection for Education archival source records."
+test_path = "tests/test_gda/test_repository/test_education"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/repository/entity"
+title = "Package Documentation (src/gda/repository/entity)"
+role = "SQLite repositories for the 6 core GDA entities (Location, Site, Organization,"
+test_path = "tests/test_gda/test_repository/test_entity"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/repository/enumerated"
+title = "Package Documentation (src/gda/repository/enumerated)"
+role = "SQLite repositories and in-memory collections for Enumerated archival source records."
+test_path = "tests/test_gda/test_repository/test_enumerated"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/repository/immigration"
+title = "Package Documentation (src/gda/repository/immigration)"
+role = "SQLite repositories and in-memory collections for Immigration archival source records."
+test_path = "tests/test_gda/test_repository/test_immigration"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/repository/land"
+title = "Package Documentation (src/gda/repository/land)"
+role = "SQLite repositories and in-memory collections for Land archival source records."
+test_path = "tests/test_gda/test_repository/test_land"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/repository/manuscripts"
+title = "Package Documentation (src/gda/repository/manuscripts)"
+role = "SQLite repositories and in-memory collections for Manuscripts archival sources."
+test_path = "tests/test_gda/test_repository/test_manuscripts"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/repository/military"
+title = "Package Documentation (src/gda/repository/military)"
+role = "SQLite repositories and in-memory collections for Military archival source records."
+test_path = "tests/test_gda/test_repository/test_military"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/repository/orgs"
+title = "Package Documentation (src/gda/repository/orgs)"
+role = "SQLite repositories and in-memory collections for Organization archival sources."
+test_path = "tests/test_gda/test_repository/test_orgs"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/repository/other"
+title = "Package Documentation (src/gda/repository/other)"
+role = "SQLite repository and in-memory collection for Other Miscellaneous archival sources."
+test_path = "tests/test_gda/test_repository/test_other"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/repository/probate"
+title = "Package Documentation (src/gda/repository/probate)"
+role = "SQLite repositories and in-memory collections for Probate archival source records."
+test_path = "tests/test_gda/test_repository/test_probate"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/repository/publications"
+title = "Package Documentation (src/gda/repository/publications)"
+role = "SQLite repositories and in-memory collections for Publications archival source records."
+test_path = "tests/test_gda/test_repository/test_publications"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/repository/vital"
+title = "Package Documentation (src/gda/repository/vital)"
+role = "SQLite repositories and in-memory collections for Vital archival source records."
+test_path = "tests/test_gda/test_repository/test_vital"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/repository/xref"
+title = "Package Documentation (src/gda/repository/xref)"
+role = "SQLite repositories and in-memory collections for Cross-Reference (gda.model.xref)"
+test_path = "tests/test_gda/test_repository/test_xref"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/util"
+title = "Package Documentation (src/gda/util)"
+role = "Public utility facade for the GDA domain framework."
+test_path = "tests/test_gda/test_util"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gda/util/id"
+title = "Package Documentation (src/gda/util/id)"
+role = "Identifier mechanics package for SmartID (smart) and UUIDv4 (source) primitives."
+test_path = "tests/test_gda/test_util/test_id"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gen_desk/assets"
+title = "Package Documentation (src/gen_desk/assets)"
+role = "Architectural subsystem package."
+test_path = "tests/test_gen_desk/test_assets"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gen_desk/controllers"
+title = "Package Documentation (src/gen_desk/controllers)"
+role = "Architectural subsystem package."
+test_path = "tests/test_gen_desk/test_controllers"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gen_desk/state"
+title = "Package Documentation (src/gen_desk/state)"
+role = "Architectural subsystem package."
+test_path = "tests/test_gen_desk/test_state"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/gen_desk/views"
+title = "Package Documentation (src/gen_desk/views)"
+role = "Architectural subsystem package."
+test_path = "tests/test_gen_desk/test_views"
+quality_gate = ">= 95.0% Statement & Branch Coverage"
+
+[[packages]]
+path = "src/system/gen_db"
+title = "Package Documentation (src/system/gen_db)"
+role = "Database provisioning and environment setup subsystem facade."
+test_path = "tests/test_system/test_gen_db"
+quality_gate = ">= 95.0% Statement & Branch Coverage"

@@ -1,11 +1,11 @@
 <!--Path: src/gda/entity/individuals/README.md-->
-# Individual Persona Collection Manager & Onomastic Index (src/gda/entity/individuals)
+# Package Documentation (src/gda/entity/individuals)
 
 ## Architectural Role
-Authoritative in-memory collection, birth/married surname and multi-entity alias indexing, vital place FK verification, graveyard lifecycle, and persistence gateway for Individual entities.
+Authoritative individual persona entity management subpackage.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_entity/test_individuals/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -22,5 +22,5 @@ Authoritative in-memory collection, birth/married surname and multi-entity alias
 Exports: `IndividualError`, `IndividualNotFoundError`, `IndividualValidationError`, `Individuals`, `can_tombstone`, `can_undelete`, `export_file`, `import_file`, `load_from_db`, `save_to_db`, `tombstone_individual`, `undelete_individual`, `valid_collection_all`, `valid_collection_indexes`, `valid_collection_references`, `valid_collection_tombstones`, `valid_individual`, `valid_urn`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 14b6adcd3814a712 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: fa175c5ce4b74071 -->

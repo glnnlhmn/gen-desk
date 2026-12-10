@@ -1,12 +1,12 @@
 <!--Path: src/gda/model/source/enumerated/census/supplemental/README.md-->
-# Supplemental & Non-Population Census Schedules (src/gda/model/source/enumerated/census/supplemental)
+# Package Documentation (src/gda/model/source/enumerated/census/supplemental)
 
 ## Architectural Role
-Agricultural, manufacturing, mortality, slave, and 1890 veterans supplemental census schedule records and line entries.
+Non-population federal census schedule models (mortality, agricultural, manufacturing, slave, veterans).
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
-- **Verification Suite:** `tests/test_gda/test_model/test_source/test_enumerated/census/supplemental/`
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
+- **Verification Suite:** `tests/test_gda/test_model/test_source/test_enumerated/test_census/test_supplemental/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
@@ -23,5 +23,5 @@ Agricultural, manufacturing, mortality, slave, and 1890 veterans supplemental ce
 Exports: `AgriculturalScheduleEntry`, `AgriculturalScheduleRecord`, `ManufacturingScheduleEntry`, `ManufacturingScheduleRecord`, `MortalityScheduleEntry`, `MortalityScheduleRecord`, `SlaveScheduleEntry`, `SlaveScheduleRecord`, `Veterans1890Entry`, `Veterans1890ScheduleRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 206131497a67dd7a -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 66d4e84930bb5ee5 -->

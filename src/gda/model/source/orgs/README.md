@@ -1,11 +1,11 @@
 <!--Path: src/gda/model/source/orgs/README.md-->
-# Organizational Membership & Roster Source Records (src/gda/model/source/orgs)
+# Package Documentation (src/gda/model/source/orgs)
 
 ## Architectural Role
-Documentary membership certificates, lodge initiation/demit records, and multi-entry institutional membership rosters.
+Organizational affiliation and enumerated membership roster source records.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_orgs/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -20,5 +20,5 @@ Documentary membership certificates, lodge initiation/demit records, and multi-e
 Exports: `OrganizationMembershipRecord`, `OrganizationRosterEntry`, `OrganizationRosterRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 5bb2c1c74e1a3bdd -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: f5343c831f7bac10 -->

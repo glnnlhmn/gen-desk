@@ -1,11 +1,11 @@
 <!--Path: src/gda/entity/README.md-->
-# Domain Entity Collection Managers & Relational Authorities (src/gda/entity)
+# Package Documentation (src/gda/entity)
 
 ## Architectural Role
-Top-level package facade uniting the shared BaseEntityCollection foundation (_base, _lifecycle, _validation) with atomic evolve() updates and the six in-memory domain entity collection managers (Facts, Families, Individuals, Locations, Organizations, Sites).
+Domain entity collection managers, validation services, and persistence gateways.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_entity/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -30,5 +30,5 @@ Top-level package facade uniting the shared BaseEntityCollection foundation (_ba
 Exports: `FactError`, `FactNotFoundError`, `FactValidationError`, `Facts`, `Families`, `FamilyError`, `FamilyNotFoundError`, `FamilyValidationError`, `IndividualError`, `IndividualNotFoundError`, `IndividualValidationError`, `Individuals`, `LocationError`, `LocationHierarchyError`, `LocationNotFoundError`, `Locations`, `OrganizationError`, `OrganizationHierarchyError`, `OrganizationNotFoundError`, `OrganizationValidationError`, `Organizations`, `SiteError`, `SiteNotFoundError`, `SiteValidationError`, `Sites`, `facts`, `families`, `individuals`, `locations`, `organizations`, `sites`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: f010f5fe28d8fed4 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 2696ed1790d77085 -->

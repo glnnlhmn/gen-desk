@@ -1,11 +1,11 @@
 <!--Path: src/gda/entity/locations/README.md-->
-# Jurisdictional Location Collection Manager & Hierarchy Graph (src/gda/entity/locations)
+# Package Documentation (src/gda/entity/locations)
 
 ## Architectural Role
-Authoritative in-memory collection, 5-tier Pattern 1-7 jurisdictional hierarchy builder, multi-hop cycle and root validator, atomic child-reparenting graveyard lifecycle, and persistence gateway for Location entities.
+Authoritative jurisdiction and location entity management subpackage.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_entity/test_locations/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -22,5 +22,5 @@ Authoritative in-memory collection, 5-tier Pattern 1-7 jurisdictional hierarchy 
 Exports: `LocationError`, `LocationHierarchyError`, `LocationNotFoundError`, `Locations`, `build_jurisdiction_hierarchy`, `can_tombstone`, `can_undelete`, `clean_string`, `export_file`, `import_file`, `load_from_db`, `save_to_db`, `slugify`, `tombstone_location`, `undelete_location`, `valid_collection_all`, `valid_collection_cycles`, `valid_collection_indexes`, `valid_collection_patterns`, `valid_collection_roots`, `valid_collection_tombstones`, `valid_display_text`, `valid_hierarchy`, `valid_urn`, `validate_urn_tier_sequence`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: d6e90b37ccaa0c9f -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 0aa1f6d97f8554f4 -->

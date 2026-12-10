@@ -1,12 +1,12 @@
 <!--Path: src/gda/model/source/military/awards/README.md-->
-# Military Valor & Service Awards (src/gda/model/source/military/awards)
+# Package Documentation (src/gda/model/source/military/awards)
 
 ## Architectural Role
-Valor citations, campaign medals, unit commendations, wound badges, and military decoration source records.
+Military awards, valor decorations, unit citations, and campaign medals.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
-- **Verification Suite:** `tests/test_gda/test_model/test_source/test_military/awards/`
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
+- **Verification Suite:** `tests/test_gda/test_model/test_source/test_military/test_awards/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
@@ -19,5 +19,5 @@ Valor citations, campaign medals, unit commendations, wound badges, and military
 Exports: `AwardScope`, `MilitaryAwardRecord`, `MilitaryAwardTier`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 8ea8113388be5968 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 0e40fb62bd1ede2c -->
