@@ -74,7 +74,7 @@ def run_pre_push_suite(verbose: bool = False) -> bool:
         "-m",
         "pytest",
         "tests/test_system/",
-        "--basetemp=gtemp/pytest_tmp",
+        "--basetemp=C:/gen_desk_local/gtemp/pytest_tmp",
     ]
     if verbose:
         pytest_cmd.append("-v")
