@@ -17,8 +17,8 @@ build-backend = "setuptools.build_meta"
 # ------------------------------------------------------------------------------
 [project]
 name = "genealogy-digital-archive"
-version = "1.0.1+build.1"
-description = "Consolidated Digital Archive Engine, CLI, GenDesk Tools & Ancestry Desk UI"
+version = "1.0.1+build.2"
+description = "Consolidated Digital Archive Engine, CLI & GenDesk UI"
 readme = "README.md"
 requires-python = ">=3.13"
 authors = [
@@ -43,8 +43,8 @@ dependencies = [
 # ------------------------------------------------------------------------------
 
 # --- 3.1 Console Script Entrypoints ---
-# Legacy gen-desk-tools entrypoints (gdrm, gdb, gd-metrics, gd-gaps, gd-struct, gsi)
-# are removed here and provided by the standalone gen-desk-tools package.
+# Standalone workstation tools (gd-menu, gd-metrics, gd-radon, gd-struct,
+# gd-readme, gd-gaps, gd-backup, gd-import, gsi) are provided by gen-desk-tools.
 [project.scripts]
 
 # --- 3.2 Optional & Development Dependency Groups ---
@@ -62,9 +62,10 @@ test = [
     "pytest-xdist>=3.5.0",      # Parallel test execution worker pool
 ]
 ui = [
-    "textual>=0.50.0",          # Ancestry Desk terminal UI engine
+    "textual>=0.50.0",          # GenDesk terminal UI engine
 ]
 dev = [
+    "gen-desk-tools>=1.1.0,<1.2.0", # Standalone developer & workstation CLI suite
     "pytest>=8.0.0",
     "pytest-cov>=5.0.0",
     "pytest-mock>=3.12.0",
