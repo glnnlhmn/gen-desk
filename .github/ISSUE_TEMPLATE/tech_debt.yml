@@ -1,0 +1,33 @@
+# Path: .github/ISSUE_TEMPLATE/tech_debt.yml
+name: Tech Debt & Refactoring
+description: Track cleanup, complexity reduction, config consolidation, or test hygiene
+title: "refactor(<scope>): "
+labels: ["tech-debt"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What legacy code, duplication, complexity hotspot, or drift needs cleanup?
+    validations:
+      required: true
+
+  - type: input
+    id: target_area
+    attributes:
+      label: Target Area
+      description: Files, directories, or config sections to clean up
+      placeholder: e.g., src/gda/, pyproject.toml, tests/
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance Criteria
+      description: Observable completion criteria with zero behavioral regression
+      value: |
+        - Legacy/duplicate artifacts removed or refactored cleanly
+        - All existing and updated tests pass (`ruff`, `mypy`, `pytest`)
+    validations:
+      required: true

@@ -1,0 +1,34 @@
+# Path: .github/ISSUE_TEMPLATE/enhancement.yml
+name: Enhancement
+description: Propose a new feature, CLI capability, or workflow improvement
+title: "feat(<scope>): "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Motivation
+      description: What capability is missing or what workflow friction does this solve?
+    validations:
+      required: true
+
+  - type: input
+    id: target_area
+    attributes:
+      label: Target Area
+      description: Affected modules, configs, workflows, or tests
+      placeholder: e.g., src/gda/, config/, .github/workflows/
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance Criteria
+      description: Concrete deliverables and verification gates
+      value: |
+        - Implementation complete with unit/integration tests
+        - `ruff format --check`, `ruff check`, `mypy`, and `pytest` pass
+        - Documentation / package READMEs updated if public behavior changed
+    validations:
+      required: true
