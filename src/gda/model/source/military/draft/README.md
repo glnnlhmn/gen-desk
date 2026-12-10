@@ -1,12 +1,12 @@
 <!--Path: src/gda/model/source/military/draft/README.md-->
-# Military Conscription & Draft Registrations (src/gda/model/source/military/draft)
+# Package Documentation (src/gda/model/source/military/draft)
 
 ## Architectural Role
-Colonial militia rolls, Civil War draft consolidations, WWI and WWII draft registration cards, and modern Selective Service records.
+Military draft registration, militia enrollment, and selective service records.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
-- **Verification Suite:** `tests/test_gda/test_model/test_source/test_military/draft/`
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
+- **Verification Suite:** `tests/test_gda/test_model/test_source/test_military/test_draft/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
@@ -24,5 +24,5 @@ Colonial militia rolls, Civil War draft consolidations, WWI and WWII draft regis
 Exports: `CivilWarConscriptionAllegiance`, `CivilWarDraftRecord`, `CivilWarEnrollmentClass`, `ColonialMilitiaClass`, `ColonialMilitiaRecord`, `ColonialWarPeriod`, `DraftCardTier`, `MilitaryDraftRecord`, `ModernDraftEra`, `ModernSelectiveServiceRecord`, `SssClassification`, `WwiCitizenshipStatus`, `WwiDraftCardRecord`, `WwiPhysicalDescription`, `WwiiDraftCardRecord`, `WwiiDraftWave`, `WwiiPhysicalMetrics`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: eddc017157ce9cff -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 3552da2cb020ef61 -->

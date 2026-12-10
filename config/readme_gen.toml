@@ -17,7 +17,7 @@ quality_gate = ">= 95.0% Statement & Branch Coverage"
 
 [[packages]]
 path = "src/gda/core"
-title = "GDA Core Primitives (`gda.core`)"
+title = "Package Documentation (src/gda/core)"
 role = "Core infrastructure, configuration, error contracts, and runtime introspection."
 test_path = "tests/test_gda/test_core"
 quality_gate = ">= 95.0% Statement & Branch Coverage"
@@ -45,7 +45,7 @@ quality_gate = ">= 95.0% Statement & Branch Coverage"
 
 [[packages]]
 path = "src/gda/db"
-title = "GDA Database Engine (`gda.db`)"
+title = "Package Documentation (src/gda/db)"
 role = "Database persistence, schema migration, and entity mapping facade for GDA."
 test_path = "tests/test_gda/test_db"
 quality_gate = ">= 95.0% Statement & Branch Coverage"
@@ -94,7 +94,7 @@ quality_gate = ">= 95.0% Statement & Branch Coverage"
 
 [[packages]]
 path = "src/gda/entity"
-title = "GDA Entity Collections (`gda.entity`)"
+title = "Package Documentation (src/gda/entity)"
 role = "Domain entity collection managers, validation services, and persistence gateways."
 test_path = "tests/test_gda/test_entity"
 quality_gate = ">= 95.0% Statement & Branch Coverage"
@@ -142,15 +142,8 @@ test_path = "tests/test_gda/test_entity/test_sites"
 quality_gate = ">= 95.0% Statement & Branch Coverage"
 
 [[packages]]
-path = "src/gda/enums"
-title = "GDA Enumerations (`gda.enums`)"
-role = ""
-test_path = ""
-quality_gate = ""
-
-[[packages]]
 path = "src/gda/io"
-title = "GDA Atomic I/O & Schemas (`gda.io`)"
+title = "Package Documentation (src/gda/io)"
 role = "Genealogy Digital Archive I/O and persistence infrastructure."
 test_path = "tests/test_gda/test_io"
 quality_gate = ">= 95.0% Statement & Branch Coverage"
@@ -178,7 +171,7 @@ quality_gate = ">= 95.0% Statement & Branch Coverage"
 
 [[packages]]
 path = "src/gda/model"
-title = "GDA Domain Models (`gda.model`)"
+title = "Package Documentation (src/gda/model)"
 role = "Authoritative five-pillar domain model suite for the Genealogy Digital Archive."
 test_path = "tests/test_gda/test_model"
 quality_gate = ">= 95.0% Statement & Branch Coverage"
@@ -490,13 +483,6 @@ title = "Package Documentation (src/gda/repository/xref)"
 role = "SQLite repositories and in-memory collections for Cross-Reference (gda.model.xref)"
 test_path = "tests/test_gda/test_repository/test_xref"
 quality_gate = ">= 95.0% Statement & Branch Coverage"
-
-[[packages]]
-path = "src/gda/types"
-title = "GDA Data Types (`gda.types`)"
-role = ""
-test_path = ""
-quality_gate = ""
 
 [[packages]]
 path = "src/gda/util"

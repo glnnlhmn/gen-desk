@@ -1,11 +1,11 @@
 <!--Path: src/gda/io/README.md-->
-# I/O, Safe Backup & Persistence Infrastructure (src/gda/io)
+# Package Documentation (src/gda/io)
 
 ## Architectural Role
-Governs physical filesystem interactions, line-ending preserving UTF-8 file access, deterministic JSON serialization, atomic temporary staging, and automated pre-execution Safe Backups.
+Genealogy Digital Archive I/O and persistence infrastructure.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_io/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -23,5 +23,5 @@ Governs physical filesystem interactions, line-ending preserving UTF-8 file acce
 Exports: `AtomicWriteError`, `AtomicWriter`, `BackupError`, `DirectoryCreationError`, `FileLockError`, `FileReadError`, `GDABackupManager`, `GDAIOError`, `GDAJsonIO`, `GDATextIO`, `SerializationError`, `atomic_write`, `atomic_write_bytes`, `atomic_write_stream`, `atomic_write_text`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 877cccde502a1a13 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 3c9ec89f976db84f -->

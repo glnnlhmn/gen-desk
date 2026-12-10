@@ -1,11 +1,11 @@
 <!--Path: src/gda/model/source/publications/README.md-->
-# Newspapers, Periodicals & Bibliographic Catalogs (src/gda/model/source/publications)
+# Package Documentation (src/gda/model/source/publications)
 
 ## Architectural Role
-Published newspaper clippings, obituaries, marriage/legal notices, periodical articles, and master publication catalog entries.
+Serial publications, newspaper clippings, periodicals, and published history models.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_publications/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -21,5 +21,5 @@ Published newspaper clippings, obituaries, marriage/legal notices, periodical ar
 Exports: `NewspaperClipRecord`, `PeriodicalArticleRecord`, `Publication`, `PublicationEntry`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: a44f9937550c4ad9 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 80287bfe47cd434c -->

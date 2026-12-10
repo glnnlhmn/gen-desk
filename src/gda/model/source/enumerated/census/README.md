@@ -1,12 +1,12 @@
 <!--Path: src/gda/model/source/enumerated/census/README.md-->
-# Census Schedule Foundations (src/gda/model/source/enumerated/census)
+# Package Documentation (src/gda/model/source/enumerated/census)
 
 ## Architectural Role
-Shared base abstractions and enumeration district metadata for population and non-population census schedules.
+Federal, state, and special census schedule source models.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
-- **Verification Suite:** `tests/test_gda/test_model/test_source/test_enumerated/census/`
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
+- **Verification Suite:** `tests/test_gda/test_model/test_source/test_enumerated/test_census/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Subpackages
@@ -23,5 +23,5 @@ Shared base abstractions and enumeration district metadata for population and no
 Exports: `AgriculturalScheduleEntry`, `AgriculturalScheduleRecord`, `CensusLineEntry`, `CensusScheduleRecord`, `HouseholdTallyEntry`, `ManufacturingScheduleEntry`, `ManufacturingScheduleRecord`, `MortalityScheduleEntry`, `MortalityScheduleRecord`, `Population1850_1870Entry`, `Population1880Entry`, `Population1900_1910Entry`, `Population1920Entry`, `Population1930Entry`, `Population1940Entry`, `Population1950Entry`, `PopulationLineEntry`, `PopulationSchedule1790_1840`, `PopulationSchedule1850_1870`, `PopulationSchedule1880`, `PopulationSchedule1900_1910`, `PopulationSchedule1920`, `PopulationSchedule1930`, `PopulationSchedule1940`, `PopulationSchedule1950`, `PopulationScheduleRecord`, `SlaveScheduleEntry`, `SlaveScheduleRecord`, `Veterans1890Entry`, `Veterans1890ScheduleRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 1aea2b8db2b23122 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 1100f93204cd2d03 -->

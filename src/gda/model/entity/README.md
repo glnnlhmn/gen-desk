@@ -1,11 +1,11 @@
 <!--Path: src/gda/model/entity/README.md-->
-# Canonical Master Graph Entities (src/gda/model/entity)
+# Package Documentation (src/gda/model/entity)
 
 ## Architectural Role
-Tier-3 master domain entities extending BaseEntity and enforcing relational integrity, temporal bounds, lineage hierarchies, and participant linkages (Fact, Family, Individual, Location, Organization, Site).
+Authoritative domain entity dataclass definitions extending BaseEntity.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_entity/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -25,5 +25,5 @@ Tier-3 master domain entities extending BaseEntity and enforcing relational inte
 Exports: `Fact`, `FactParticipant`, `Family`, `Individual`, `Location`, `Organization`, `OrganizationEntityModel`, `Site`, `SiteEntityModel`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 601902763e7612bf -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: c54ebe160de91d05 -->

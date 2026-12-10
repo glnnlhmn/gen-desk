@@ -1,11 +1,11 @@
 <!--Path: src/gda/db/README.md-->
-# Database Persistence, Session Lifecycle & Mapping Layer (src/gda/db)
+# Package Documentation (src/gda/db)
 
 ## Architectural Role
-SQLite persistence foundation uniting DatabaseSessionManager (WAL mode, foreign keys, atomic transactions, nested savepoints), SchemaManager, modular analytical DDL migrations, bidirectional entity RowMappers, and the DatabaseError hierarchy.
+Database persistence, schema migration, and entity mapping facade for GDA.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_db/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -24,5 +24,5 @@ SQLite persistence foundation uniting DatabaseSessionManager (WAL mode, foreign 
 Exports: `BaseRowMapper`, `ConnectionTimeoutError`, `ConstraintViolationError`, `DatabaseConnectionError`, `DatabaseError`, `DatabaseOperationalError`, `DatabaseSessionManager`, `DirtyStateError`, `EntityMappingError`, `FactRowMapper`, `FamilyRowMapper`, `IndividualRowMapper`, `LocationRowMapper`, `MIGRATION_REGISTRY`, `Migration`, `OrganizationRowMapper`, `RecordNotFoundError`, `SchemaManager`, `SchemaMigrationError`, `SiteRowMapper`, `TransactionError`, `get_mapper`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: c45d7a07a92c503c -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 256016a01dff6582 -->

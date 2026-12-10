@@ -1,11 +1,11 @@
 <!--Path: src/gda/entity/families/README.md-->
-# Domestic Family Unit Collection Manager & Kinship Index (src/gda/entity/families)
+# Package Documentation (src/gda/entity/families)
 
 ## Architectural Role
-Authoritative in-memory collection, spousal partner and filial child indexing, union classification queries, graveyard lifecycle, and persistence gateway for Family entities.
+Authoritative domestic family unit entity management subpackage.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_entity/test_families/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -22,5 +22,5 @@ Authoritative in-memory collection, spousal partner and filial child indexing, u
 Exports: `Families`, `FamilyError`, `FamilyNotFoundError`, `FamilyValidationError`, `can_tombstone`, `can_undelete`, `export_file`, `import_file`, `load_from_db`, `save_to_db`, `tombstone_family`, `undelete_family`, `valid_collection_all`, `valid_collection_indexes`, `valid_collection_references`, `valid_collection_tombstones`, `valid_family`, `valid_urn`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 152464775217923e -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: abceb982128c298d -->

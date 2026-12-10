@@ -1,12 +1,12 @@
 <!--Path: src/gda/model/source/enumerated/census/population/README.md-->
-# US Federal Population Schedules 1790-1950 (src/gda/model/source/enumerated/census/population)
+# Package Documentation (src/gda/model/source/enumerated/census/population)
 
 ## Architectural Role
-Era-specific US Federal Census population schedule records and household/person line entries from 1790 through 1950.
+Decennial U.S. Federal Population Schedule models across historical eras (1790-1950).
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
-- **Verification Suite:** `tests/test_gda/test_model/test_source/test_enumerated/census/population/`
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
+- **Verification Suite:** `tests/test_gda/test_model/test_source/test_enumerated/test_census/test_population/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
@@ -27,5 +27,5 @@ Era-specific US Federal Census population schedule records and household/person 
 Exports: `HouseholdTallyEntry`, `Population1850_1870Entry`, `Population1880Entry`, `Population1900_1910Entry`, `Population1920Entry`, `Population1930Entry`, `Population1940Entry`, `Population1950Entry`, `PopulationLineEntry`, `PopulationSchedule1790_1840`, `PopulationSchedule1850_1870`, `PopulationSchedule1880`, `PopulationSchedule1900_1910`, `PopulationSchedule1920`, `PopulationSchedule1930`, `PopulationSchedule1940`, `PopulationSchedule1950`, `PopulationScheduleRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 40c88de07c73d9d0 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 59b7387a329ec560 -->

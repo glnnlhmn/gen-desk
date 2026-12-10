@@ -1,11 +1,11 @@
 <!--Path: src/gda/model/source/vital/README.md-->
-# Civil & Ecclesiastical Vital Records (src/gda/model/source/vital)
+# Package Documentation (src/gda/model/source/vital)
 
 ## Architectural Role
-Civil and parish birth, baptism, marriage, divorce, and death certificates and register entries.
+Vital and sacramental event record definitions.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_vital/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -23,5 +23,5 @@ Civil and parish birth, baptism, marriage, divorce, and death certificates and r
 Exports: `BaptismRecord`, `BirthRecord`, `DeathRecord`, `DivorceRecord`, `MarriageRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 9268454af48ce4a3 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: bfd4ee4206ec7b1f -->

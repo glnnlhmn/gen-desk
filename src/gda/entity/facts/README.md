@@ -1,11 +1,11 @@
 <!--Path: src/gda/entity/facts/README.md-->
-# Evidentiary Fact Collection Manager & Timeline Index (src/gda/entity/facts)
+# Package Documentation (src/gda/entity/facts)
 
 ## Architectural Role
-Authoritative in-memory collection, secondary subject/type/location/site/participant indexing, outbound FK verification, graveyard lifecycle, and persistence gateway for Fact entities.
+Authoritative evidentiary fact entity management subpackage.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_entity/test_facts/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -22,5 +22,5 @@ Authoritative in-memory collection, secondary subject/type/location/site/partici
 Exports: `FactError`, `FactNotFoundError`, `FactValidationError`, `Facts`, `can_tombstone`, `can_undelete`, `export_file`, `import_file`, `load_from_db`, `save_to_db`, `tombstone_fact`, `undelete_fact`, `valid_collection_all`, `valid_collection_indexes`, `valid_collection_references`, `valid_collection_tombstones`, `valid_fact`, `valid_urn`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 44e47faa79c11183 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 00c0008a3fe88854 -->

@@ -1,11 +1,11 @@
 <!--Path: src/gda/util/README.md-->
-# Identifier Mechanics, Text Sanitization & Phonetics (src/gda/util)
+# Package Documentation (src/gda/util)
 
 ## Architectural Role
-Pure Tier-0 utility facade uniting SmartID and UUIDv4 identifier mechanics (id), display/token text cleaning, deduplication, ASCII transliteration, and slugging (text), and historical phonetic encodings (phonetics: Soundex, NYSIIS).
+Public utility facade for the GDA domain framework.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_util/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -23,5 +23,5 @@ Pure Tier-0 utility facade uniting SmartID and UUIDv4 identifier mechanics (id),
 Exports: `clean_string`, `clean_unique_strings`, `normalize_ascii`, `phonetic_nysiis`, `phonetic_soundex`, `slugify`, `smart`, `source`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 0ffddb30e5699d47 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: c62bdd69e957cc87 -->

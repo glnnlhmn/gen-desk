@@ -1,11 +1,11 @@
 <!--Path: src/gda/model/atom/README.md-->
-# Atomic Value Objects & Identifiers (src/gda/model/atom)
+# Package Documentation (src/gda/model/atom)
 
 ## Architectural Role
-Immutable Tier-0 atomic value objects enforcing strict domain constraints: 6-digit prefixed entity identifiers, RFC 4122 UUIDv4 strings, calendar dates, UTC timestamps, coordinates, scalars, and archival URNs.
+Atomic identification, temporal, metric, and spatial primitives package.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_atom/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -25,5 +25,5 @@ Immutable Tier-0 atomic value objects enforcing strict domain constraints: 6-dig
 Exports: `AhnentafelNumber`, `ArchivalURN`, `AtomID`, `BirthYear`, `CemeteryPlotUrn`, `CensusUrn`, `ConfidenceScore`, `DateString`, `DeathYear`, `DraftRecordID`, `FactID`, `FamilyID`, `GenderAtom`, `HistoricalYear`, `IndividualID`, `IsoTimestamp`, `Latitude`, `LocationID`, `Longitude`, `MediaID`, `MilitaryDraftUrn`, `NewsCategoryCode`, `NoteID`, `OrganizationID`, `PubCode`, `QuayScore`, `RepositoryID`, `ServiceRecordID`, `SiteID`, `SourceID`, `SourceURN`, `TranscriptID`, `UUIDv4Str`, `VitalCertificateUrn`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: f9f5298ba19b579f -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 37047e34c9ffdd83 -->

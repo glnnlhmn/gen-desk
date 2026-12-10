@@ -1,11 +1,11 @@
 <!--Path: src/gda/model/xref/README.md-->
-# Cross-Reference & Derived Relational Index Models (src/gda/model/xref)
+# Package Documentation (src/gda/model/xref)
 
 ## Architectural Role
-Tier-4 decoupled, immutable relational edge dataclasses connecting individuals, families, organizations, facts, locations, sites, sources, media, and surnames with deterministic compound keys.
+Cross-reference bridge and derived index models for the GDA domain layer.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_xref/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -27,5 +27,5 @@ Tier-4 decoupled, immutable relational edge dataclasses connecting individuals, 
 Exports: `FactParticipantXRef`, `IndividualFamilyXRef`, `IndividualOrganizationXRef`, `IndividualSourceXRef`, `IndividualSurnameXRef`, `LocationTargetID`, `LocationXRef`, `MediaTargetID`, `MediaXRef`, `SiteTargetID`, `SiteXRef`, `SurnameXRef`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: ba9a3104ce7dff0c -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 1331e36fc0f4c438 -->

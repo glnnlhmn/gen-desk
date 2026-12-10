@@ -1,17 +1,17 @@
 <!--Path: src/gda/model/base/README.md-->
-# Composite Base Value Objects & Entity Envelopes (src/gda/model/base)
+# Package Documentation (src/gda/model/base)
 
 ## Architectural Role
-Reusable Tier-1 and Tier-2 composite building blocks and subpackages (source/, name/): audit stamps, soft-deprecation tombstones, personal/institutional names, notes, media, transcripts, source citations and base records, base entity classes, and registry envelopes.
+Foundational composite value objects, entity envelopes, and lifecycle mixins.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_base/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Subpackages
-- **`name/`**: Onomastic domain composites for personal names and historical entity appellations.
-- **`source/`**: Foundational documentary source citations, metadata headers, and base record models.
+- **[name/](name/README.md)**: Onomastic domain composites for personal names and historical entity appellations.
+- **[source/](source/README.md)**: Foundational documentary source citations, metadata headers, and base record models.
 
 ## Module Inventory & Descriptions
 
@@ -36,5 +36,5 @@ Reusable Tier-1 and Tier-2 composite building blocks and subpackages (source/, n
 Exports: `Address`, `Age`, `AssociatedIndividual`, `AuditStamp`, `BaseEntity`, `BaseEntityGUID`, `CanonicalName`, `ChildLink`, `Coordinates`, `DocumentSide`, `EntityLifecycleMixin`, `EventDate`, `FamilyUnion`, `HistoricVariant`, `HistoricalName`, `Legibility`, `Media`, `NameBase`, `NameLifecycleMixin`, `NamePerson`, `NameThing`, `Note`, `RecordMetadata`, `RegistryEnvelope`, `SourceRecord`, `SourceReference`, `TextQuality`, `TimePeriod`, `Tombstone`, `Transcript`, `is_tombstoned`, `stamp_tombstone`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 3f35ae083797fca0 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 7f18ac6b8c9ac07c -->

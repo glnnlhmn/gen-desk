@@ -1,12 +1,12 @@
 <!--Path: src/gda/model/source/military/service/README.md-->
-# Active Military Service & Discharge Records (src/gda/model/source/military/service)
+# Package Documentation (src/gda/model/source/military/service)
 
 ## Architectural Role
-Enlistment contracts, company muster rolls, naval service postings, and formal separation/discharge certificates.
+Military service, enlistment, muster-in/out, CMSR, and discharge separation records.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
-- **Verification Suite:** `tests/test_gda/test_model/test_source/test_military/service/`
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
+- **Verification Suite:** `tests/test_gda/test_model/test_source/test_military/test_service/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
@@ -21,5 +21,5 @@ Enlistment contracts, company muster rolls, naval service postings, and formal s
 Exports: `EnlistmentMusterRecord`, `MilitaryBranch`, `MilitaryServiceRecord`, `MusterRollType`, `SeparationCharacter`, `SeparationDischargeRecord`, `SeparationFormType`, `ServiceComponent`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 9dfe8a9b77fd8aee -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 45d5ce7d30cc8ec1 -->

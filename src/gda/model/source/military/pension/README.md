@@ -1,12 +1,12 @@
 <!--Path: src/gda/model/source/military/pension/README.md-->
-# Military Pensions & Bounty Land Warrants (src/gda/model/source/military/pension)
+# Package Documentation (src/gda/model/source/military/pension)
 
 ## Architectural Role
-Veteran invalid pension claims, widow and dependent pension files, and military bounty land warrant applications.
+Military pension applications, invalid disability claims, widow/dependent files,
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
-- **Verification Suite:** `tests/test_gda/test_model/test_source/test_military/pension/`
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
+- **Verification Suite:** `tests/test_gda/test_model/test_source/test_military/test_pension/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
@@ -22,5 +22,5 @@ Veteran invalid pension claims, widow and dependent pension files, and military 
 Exports: `BountyLandAct`, `BountyLandWarrantRecord`, `MilitaryPensionRecord`, `PensionClaimantRole`, `PensionPaymentAuthority`, `PensionVeteranClaimRecord`, `PensionWidowDependentRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 16909cf7eb360b29 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 33a2652ece91e03c -->

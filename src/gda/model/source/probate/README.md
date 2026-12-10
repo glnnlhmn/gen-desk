@@ -1,11 +1,11 @@
 <!--Path: src/gda/model/source/probate/README.md-->
-# Probate Wills & Estate Inventories (src/gda/model/source/probate)
+# Package Documentation (src/gda/model/source/probate)
 
 ## Architectural Role
-Last wills and testaments, codicils, testamentary bequests, letters of administration, and itemized estate appraisals.
+Last wills and testaments, codicils, estate inventories, and probate accounting models.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_probate/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -20,5 +20,5 @@ Last wills and testaments, codicils, testamentary bequests, letters of administr
 Exports: `EstateInventoryRecord`, `InventoryLineItem`, `ProbateLedgerEntry`, `ProbateRecord`, `WillBequest`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: d417e4f94c2e799e -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 52cc584a4d039fd4 -->

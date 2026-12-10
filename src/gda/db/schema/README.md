@@ -1,11 +1,11 @@
 <!--Path: src/gda/db/schema/README.md-->
-# Schema Migration Coordinator & DDL Engine (src/gda/db/schema)
+# Package Documentation (src/gda/db/schema)
 
 ## Architectural Role
-Governs SQLite schema version discovery, idempotent migration execution, and atomic DDL bootstrap via SchemaManager.
+Schema management facade for GDA persistence layer.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_db/test_schema/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -22,5 +22,5 @@ Governs SQLite schema version discovery, idempotent migration execution, and ato
 Exports: `MIGRATION_REGISTRY`, `Migration`, `SchemaManager`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: be5b6d6175decefb -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 1235fb2f6090f108 -->

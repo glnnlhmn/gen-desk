@@ -1,12 +1,12 @@
 <!--Path: src/gda/model/source/enumerated/directories/README.md-->
-# City, County & Occupational Directories (src/gda/model/source/enumerated/directories)
+# Package Documentation (src/gda/model/source/enumerated/directories)
 
 ## Architectural Role
-Historical city, county, and business directory roll records capturing residential addresses, occupations, and spousal listings.
+City, business, farmers', and civic/voter directory enumeration records.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
-- **Verification Suite:** `tests/test_gda/test_model/test_source/test_enumerated/directories/`
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
+- **Verification Suite:** `tests/test_gda/test_model/test_source/test_enumerated/test_directories/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
@@ -19,5 +19,5 @@ Historical city, county, and business directory roll records capturing residenti
 Exports: `DirectoryEntry`, `DirectoryRollRecord`, `ResidentialStatus`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 721f318d574fb7ec -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 01ae5dc1f2cd4c80 -->

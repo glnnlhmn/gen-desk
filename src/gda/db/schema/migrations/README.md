@@ -1,12 +1,12 @@
 <!--Path: src/gda/db/schema/migrations/README.md-->
-# Modular Analytical SQLite DDL Migration Registry (src/gda/db/schema/migrations)
+# Package Documentation (src/gda/db/schema/migrations)
 
 ## Architectural Role
-Versioned SQLite DDL migration scripts (v001_places through v005_indexes) provisioning flattened analytical entity tables, relational foreign keys, and B-Tree performance indexes.
+Migration registry and automated script discovery for GDA DB schema.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
-- **Verification Suite:** `tests/test_gda/test_db/test_schema/`
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
+- **Verification Suite:** `tests/test_gda/test_db/test_schema/test_migrations/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
 ## Module Inventory & Descriptions
@@ -29,5 +29,5 @@ Versioned SQLite DDL migration scripts (v001_places through v005_indexes) provis
 Exports: `MIGRATION_REGISTRY`, `Migration`, `v001_places`, `v002_organizations`, `v003_personas`, `v004_facts`, `v005_indexes`, `v006_sources_vital_cemetery`, `v007_sources_enumerated_publications`, `v008_sources_probate_land`, `v009_sources_immigration_military`, `v010_sources_education_manuscripts_orgs_other`, `v011_xrefs`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 6605a16cf843af90 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: e6a58e253c30893c -->

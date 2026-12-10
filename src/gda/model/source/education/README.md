@@ -1,11 +1,11 @@
 <!--Path: src/gda/model/source/education/README.md-->
-# Academic Credential & Institutional Education Records (src/gda/model/source/education)
+# Package Documentation (src/gda/model/source/education)
 
 ## Architectural Role
-Academic diplomas, degree conferrals, institutional enrollment records, and scholastic achievement certificates.
+Historical diplomas, graduation certificates, yearbooks, and educational credentials.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_model/test_source/test_education/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -19,5 +19,5 @@ Academic diplomas, degree conferrals, institutional enrollment records, and scho
 Exports: `AcademicCredentialRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 9b60c90af6ce3091 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 64170f553a3067e9 -->

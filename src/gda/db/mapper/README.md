@@ -1,11 +1,11 @@
 <!--Path: src/gda/db/mapper/README.md-->
-# Bidirectional Analytical Entity Row Mappers (src/gda/db/mapper)
+# Package Documentation (src/gda/db/mapper)
 
 ## Architectural Role
-Lossless bidirectional relational row-to-model mappers translating the six core domain entities (Location, Site, Organization, Individual, Family, Fact) to and from flattened SQLite rows.
+Public facade and registry for GDA bidirectional SQLite row mappers.
 
 ## Quality Gate & Verification Status
-- **Quality Gate:** 100.00% Statement & Branch Coverage
+- **Quality Gate:** >= 95.0% Statement & Branch Coverage
 - **Verification Suite:** `tests/test_gda/test_db/test_mapper/`
 - **Operational Invariant:** In-memory verification, hermetic test isolation, zero warnings.
 
@@ -29,5 +29,5 @@ Lossless bidirectional relational row-to-model mappers translating the six core 
 Exports: `AcademicCredentialRecordMapper`, `BaptismRecordMapper`, `BaseRowMapper`, `BirthRecordMapper`, `BountyLandWarrantRecordMapper`, `CemeteryMarkerRecordMapper`, `CemeteryRegistryRecordMapper`, `DeathRecordMapper`, `DirectoryRollRecordMapper`, `DivorceRecordMapper`, `EstateInventoryRecordMapper`, `FactParticipantXRefMapper`, `FactRowMapper`, `FamilyBibleRecordMapper`, `FamilyRowMapper`, `ImmigrationManifestRecordMapper`, `IndividualFamilyXRefMapper`, `IndividualOrganizationXRefMapper`, `IndividualRowMapper`, `IndividualSourceXRefMapper`, `IndividualSurnameXRefMapper`, `LandDeedRecordMapper`, `LandGrantRecordMapper`, `LocationRowMapper`, `LocationXRefMapper`, `MarriageRecordMapper`, `MediaXRefMapper`, `MilitaryAwardRecordMapper`, `MilitaryCasualtyRecordMapper`, `MilitaryDraftRecordMapper`, `MilitaryPensionRecordMapper`, `MilitaryServiceRecordMapper`, `NarrativeManuscriptRecordMapper`, `NaturalizationRecordMapper`, `NewspaperClipRecordMapper`, `OrganizationMembershipRecordMapper`, `OrganizationRosterRecordMapper`, `OrganizationRowMapper`, `OtherMiscellaneousRecordMapper`, `PeriodicalArticleRecordMapper`, `PopulationScheduleMapper`, `ProbateRecordMapper`, `PublicationMapper`, `SiteRowMapper`, `SiteXRefMapper`, `SupplementalScheduleMapper`, `SurnameXRefMapper`, `TaxAssessmentRecordMapper`, `_extract_id_str`, `_extract_year_from_text`, `get_mapper`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gdrm`).
-<!-- gdrm-hash: 08d49df6132a9516 -->
+Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
+<!-- gdrm-hash: 531e8b51b21eab05 -->
