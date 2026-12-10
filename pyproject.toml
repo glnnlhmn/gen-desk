@@ -2,7 +2,7 @@
 # ==============================================================================
 # Genealogy Digital Archive (GDA) - Project Configuration
 # Governs PEP 517/621 builds, runtime dependencies, test harnesses, and linters.
-# Canonical Workspace Root: G:/My Drive/genealogy-workspace
+# Canonical Workspace Root: G:/My Drive/gen-desk
 # ==============================================================================
 
 # ------------------------------------------------------------------------------

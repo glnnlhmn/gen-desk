@@ -18,7 +18,7 @@ from pathlib import Path
 
 __version__ = "1.0.1+build.1"
 
-ROOT_ANCHOR = Path("G:/My Drive/genealogy-workspace")
+ROOT_ANCHOR = Path("G:/My Drive/gen-desk")
 LOGGER = logging.getLogger("system.install_hooks")
 
 HOOK_WRAPPER_POSIX = """#!/usr/bin/env sh
