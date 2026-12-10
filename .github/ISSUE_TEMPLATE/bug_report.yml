@@ -1,0 +1,45 @@
+# Path: .github/ISSUE_TEMPLATE/bug_report.yml
+name: Bug Report
+description: Report a defect, regression, or broken contract in gen-desk
+title: "fix(<scope>): "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is broken, failing, or behaving unexpectedly?
+      placeholder: Describe the observed behavior and error output.
+    validations:
+      required: true
+
+  - type: input
+    id: target_area
+    attributes:
+      label: Target Area
+      description: Affected package, module, CLI command, or test path
+      placeholder: e.g., src/gda/db/, src/cli/, tests/
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Exact command, input, or test case that triggers the bug
+      placeholder: |
+        1. Run `...`
+        2. Observe `...`
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance_criteria
+    attributes:
+      label: Acceptance Criteria
+      description: Conditions required to close this issue
+      value: |
+        - Root cause fixed with regression test coverage
+        - `ruff format --check`, `ruff check`, `mypy`, and `pytest` pass
+    validations:
+      required: true
