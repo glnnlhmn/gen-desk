@@ -3,20 +3,20 @@
 Stateless TOML, environment-variable, and override loaders for GDA Core config.
 
 Operational Role:
-    Encapsulates file discovery, TOML parsing, environment-specific database
-    overlay extraction, prefixed environment variable coercion, and runtime
-    dictionary overrides. Keeps loading mechanics decoupled from Pydantic
-    model definitions so each layer can be tested in isolation.
+ Encapsulates file discovery, TOML parsing, environment-specific database
+ overlay extraction, prefixed environment variable coercion, and runtime
+ dictionary overrides. Keeps loading mechanics decoupled from Pydantic
+ model definitions so each layer can be tested in isolation.
 
 Functions:
-    resolve_config_file: Locate active TOML file via explicit path, env var, or root.
-    read_toml_file: Parse TOML from disk and extract the GDA configuration table.
-    apply_toml_section: Merge [tool.gda] fields and return any environments table.
-    extract_env_db_settings: Extract target-environment DB settings from environments.
-    apply_environment_db_overlay: Overlay matching environment DB settings onto payload.
-    coerce_env_val: Coerce explicit boolean words while preserving raw string tokens.
-    apply_env_vars: Overlay prefixed environment variables onto the merged payload.
-    apply_overrides: Apply explicit runtime dictionary overrides onto the payload.
+ resolve_config_file: Locate active TOML file via explicit path, env var, or root.
+ read_toml_file: Parse TOML from disk and extract the GDA configuration table.
+ apply_toml_section: Merge [tool.gda] fields and return any environments table.
+ extract_env_db_settings: Extract target-environment DB settings from environments.
+ apply_environment_db_overlay: Overlay matching environment DB settings onto payload.
+ coerce_env_val: Coerce explicit boolean words while preserving raw string tokens.
+ apply_env_vars: Overlay prefixed environment variables onto the merged payload.
+ apply_overrides: Apply explicit runtime dictionary overrides onto the payload.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ from gda.core.config.models import (
 )
 from gda.core.errors import ConfigParseError
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 __all__ = [
     "apply_env_vars",
@@ -48,7 +48,7 @@ __all__ = [
 
 _TOP_LEVEL_SCALAR_KEYS = ("app_name", "environment", "debug", "root_path")
 _NESTED_SECTION_KEYS = ("database", "logging")
-_DEFAULT_CONFIG_FILENAMES = ("gda_config.toml", "pyproject.toml")
+_DEFAULT_CONFIG_FILENAMES = ("gen_desk_config.toml", "pyproject.toml")
 
 
 def _find_env_entry(
@@ -96,7 +96,7 @@ def resolve_config_file(
     """Locate the active TOML configuration file.
 
     Precedence: explicit config_path, then `<env_prefix>CONFIG_PATH`, then
-    default filenames (`gda_config.toml`, `pyproject.toml`) under resolved_root.
+    default filenames (`gen_desk_config.toml`, `pyproject.toml`) under resolved_root.
 
     Raises:
         ConfigParseError: If an explicit or env-specified path does not exist.

@@ -3,16 +3,16 @@
 Cross-subsystem interoperability test suite for gda.core primitives.
 
 Operational Role:
-    Validates end-to-end interactions across gda.core modules without duplicating
-    single-module unit tests: AppConfig-driven GDALogger persistence, structured
-    exception serialization in JSON logs, malformed TOML error translation,
-    log timestamp/hash verification via dates and hashes utilities, and
-    IntrospectableMixin composition with core services.
+ Validates end-to-end interactions across gda.core modules without duplicating
+ single-module unit tests: AppConfig-driven GDALogger persistence, structured
+ exception serialization in JSON logs, malformed TOML error translation,
+ log timestamp/hash verification via dates and hashes utilities, and
+ IntrospectableMixin composition with core services.
 
 Test Structure & Protocol:
-    - Atomized tests: 1:1 cross-subsystem workflow mapping.
-    - Fully decorated: 5-marker taxonomy (smoke, unit, regression, integration).
-    - Dependencies: Shared conftest.py fixtures (managed_gda_logger, SampleIntrospectableService).
+ - Atomized tests: 1:1 cross-subsystem workflow mapping.
+ - Fully decorated: 5-marker taxonomy (smoke, unit, regression, integration).
+ - Dependencies: Shared conftest.py fixtures (managed_gda_logger, SampleIntrospectableService).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from gda.core import (
     validate_iso_timestamp,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.0.1+build.2"
 
 
 # ==============================================================================
@@ -49,7 +49,7 @@ __version__ = "1.0.1+build.1"
 @pytest.mark.integration
 def test_app_config_drives_logger_persistence_smoke(tmp_path: Path) -> None:
     """Verify AppConfig loads TOML logging settings and drives GDALogger file output."""
-    cfg_file = tmp_path / "gda_config.toml"
+    cfg_file = tmp_path / "gen_desk_config.toml"
     cfg_file.write_text(
         "[logging]\n"
         'level = "DEBUG"\n'
