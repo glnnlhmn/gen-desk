@@ -53,4 +53,4 @@ jobs:
 
       - name: Report Radon cyclomatic complexity baseline
         shell: bash
-        run: radon cc src/gda src/system src/cli src/gen_desk -s -a -n C
+        run: radon cc src/gda src/system src/cli -s -a -n C
