@@ -86,7 +86,7 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["gda*", "gen_desk*", "cli*", "system*"]
+include = ["gda*", "cli*", "system*"]
 
 # ------------------------------------------------------------------------------
 # 5. PYTEST HARNESS & TEST RUNNER SETTINGS
@@ -163,7 +163,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["gda", "gen_desk", "cli", "system"]
+known-first-party = ["gda", "cli", "system"]
 
 [tool.ruff.lint.mccabe]
 # Set the maximum acceptable cyclomatic complexity (Radon CC target: average Grade A)
