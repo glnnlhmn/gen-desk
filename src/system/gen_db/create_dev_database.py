@@ -17,9 +17,9 @@ import sys
 import tomllib
 from pathlib import Path
 
-from gda.core.config import AppConfig
-from gda.db.schema.manager import SchemaManager
-from gda.db.session import DatabaseSessionManager
+from gen_desk.core.config import AppConfig
+from gen_desk.db.schema.manager import SchemaManager
+from gen_desk.db.session import DatabaseSessionManager
 
 __version__ = "1.0.1+build.1"
 

@@ -320,8 +320,8 @@ def test_module_main_entrypoint_execution(
         ],
     )
 
-    monkeypatch.setattr("gda.entity.locations.util.save_to_db", lambda col, **kwargs: 1)
-    monkeypatch.setattr("gda.entity.sites.util.save_to_db", lambda col, **kwargs: 1)
+    monkeypatch.setattr("gen_desk.entity.locations.util.save_to_db", lambda col, **kwargs: 1)
+    monkeypatch.setattr("gen_desk.entity.sites.util.save_to_db", lambda col, **kwargs: 1)
     monkeypatch.delitem(sys.modules, "cli.commands.load_setup", raising=False)
 
     with pytest.raises(SystemExit) as exc_info:

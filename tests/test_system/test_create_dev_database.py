@@ -22,7 +22,7 @@ import pytest
 
 import system.gen_db as gen_db_pkg
 import system.gen_db.create_dev_database as create_db_mod
-from gda.db.schema.migrations import MIGRATION_REGISTRY
+from gen_desk.db.schema.migrations import MIGRATION_REGISTRY
 from system.gen_db.create_dev_database import (
     create_environment_database,
     main,

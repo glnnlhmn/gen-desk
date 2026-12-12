@@ -5,56 +5,56 @@
 # ==============================================================================
 
 [telemetry]
-default_scopes = ["gda", "system", "cli"]
+default_scopes = ["gen_desk", "system", "cli"]
 sync_sheets_by_default = false
 write_local_report = true
 
 [gates.coverage]
-gda = 95.0
+gen_desk = 95.0
 system = 100.0
 cli = 100.0
 
 [[batches]]
 id = "GDA-Core"
-scope = "gda"
+scope = "gen_desk"
 tier = "Tier 0"
-paths = ["src/gda/core"]
-test_paths = ["tests/test_gda/test_core"]
+paths = ["src/gen_desk/core"]
+test_paths = ["tests/test_gen_desk/test_core"]
 
 [[batches]]
 id = "GDA-Enums-Types"
-scope = "gda"
+scope = "gen_desk"
 tier = "Tier 1"
-paths = ["src/gda/enums", "src/gda/types"]
-test_paths = ["tests/test_gda/test_enums", "tests/test_gda/test_types"]
+paths = ["src/gen_desk/enums", "src/gen_desk/types"]
+test_paths = ["tests/test_gen_desk/test_enums", "tests/test_gen_desk/test_types"]
 
 [[batches]]
 id = "GDA-IO"
-scope = "gda"
+scope = "gen_desk"
 tier = "Tier 2"
-paths = ["src/gda/io"]
-test_paths = ["tests/test_gda/test_io"]
+paths = ["src/gen_desk/io"]
+test_paths = ["tests/test_gen_desk/test_io"]
 
 [[batches]]
 id = "GDA-DB"
-scope = "gda"
+scope = "gen_desk"
 tier = "Tier 2"
-paths = ["src/gda/db"]
-test_paths = ["tests/test_gda/test_db"]
+paths = ["src/gen_desk/db"]
+test_paths = ["tests/test_gen_desk/test_db"]
 
 [[batches]]
 id = "GDA-Model"
-scope = "gda"
+scope = "gen_desk"
 tier = "Tier 3"
-paths = ["src/gda/model"]
-test_paths = ["tests/test_gda/test_model"]
+paths = ["src/gen_desk/model"]
+test_paths = ["tests/test_gen_desk/test_model"]
 
 [[batches]]
 id = "GDA-Entity"
-scope = "gda"
+scope = "gen_desk"
 tier = "Tier 4"
-paths = ["src/gda/entity"]
-test_paths = ["tests/test_gda/test_entity"]
+paths = ["src/gen_desk/entity"]
+test_paths = ["tests/test_gen_desk/test_entity"]
 
 [[batches]]
 id = "System-Plumbing"

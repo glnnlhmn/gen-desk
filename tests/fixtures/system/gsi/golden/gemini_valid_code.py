@@ -1,5 +1,5 @@
 # Name: config.py
-# Path: src/gda/core/config.py
+# Path: src/gen_desk/core/config.py
 # Version: 1.0.0+build.r1
 """Golden fixture."""
 

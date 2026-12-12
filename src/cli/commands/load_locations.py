@@ -16,15 +16,15 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from gda.core.config import DatabaseConfig
-from gda.core.introspectable import IntrospectableMixin
-from gda.db.session import DatabaseSessionManager
-from gda.entity.locations.collection import Locations
-from gda.entity.locations.util import import_file, save_to_db
+from gen_desk.core.config import DatabaseConfig
+from gen_desk.core.introspectable import IntrospectableMixin
+from gen_desk.db.session import DatabaseSessionManager
+from gen_desk.entity.locations.collection import Locations
+from gen_desk.entity.locations.util import import_file, save_to_db
 
 __version__ = "1.0.1+build.1"
 
-logger = logging.getLogger("gda.cli.load_locations")
+logger = logging.getLogger("gen_desk.cli.load_locations")
 
 
 class LocationLoader(IntrospectableMixin):
