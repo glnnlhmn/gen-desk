@@ -277,7 +277,7 @@ def test_module_main_entrypoint_execution(
     setup_dir = workspace_env / "data" / "setup" / "dev" / "locations"
     create_partition_file(setup_dir, "00_test.json", total_count=1)
 
-    monkeypatch.setattr("gda.entity.locations.util.save_to_db", lambda col: 1)
+    monkeypatch.setattr("gen_desk.entity.locations.util.save_to_db", lambda col: 1)
     monkeypatch.delitem(sys.modules, "cli.commands.load_locations", raising=False)
     monkeypatch.setattr(
         sys,

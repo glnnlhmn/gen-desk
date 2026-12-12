@@ -16,19 +16,19 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-from gda.core.config import DatabaseConfig
-from gda.core.introspectable import IntrospectableMixin
-from gda.db.session import DatabaseSessionManager
-from gda.entity.locations.collection import Locations
-from gda.entity.locations.util import import_file as import_locations_file
-from gda.entity.locations.util import save_to_db as save_locations_to_db
-from gda.entity.sites.collection import Sites
-from gda.entity.sites.util import import_file as import_sites_file
-from gda.entity.sites.util import save_to_db as save_sites_to_db
+from gen_desk.core.config import DatabaseConfig
+from gen_desk.core.introspectable import IntrospectableMixin
+from gen_desk.db.session import DatabaseSessionManager
+from gen_desk.entity.locations.collection import Locations
+from gen_desk.entity.locations.util import import_file as import_locations_file
+from gen_desk.entity.locations.util import save_to_db as save_locations_to_db
+from gen_desk.entity.sites.collection import Sites
+from gen_desk.entity.sites.util import import_file as import_sites_file
+from gen_desk.entity.sites.util import save_to_db as save_sites_to_db
 
 __version__ = "1.0.1+build.1"
 
-logger = logging.getLogger("gda.cli.load_setup")
+logger = logging.getLogger("gen_desk.cli.load_setup")
 
 
 class SetupLoader(IntrospectableMixin):

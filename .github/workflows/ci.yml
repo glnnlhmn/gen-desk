@@ -49,8 +49,8 @@ jobs:
 
       - name: Run pytest with branch coverage gate (95%)
         shell: bash
-        run: pytest --basetemp="${{ runner.temp }}/pytest_tmp" --cov=gda --cov=system --cov=cli --cov-branch --cov-fail-under=95
+        run: pytest --basetemp="${{ runner.temp }}/pytest_tmp" --cov=gen_desk --cov=system --cov=cli --cov-branch --cov-fail-under=95
 
       - name: Report Radon cyclomatic complexity baseline
         shell: bash
-        run: radon cc src/gda src/system src/cli -s -a -n C
+        run: radon cc src/gen_desk src/system src/cli -s -a -n C

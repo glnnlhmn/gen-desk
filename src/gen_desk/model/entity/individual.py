@@ -1,0 +1,446 @@
+"""Path: src/gen_desk/model/entity/individual.py
+
+Genealogical individual entity model extending BaseEntity[IndividualID].
+
+Operational Role:
+    Defines Individual representing genealogical personas across the digital
+    archive. Inherits lifecycle management, dirty tracking, guarded evolve(),
+    audit timestamps, soft-deprecation tombstones, and embedded Note collections
+    from BaseEntity[IndividualID].
+
+Classes:
+    Individual: Genealogical individual entity model.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Callable, Sequence
+from typing import Any, ClassVar, Self
+
+from pydantic import ConfigDict, Field
+from pydantic.dataclasses import dataclass
+
+from gen_desk.core.dates import calculate_age_years, parse_iso_date_parts
+from gen_desk.core.enums.core import Sex
+from gen_desk.core.enums.date import DateModifier
+from gen_desk.core.errors import ModelFormatError, ModelRangeError
+from gen_desk.core.types import ENTITY_ID_REGEXES, ENTITY_URN_REGEXES
+from gen_desk.model.atom.gender import GenderAtom
+from gen_desk.model.atom.id import IndividualID, LocationID, SiteID
+from gen_desk.model.base._coerce import coerce_id
+from gen_desk.model.base.audit import AuditStamp
+from gen_desk.model.base.date import EventDate
+from gen_desk.model.base.entity import (
+    BaseEntity,
+    deserialize_entity_envelope,
+    parse_json_object,
+    validate_entity_identity_and_urn,
+)
+from gen_desk.model.base.name import NamePerson
+from gen_desk.model.base.note import Note
+from gen_desk.model.base.tombstone import Tombstone
+
+__version__ = "1.0.1+build.1"
+
+__all__ = ["Individual"]
+
+_INDIVIDUAL_ID_PATTERN: re.Pattern[str] = ENTITY_ID_REGEXES["IND"]
+_INDIVIDUAL_URN_PATTERN: re.Pattern[str] = ENTITY_URN_REGEXES["IND"]
+
+
+# ==============================================================================
+# MODULE-LEVEL COERCION & VALIDATION HELPERS
+# ==============================================================================
+
+
+def _resolve_vital_date(
+    val: EventDate | str | dict[str, Any] | None,
+) -> EventDate | None:
+    """Resolve raw vital date expression, dict payload, or EventDate into EventDate."""
+    if val is None or isinstance(val, EventDate):
+        return val
+    if isinstance(val, str):
+        return EventDate.create(val)
+    if isinstance(val, dict):
+        if "start_date" in val and "end_date" in val:
+            return EventDate.create(
+                date=str(val["start_date"]),
+                modifier=val.get("modifier", DateModifier.BETWEEN),
+                end_date=str(val["end_date"]),
+            )
+        return EventDate.from_dict(val)
+    raise TypeError(f"Unsupported vital date payload type: {type(val).__name__}.")
+
+
+def _resolve_place_id(
+    place_id: LocationID | SiteID | str | None,
+) -> LocationID | SiteID | None:
+    """Resolve LocationID, SiteID, or prefixed string token into strongly-typed AtomID."""
+    if place_id is None or isinstance(place_id, (LocationID, SiteID)):
+        return place_id
+    token = str(place_id).strip()
+    return SiteID(token) if token.startswith("SID-") else LocationID(token)
+
+
+def _resolve_gender(gender: GenderAtom | Sex | str | None) -> GenderAtom:
+    """Resolve GenderAtom, Sex enum, raw string token, or None into GenderAtom."""
+    if gender is None:
+        return GenderAtom("U")
+    if isinstance(gender, GenderAtom):
+        return gender
+    if isinstance(gender, Sex):
+        return GenderAtom(gender.value[0])
+    token = str(gender).strip()
+    try:
+        sex_member = Sex.from_input(token)
+        return GenderAtom(sex_member.value[0])
+    except (ValueError, ModelFormatError):
+        return GenderAtom(token)
+
+
+def _resolve_person_name(name: NamePerson | str) -> NamePerson:
+    """Resolve NamePerson instance or non-blank string into NamePerson."""
+    if isinstance(name, NamePerson):
+        return name
+    if isinstance(name, str):
+        clean_str = name.strip()
+        if not clean_str:
+            raise ModelFormatError("Individual 'name' cannot be empty or whitespace.")
+        return NamePerson.create(raw=clean_str)
+    raise TypeError(
+        f"Individual 'name' must be an instance of NamePerson or str, got {type(name).__name__}."
+    )
+
+
+def _validate_vital_bounds(ind: Individual) -> None:
+    """Enforce living/deceased consistency and chronological birth-before-death bounds."""
+    if not ind.is_deceased:
+        if ind.death_date is not None:
+            raise ModelFormatError(
+                "Individual cannot define death_date while is_deceased is False."
+            )
+        if ind.death_place_id is not None:
+            raise ModelFormatError(
+                "Individual cannot define death_place_id while is_deceased is False."
+            )
+
+    b_year = ind.birth_year
+    d_year = ind.death_year
+    if b_year is not None and d_year is not None and d_year < b_year:
+        raise ModelRangeError(
+            f"Death year ({d_year}) cannot precede birth year ({b_year}).",
+            details={"birth_year": b_year, "death_year": d_year},
+        )
+
+
+_INDIVIDUAL_EVOLVE_COERCERS: dict[str, Callable[[Any], Any]] = {
+    "name": _resolve_person_name,
+    "gender": _resolve_gender,
+    "birth_date": _resolve_vital_date,
+    "death_date": _resolve_vital_date,
+    "birth_place_id": _resolve_place_id,
+    "death_place_id": _resolve_place_id,
+}
+
+
+# ==============================================================================
+# INDIVIDUAL DOMAIN ENTITY
+# ==============================================================================
+
+
+@dataclass(
+    repr=False,
+    config=ConfigDict(frozen=True, extra="forbid", strict=True),
+    kw_only=True,
+)
+class Individual(BaseEntity[IndividualID]):
+    """Genealogical individual record capturing intrinsic identity, vital bounds, and anchors."""
+
+    name: NamePerson = Field(
+        ..., description="Standard structured personal name for primary identity."
+    )
+    canonical_urn: str = Field(
+        ...,
+        description="Deterministic lookup URN (e.g., 'urn:gda:ind:smith_john_1842').",
+    )
+    gender: GenderAtom = Field(
+        default_factory=lambda: GenderAtom("U"),
+        description="Biological sex or gender recorded at birth ('M', 'F', or 'U').",
+    )
+    birth_date: EventDate | None = Field(
+        default=None,
+        description="Point or BETWEEN range date for birth/baptism with modifier support.",
+    )
+    death_date: EventDate | None = Field(
+        default=None,
+        description="Point or BETWEEN range date for death/burial with modifier support.",
+    )
+    birth_place_id: LocationID | SiteID | None = Field(
+        default=None,
+        description="Jurisdiction (LOC) or physical venue (SID) of vital origin.",
+    )
+    death_place_id: LocationID | SiteID | None = Field(
+        default=None,
+        description="Jurisdiction (LOC) or physical venue (SID) of vital conclusion.",
+    )
+    is_deceased: bool = Field(
+        default=True,
+        description="Death status flag; distinguishes confirmed deceased from living individuals.",
+    )
+
+    _ID_PATTERN: ClassVar[re.Pattern[str]] = _INDIVIDUAL_ID_PATTERN
+    _URN_PATTERN: ClassVar[re.Pattern[str]] = _INDIVIDUAL_URN_PATTERN
+    _URN_FORMAT_HINT: ClassVar[str] = "urn:gda:ind:<slug>"
+
+    def __post_init__(self) -> None:
+        """Enforce domain invariants, regex formatting, and boundary guards."""
+        super().__post_init__()
+        validate_entity_identity_and_urn(
+            self,
+            expected_id_cls=IndividualID,
+            id_pattern=self._ID_PATTERN,
+            urn_pattern=self._URN_PATTERN,
+            entity_name="Individual",
+            id_format_hint="IND-######",
+            urn_format_hint=self._URN_FORMAT_HINT,
+        )
+        _validate_vital_bounds(self)
+
+    # ==========================================================================
+    # PROPERTIES
+    # ==========================================================================
+
+    @property
+    def canonical_name(self) -> str:
+        """Forward standardized canonical modern string."""
+        return self.name.canonical
+
+    @property
+    def full_name(self) -> str:
+        """Forward structured personal display name."""
+        return self.name.full_name
+
+    @property
+    def given(self) -> str | None:
+        """Forward given name component."""
+        return self.name.given
+
+    @property
+    def surname(self) -> str | None:
+        """Forward surname component."""
+        return self.name.surname
+
+    @property
+    def sex(self) -> str:
+        """Backward-compatibility property returning single-character gender code."""
+        return self.gender.value
+
+    @property
+    def married_names(self) -> list[str]:
+        """Forward list of married surnames."""
+        return self.name.married
+
+    @property
+    def aliases(self) -> list[str]:
+        """Forward vernacular monikers or colloquial nicknames."""
+        return self.name.aliases
+
+    @property
+    def alternate_names(self) -> list[str]:
+        """Backward-compatibility accessor returning aliases list."""
+        return self.name.aliases
+
+    @property
+    def birth_year(self) -> int | None:
+        """Extract lower-bound birth year directly from temporal atom."""
+        return (
+            parse_iso_date_parts(self.birth_date.date.value)[0]
+            if self.birth_date is not None
+            else None
+        )
+
+    @property
+    def death_year(self) -> int | None:
+        """Extract lower-bound death year directly from temporal atom."""
+        return (
+            parse_iso_date_parts(self.death_date.date.value)[0]
+            if self.death_date is not None
+            else None
+        )
+
+    @property
+    def approximate_age(self) -> int | None:
+        """Calculate estimated lifespan duration in calendar years."""
+        b_year = self.birth_year
+        d_year = self.death_year
+        if b_year is not None and d_year is not None:
+            return calculate_age_years(b_year, d_year)
+        return None
+
+    @property
+    def sort_key(self) -> tuple[str, str, int, str]:
+        """Deterministic Register Sort: (surname, given, birth_year_lower_bound, id)."""
+        surname_key = (self.name.surname or "").lower()
+        given_key = (self.name.given or "").lower()
+        birth_year_key = self.birth_year if self.birth_year is not None else 9999
+        return (surname_key, given_key, birth_year_key, self.id.value)
+
+    # ==========================================================================
+    # FACTORY
+    # ==========================================================================
+
+    @classmethod
+    def create(
+        cls,
+        individual_id: IndividualID | str,
+        name: NamePerson | str,
+        canonical_urn: str,
+        audit: AuditStamp | None = None,
+        tombstone: Tombstone[IndividualID] | None = None,
+        notes: Sequence[Note] | None = None,
+        gender: GenderAtom | Sex | str | None = None,
+        birth_date: EventDate | str | dict[str, Any] | None = None,
+        death_date: EventDate | str | dict[str, Any] | None = None,
+        birth_place_id: LocationID | SiteID | str | None = None,
+        death_place_id: LocationID | SiteID | str | None = None,
+        is_deceased: bool | None = None,
+    ) -> Individual:
+        """Factory constructor instantiating a validated Individual entity."""
+        return cls(
+            id=coerce_id(individual_id, IndividualID),
+            name=_resolve_person_name(name),
+            canonical_urn=canonical_urn.strip() if canonical_urn else "",
+            gender=_resolve_gender(gender),
+            birth_date=_resolve_vital_date(birth_date),
+            death_date=_resolve_vital_date(death_date),
+            birth_place_id=_resolve_place_id(birth_place_id),
+            death_place_id=_resolve_place_id(death_place_id),
+            is_deceased=is_deceased if is_deceased is not None else True,
+            audit=audit if audit is not None else AuditStamp.now(),
+            tombstone=tombstone if tombstone is not None else Tombstone[IndividualID](),
+            notes=list(notes) if notes is not None else [],
+        )
+
+    # ==========================================================================
+    # EVOLUTION COERCION & DOMAIN VERBS
+    # ==========================================================================
+
+    def _coerce_evolve_changes(self, changes: dict[str, Any]) -> dict[str, Any]:
+        """Coerce Individual-specific fields prior to BaseEntity.evolve() replacement."""
+        resolved = super()._coerce_evolve_changes(changes)
+        for key, val in list(resolved.items()):
+            coercer = _INDIVIDUAL_EVOLVE_COERCERS.get(key)
+            if coercer is not None:
+                resolved[key] = coercer(val)
+        return resolved
+
+    def add_alias(self, alias: str) -> Self:
+        """Return a new immutable copy with unique alias appended to naming value object."""
+        return self.evolve(name=self.name.add_alias(alias))
+
+    def remove_alias(self, alias: str) -> Self:
+        """Return a new immutable copy with alias removed from naming value object."""
+        return self.evolve(name=self.name.remove_alias(alias))
+
+    def add_married(self, married_name: str) -> Self:
+        """Return a new immutable copy with unique married surname appended."""
+        return self.evolve(name=self.name.add_married(married_name))
+
+    def remove_married(self, married_name: str) -> Self:
+        """Return a new immutable copy with married surname removed."""
+        return self.evolve(name=self.name.remove_married(married_name))
+
+    # ==========================================================================
+    # SERIALIZATION
+    # ==========================================================================
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize Individual entity, domain attributes, and embedded notes to a dictionary."""
+        data: dict[str, Any] = {
+            "id": self.id.value,
+            "name": self.name.to_dict(),
+            "canonical_urn": self.canonical_urn,
+            "gender": self.gender.value,
+            "is_deceased": self.is_deceased,
+            "audit": self.audit.to_dict(),
+            "tombstone": self.tombstone.to_dict(),
+            "notes": [n.to_dict() for n in self.notes],
+        }
+        if self.birth_date is not None:
+            data["birth_date"] = self.birth_date.to_dict()
+        if self.death_date is not None:
+            data["death_date"] = self.death_date.to_dict()
+        if self.birth_place_id is not None:
+            data["birth_place_id"] = self.birth_place_id.value
+        if self.death_place_id is not None:
+            data["death_place_id"] = self.death_place_id.value
+        return data
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Individual:
+        """Deserialize a dictionary payload into an immutable Individual entity."""
+        if not isinstance(data, dict):
+            raise ModelFormatError("Individual payload must be a dictionary.")
+
+        raw_id = data.get("id")
+        if not raw_id:
+            raise ModelFormatError("Missing required field 'id' for Individual.")
+
+        raw_name = data.get("name")
+        if not raw_name:
+            raise ModelFormatError("Missing required field 'name' for Individual.")
+        name_obj = (
+            NamePerson.from_dict(raw_name)
+            if isinstance(raw_name, dict)
+            else NamePerson.create(raw=str(raw_name))
+        )
+
+        audit_obj, tombstone_obj, notes_list = deserialize_entity_envelope(
+            data, id_cls=IndividualID
+        )
+
+        return cls.create(
+            individual_id=str(raw_id),
+            name=name_obj,
+            canonical_urn=str(data.get("canonical_urn", "")),
+            audit=audit_obj,
+            tombstone=tombstone_obj,
+            notes=notes_list,
+            gender=data.get("gender", "U"),
+            birth_date=data.get("birth_date"),
+            death_date=data.get("death_date"),
+            birth_place_id=data.get("birth_place_id"),
+            death_place_id=data.get("death_place_id"),
+            is_deceased=bool(data.get("is_deceased", True)),
+        )
+
+    def to_json(self) -> str:
+        """Serialize Individual entity to a JSON formatted string."""
+        return json.dumps(self.to_dict(), ensure_ascii=False)
+
+    @classmethod
+    def from_json(cls, payload: str) -> Individual:
+        """Deserialize a JSON string directly into an Individual instance."""
+        return cls.from_dict(parse_json_object(payload, entity_name="Individual"))
+
+    def __str__(self) -> str:
+        dates: list[str] = []
+        if self.birth_date:
+            dates.append(f"b. {self.birth_date}")
+        if self.death_date:
+            dates.append(f"d. {self.death_date}")
+        elif not self.is_deceased:
+            dates.append("living")
+        elif dates:
+            dates.append("d. unk")
+
+        span_str = f" ({', '.join(dates)})" if dates else ""
+        return f"{self.full_name} [{self.gender.value}]{span_str} ({self.id.value})"
+
+    def __repr__(self) -> str:
+        return (
+            f"Individual(id={self.id!r}, full_name={self.full_name!r}, "
+            f"gender={self.gender!r}, canonical_urn={self.canonical_urn!r})"
+        )
