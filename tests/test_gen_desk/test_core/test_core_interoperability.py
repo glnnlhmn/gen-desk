@@ -36,7 +36,7 @@ from gen_desk.core import (
     validate_iso_timestamp,
 )
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

@@ -15,7 +15,7 @@ from gen_desk.model.source.military.casualty.burial import MilitaryBurialRecord
 from gen_desk.model.source.military.casualty.combat import CombatCasualtyRecord
 from gen_desk.model.source.military.casualty.pow import PrisonerOfWarRecord
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "CasualtyCategory",  # gda.core.enums.military

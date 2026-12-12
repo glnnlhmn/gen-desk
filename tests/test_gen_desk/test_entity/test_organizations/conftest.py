@@ -23,7 +23,7 @@ from gen_desk.model.base.name import NameThing
 from gen_desk.model.base.tombstone import Tombstone
 from gen_desk.model.entity.organization import Organization
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "active_organization",

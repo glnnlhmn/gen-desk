@@ -58,7 +58,7 @@ from gen_desk.core.constants.military import (
     WWII_DRAFT_YEARS,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "CENSUS_SHEET_SIDES",

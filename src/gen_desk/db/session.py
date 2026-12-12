@@ -29,7 +29,7 @@ from gen_desk.db.exceptions import (
 )
 from gen_desk.io.atomic import AtomicWriter
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "DatabaseSessionManager",

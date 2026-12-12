@@ -21,7 +21,7 @@ from gen_desk.db.schema.manager import SCHEMA_MIGRATIONS_TABLE, SchemaManager, _
 from gen_desk.db.schema.migrations import MIGRATION_REGISTRY, Migration
 from gen_desk.db.session import DatabaseSessionManager
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

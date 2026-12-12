@@ -17,12 +17,12 @@ Database persistence, schema migration, and entity mapping facade for GDA.
 
 | Module          | Version         | Canonical Description                                                               |
 | :-------------- | :-------------- | :---------------------------------------------------------------------------------- |
-| `exceptions.py` | `1.0.1+build.1` | Database persistence exception hierarchy for the Genealogy Digital Archive.         |
-| `session.py`    | `1.0.1+build.1` | SQLite connection lifecycle, atomic transaction management, and WAL-safe utilities. |
+| `exceptions.py` | `1.1.1+build.1` | Database persistence exception hierarchy for the Genealogy Digital Archive.         |
+| `session.py`    | `1.1.1+build.1` | SQLite connection lifecycle, atomic transaction management, and WAL-safe utilities. |
 
 ## Public Exports & Consumption Contract
 Exports: `BaseRowMapper`, `ConnectionTimeoutError`, `ConstraintViolationError`, `DatabaseConnectionError`, `DatabaseError`, `DatabaseOperationalError`, `DatabaseSessionManager`, `DirtyStateError`, `EntityMappingError`, `FactRowMapper`, `FamilyRowMapper`, `IndividualRowMapper`, `LocationRowMapper`, `MIGRATION_REGISTRY`, `Migration`, `OrganizationRowMapper`, `RecordNotFoundError`, `SchemaManager`, `SchemaMigrationError`, `SiteRowMapper`, `TransactionError`, `get_mapper`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: abbfdcd3765d20ef -->
+<!-- gdrm-hash: 96ff6366673c503c -->

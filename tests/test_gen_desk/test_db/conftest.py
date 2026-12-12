@@ -14,7 +14,7 @@ import pytest
 
 from gen_desk.db.session import DatabaseSessionManager
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "memory_session",

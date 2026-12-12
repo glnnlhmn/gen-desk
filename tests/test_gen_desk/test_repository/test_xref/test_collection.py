@@ -67,7 +67,7 @@ from gen_desk.repository.xref.collection import (
     SurnameXRefCollection,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

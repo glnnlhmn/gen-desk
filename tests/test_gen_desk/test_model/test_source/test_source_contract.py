@@ -37,7 +37,7 @@ from gen_desk.model.atom.urn import (
 )
 from gen_desk.model.base.source import SourceRecord
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 _EXPECTED_SUBPACKAGES = {
     "cemetery",

@@ -139,7 +139,7 @@ from gen_desk.repository.xref import (
     SurnameXRefRepository,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "AcademicCredentialCollection",

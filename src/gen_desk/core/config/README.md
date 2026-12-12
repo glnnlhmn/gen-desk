@@ -13,13 +13,13 @@ Public configuration interface for GDA Core components.
 
 | Module      | Version         | Canonical Description                                                           |
 | :---------- | :-------------- | :------------------------------------------------------------------------------ |
-| `app.py`    | `1.0.1+build.1` | Root application configuration container and layered loader entry points.       |
-| `loader.py` | `1.0.1+build.2` | Stateless TOML, environment-variable, and override loaders for GDA Core config. |
-| `models.py` | `1.0.1+build.1` | Immutable Pydantic configuration schemas for GDA Core subsystems.               |
+| `app.py`    | `1.1.1+build.1` | Root application configuration container and layered loader entry points.       |
+| `loader.py` | `1.1.1+build.1` | Stateless TOML, environment-variable, and override loaders for GDA Core config. |
+| `models.py` | `1.1.1+build.1` | Immutable Pydantic configuration schemas for GDA Core subsystems.               |
 
 ## Public Exports & Consumption Contract
 Exports: `AppConfig`, `DatabaseConfig`, `ImmutableBaseModel`, `LoggingConfig`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 7d88dd0856176e00 -->
+<!-- gdrm-hash: b3e547f928ae06dd -->

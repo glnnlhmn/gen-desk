@@ -13,14 +13,14 @@ Foundational documentary source citations, metadata headers, and base record mod
 
 | Module         | Version         | Canonical Description                                                                         |
 | :------------- | :-------------- | :-------------------------------------------------------------------------------------------- |
-| `_helpers.py`  | `1.0.1+build.1` | Shared composite coercion, serialization, and factory helpers for documentary source records. |
-| `metadata.py`  | `1.0.1+build.1` | Cataloging metadata header envelope for documentary source records.                           |
-| `record.py`    | `1.0.1+build.1` | Foundational documentary source record base class and reflection serializers.                 |
-| `reference.py` | `1.0.1+build.1` | Evidentiary source reference citation value object.                                           |
+| `_helpers.py`  | `1.1.1+build.1` | Shared composite coercion, serialization, and factory helpers for documentary source records. |
+| `metadata.py`  | `1.1.1+build.1` | Cataloging metadata header envelope for documentary source records.                           |
+| `record.py`    | `1.1.1+build.1` | Foundational documentary source record base class and reflection serializers.                 |
+| `reference.py` | `1.1.1+build.1` | Evidentiary source reference citation value object.                                           |
 
 ## Public Exports & Consumption Contract
 Exports: `RecordMetadata`, `SourceRecord`, `SourceReference`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: afb49154888b2c12 -->
+<!-- gdrm-hash: cbf5caea77ccdd88 -->

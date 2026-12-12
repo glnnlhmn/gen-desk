@@ -33,7 +33,7 @@ from gen_desk.model.base.audit import AuditStamp
 from gen_desk.model.base.tombstone import Tombstone
 from gen_desk.model.source.probate import ProbateRecord, WillBequest
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 _URN_WILL = "URN:WILL:1874:US_PA_CUMBERLAND:WILL_BOOK_P_P142"
 _URN_SRC = "URN:SRC:1876:US_NH_MERRIMACK:PROBATE_DOCKET_19"

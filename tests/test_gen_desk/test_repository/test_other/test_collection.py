@@ -25,7 +25,7 @@ from gen_desk.model.base.date import EventDate
 from gen_desk.model.source.other.miscellaneous import OtherMiscellaneousRecord
 from gen_desk.repository.other.collection import OtherMiscellaneousCollection
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

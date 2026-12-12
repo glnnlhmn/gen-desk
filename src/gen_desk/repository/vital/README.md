@@ -13,12 +13,12 @@ SQLite repositories and in-memory collections for Vital archival source records.
 
 | Module          | Version         | Canonical Description                                    |
 | :-------------- | :-------------- | :------------------------------------------------------- |
-| `collection.py` | `1.0.1+build.1` | In-memory collections for Vital archival source records. |
-| `repository.py` | `1.0.1+build.1` | SQLite repositories for Vital archival source records.   |
+| `collection.py` | `1.1.1+build.1` | In-memory collections for Vital archival source records. |
+| `repository.py` | `1.1.1+build.1` | SQLite repositories for Vital archival source records.   |
 
 ## Public Exports & Consumption Contract
 Exports: `BaptismCollection`, `BaptismRepository`, `BirthCollection`, `BirthRepository`, `DeathCollection`, `DeathRepository`, `DivorceCollection`, `DivorceRepository`, `MarriageCollection`, `MarriageRepository`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: d7e6ad7b209f8d64 -->
+<!-- gdrm-hash: b62da43221cc267e -->

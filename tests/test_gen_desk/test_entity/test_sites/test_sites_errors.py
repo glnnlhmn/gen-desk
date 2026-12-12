@@ -14,7 +14,7 @@ from gen_desk.entity.sites.errors import (
     SiteValidationError,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 # ==============================================================================
 # GROUP 1: SITE ERROR HIERARCHY & INITIALIZATION

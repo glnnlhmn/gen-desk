@@ -33,7 +33,7 @@ from gen_desk.model.base.date import EventDate
 from gen_desk.model.base.tombstone import Tombstone
 from gen_desk.model.source.publications import NewspaperClipRecord
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 _ST_NEWS_CAT = st.from_regex(r"[A-Z]{3,15}", fullmatch=True)
 

@@ -11,7 +11,7 @@ from __future__ import annotations
 from gen_desk.model.source.land.deed import DeedParty, LandDeedRecord, LandParcel
 from gen_desk.model.source.land.grant import LandGrantRecord
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "DeedParty",  # gda.model.source.land.deed

@@ -34,7 +34,7 @@ from gen_desk.model.source.military.awards import (
 )
 from gen_desk.model.source.military.service import MilitaryBranch
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

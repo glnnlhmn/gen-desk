@@ -16,7 +16,7 @@ from typing import Any, ClassVar
 
 from gen_desk.core.types import ISO_TIMESTAMP_FMT
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "ConfigError",

@@ -27,7 +27,7 @@ from gen_desk.core.config import LoggingConfig
 from gen_desk.core.errors import ConfigValidationError
 from gen_desk.core.logging import GDALogger
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

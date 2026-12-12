@@ -20,7 +20,7 @@ from typing import Any
 
 from hypothesis import strategies as st
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "binary_and_chunk_size",

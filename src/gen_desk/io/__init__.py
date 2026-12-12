@@ -30,7 +30,7 @@ from gen_desk.io.errors import (
 from gen_desk.io.json import GDAJsonIO
 from gen_desk.io.text import GDATextIO
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "AtomicWriteError",  # errors.py

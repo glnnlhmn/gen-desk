@@ -28,7 +28,7 @@ from gen_desk.model.atom.id import (
 )
 from gen_desk.model.xref.location_xref import _coerce_atom_subclass, _resolve_target_id
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "MediaTargetID",

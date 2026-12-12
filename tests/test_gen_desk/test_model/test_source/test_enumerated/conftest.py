@@ -15,7 +15,7 @@ import pytest
 
 from gen_desk.model.atom.urn import CensusUrn, SourceURN
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "valid_census_urn",

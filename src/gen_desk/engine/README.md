@@ -17,14 +17,14 @@ Kinship graph analysis, plausibility engines, and relationship resolvers.
 
 | Module              | Version         | Canonical Description                                                                |
 | :------------------ | :-------------- | :----------------------------------------------------------------------------------- |
-| `_base_resolver.py` | `1.0.1+build.1` | Shared in-memory graph resolver primitives and reverse-index bucket pruning helpers. |
-| `fact_resolver.py`  | `1.0.1+build.1` | Active in-memory fact participant inverted indexer and relationship resolver.        |
-| `media_resolver.py` | `1.0.1+build.1` | Active in-memory media graph indexer and bidirectional resolver.                     |
-| `resolver.py`       | `1.0.1+build.1` | Active in-memory graph indexers and bidirectional relationship resolvers.            |
+| `_base_resolver.py` | `1.1.1+build.1` | Shared in-memory graph resolver primitives and reverse-index bucket pruning helpers. |
+| `fact_resolver.py`  | `1.1.1+build.1` | Active in-memory fact participant inverted indexer and relationship resolver.        |
+| `media_resolver.py` | `1.1.1+build.1` | Active in-memory media graph indexer and bidirectional resolver.                     |
+| `resolver.py`       | `1.1.1+build.1` | Active in-memory graph indexers and bidirectional relationship resolvers.            |
 
 ## Public Exports & Consumption Contract
 Exports: `FactParticipantResolver`, `IndividualFamilyResolver`, `MediaXRefResolver`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 84ab7bf9cc0eb368 -->
+<!-- gdrm-hash: f077464b23b3f62b -->

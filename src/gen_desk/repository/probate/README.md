@@ -13,12 +13,12 @@ SQLite repositories and in-memory collections for Probate archival source record
 
 | Module          | Version         | Canonical Description                                      |
 | :-------------- | :-------------- | :--------------------------------------------------------- |
-| `collection.py` | `1.0.1+build.1` | In-memory collections for Probate archival source records. |
-| `repository.py` | `1.0.1+build.1` | SQLite repositories for Probate archival source records.   |
+| `collection.py` | `1.1.1+build.1` | In-memory collections for Probate archival source records. |
+| `repository.py` | `1.1.1+build.1` | SQLite repositories for Probate archival source records.   |
 
 ## Public Exports & Consumption Contract
 Exports: `EstateInventoryCollection`, `EstateInventoryRepository`, `ProbateCollection`, `ProbateRepository`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 943814dcb0a4552a -->
+<!-- gdrm-hash: 7a7c131df88dd445 -->

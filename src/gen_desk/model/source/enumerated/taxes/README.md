@@ -13,12 +13,12 @@ Historical tax assessment rolls, septennial censuses, and freemen/exoneration li
 
 | Module          | Version         | Canonical Description                                                      |
 | :-------------- | :-------------- | :------------------------------------------------------------------------- |
-| `base.py`       | `1.0.1+build.1` | Historical tax assessment and fiscal valuation roll domain models.         |
-| `septennial.py` | `1.0.1+build.1` | Pennsylvania Septennial Census, Freemen List, and Exoneration List models. |
+| `base.py`       | `1.1.1+build.1` | Historical tax assessment and fiscal valuation roll domain models.         |
+| `septennial.py` | `1.1.1+build.1` | Pennsylvania Septennial Census, Freemen List, and Exoneration List models. |
 
 ## Public Exports & Consumption Contract
 Exports: `AssessedProperty`, `SeptennialCensusRecord`, `TaxAssessmentRecord`, `TaxpayerClassification`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: d6b9af3f27e257e3 -->
+<!-- gdrm-hash: 982aa90f0604335a -->

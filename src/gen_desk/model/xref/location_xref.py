@@ -38,7 +38,7 @@ from gen_desk.model.atom.id import (
     SourceID,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "LocationTargetID",

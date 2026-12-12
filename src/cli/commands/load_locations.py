@@ -22,7 +22,7 @@ from gen_desk.db.session import DatabaseSessionManager
 from gen_desk.entity.locations.collection import Locations
 from gen_desk.entity.locations.util import import_file, save_to_db
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 logger = logging.getLogger("gen_desk.cli.load_locations")
 

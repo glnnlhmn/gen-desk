@@ -51,7 +51,7 @@ from gen_desk.model.source.probate.inventory import (
 )
 from gen_desk.model.source.probate.will import ProbateRecord, WillBequest
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

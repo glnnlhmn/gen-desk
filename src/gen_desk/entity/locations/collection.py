@@ -43,7 +43,7 @@ from gen_desk.model.base.tombstone import Tombstone
 from gen_desk.model.entity.location import Location
 from gen_desk.util.text import clean_string, slugify
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "Locations",

@@ -27,7 +27,7 @@ from gen_desk.model.base._coerce import coerce_model_enum, coerce_optional_str, 
 from gen_desk.model.base.audit import AuditStamp
 from gen_desk.util.text import clean_unique_strings
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "Legibility",

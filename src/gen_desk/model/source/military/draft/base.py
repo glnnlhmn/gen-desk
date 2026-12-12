@@ -24,7 +24,7 @@ from gen_desk.model.atom.urn import MilitaryDraftUrn
 from gen_desk.model.atom.year import HistoricalYear
 from gen_desk.model.base.source import SourceRecord
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = ["DraftCardTier", "MilitaryDraftRecord"]
 

@@ -23,7 +23,7 @@ from gen_desk.model.source.other.miscellaneous import OtherMiscellaneousRecord
 from gen_desk.repository.errors import RecordNotFoundError
 from gen_desk.repository.other.repository import OtherMiscellaneousRepository
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

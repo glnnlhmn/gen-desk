@@ -13,12 +13,12 @@ SQLite repositories and in-memory collections for Organization archival sources.
 
 | Module          | Version         | Canonical Description                                           |
 | :-------------- | :-------------- | :-------------------------------------------------------------- |
-| `collection.py` | `1.0.1+build.1` | In-memory collections for Organization archival source records. |
-| `repository.py` | `1.0.1+build.1` | SQLite repositories for Organization archival source records.   |
+| `collection.py` | `1.1.1+build.1` | In-memory collections for Organization archival source records. |
+| `repository.py` | `1.1.1+build.1` | SQLite repositories for Organization archival source records.   |
 
 ## Public Exports & Consumption Contract
 Exports: `OrganizationMembershipCollection`, `OrganizationMembershipRepository`, `OrganizationRosterCollection`, `OrganizationRosterRepository`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: b7c96b5a43157237 -->
+<!-- gdrm-hash: d087ed1df61063d9 -->

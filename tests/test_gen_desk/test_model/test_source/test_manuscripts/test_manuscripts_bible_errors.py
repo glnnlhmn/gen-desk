@@ -23,7 +23,7 @@ from gen_desk.model.atom.urn import SourceURN
 from gen_desk.model.base.audit import AuditStamp
 from gen_desk.model.source.manuscripts import BibleRegisterEntry, FamilyBibleRecord
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

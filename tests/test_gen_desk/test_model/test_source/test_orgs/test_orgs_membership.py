@@ -32,7 +32,7 @@ from gen_desk.model.base.date import EventDate, TimePeriod
 from gen_desk.model.base.tombstone import Tombstone
 from gen_desk.model.source.orgs import OrganizationMembershipRecord
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 _SRC_URN = "URN:SRC:1892:US_NH_CONCORD:CHURCH-ROLL-P12"
 _SRC_URN_MIN = "URN:SRC:1901:US_NH_CONCORD:LODGE70-ENTRY1"

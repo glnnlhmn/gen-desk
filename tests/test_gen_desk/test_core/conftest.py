@@ -22,7 +22,7 @@ from gen_desk.core.errors import GenealogyDeskError
 from gen_desk.core.introspectable import IntrospectableMixin
 from gen_desk.core.logging import GDALogger
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "EmptyEntity",

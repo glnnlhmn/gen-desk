@@ -33,7 +33,7 @@ import gen_desk.core.enums as ge
 from gen_desk.core.enums import GDAIntEnum, GDAStrEnum, coerce_enum
 from gen_desk.core.errors import ModelFormatError
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 _ALL_CONCRETE_ENUMS: tuple[type[Enum], ...] = tuple(
     attr

@@ -18,7 +18,7 @@ import pytest
 
 import gen_desk.repository as repo_pkg
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 FORBIDDEN_IMPORT_PREFIXES = (
     "cli",

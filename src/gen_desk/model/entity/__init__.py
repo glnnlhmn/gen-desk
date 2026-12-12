@@ -18,7 +18,7 @@ from gen_desk.model.entity.location import Location
 from gen_desk.model.entity.organization import Organization, OrganizationEntityModel
 from gen_desk.model.entity.site import Site, SiteEntityModel
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "Fact",  # fact.py

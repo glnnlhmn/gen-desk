@@ -16,7 +16,7 @@ import gen_desk.db.schema as schema_pkg
 from gen_desk.db.schema.manager import SchemaManager
 from gen_desk.db.schema.migrations import MIGRATION_REGISTRY, Migration
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

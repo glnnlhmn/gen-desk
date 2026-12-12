@@ -26,7 +26,7 @@ from gen_desk.core.enums.location import (
     LocationType,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

@@ -16,7 +16,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 ROOT_ANCHOR = Path("G:/My Drive/gen-desk")
 LOGGER = logging.getLogger("system.install_hooks")

@@ -27,7 +27,7 @@ from gen_desk.model.source.vital.divorce import DivorceRecord
 from gen_desk.model.source.vital.marriage import MarriageRecord
 from gen_desk.repository.base import BaseSQLiteRepository
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "BaptismRepository",

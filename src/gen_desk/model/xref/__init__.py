@@ -20,7 +20,7 @@ from gen_desk.model.xref.media_xref import MediaTargetID, MediaXRef
 from gen_desk.model.xref.site_xref import SiteTargetID, SiteXRef
 from gen_desk.model.xref.surname_xref import SurnameXRef
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "FactParticipantXRef",  # fact_participant_xref.py

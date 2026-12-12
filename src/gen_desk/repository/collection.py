@@ -42,7 +42,7 @@ from gen_desk.repository.errors import (
 )
 from gen_desk.util.id import source
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "BaseSourceCollection",

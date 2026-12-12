@@ -13,12 +13,12 @@ Historical land deeds, conveyances, mortgages, patents, warrants, and survey mod
 
 | Module     | Version         | Canonical Description                                                                            |
 | :--------- | :-------------- | :----------------------------------------------------------------------------------------------- |
-| `deed.py`  | `1.0.1+build.1` | Historical land deeds, indentures, quitclaims, mortgages, sheriff's deeds, and dower releases.   |
-| `grant.py` | `1.0.1+build.1` | Sovereign land grants, patents, land warrants, bounty land claims, and metes-and-bounds surveys. |
+| `deed.py`  | `1.1.1+build.1` | Historical land deeds, indentures, quitclaims, mortgages, sheriff's deeds, and dower releases.   |
+| `grant.py` | `1.1.1+build.1` | Sovereign land grants, patents, land warrants, bounty land claims, and metes-and-bounds surveys. |
 
 ## Public Exports & Consumption Contract
 Exports: `DeedParty`, `LandDeedRecord`, `LandGrantRecord`, `LandParcel`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: cd3121b061ab8d58 -->
+<!-- gdrm-hash: c576ebe17ca25c3b -->

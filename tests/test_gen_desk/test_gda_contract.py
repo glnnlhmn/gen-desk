@@ -15,7 +15,7 @@ import pytest
 
 import gen_desk
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 AUTHORITATIVE_GDA_SUBPACKAGES = [
     "core",

@@ -13,14 +13,14 @@ Military casualty reports, combat actions, prisoner of war records, and burials.
 
 | Module      | Version         | Canonical Description                                                         |
 | :---------- | :-------------- | :---------------------------------------------------------------------------- |
-| `base.py`   | `1.0.1+build.1` | Foundational military casualty domain entity model.                           |
-| `burial.py` | `1.0.1+build.1` | Military cemetery interments, national cemeteries, and government headstones. |
-| `combat.py` | `1.0.1+build.1` | Battlefield combat casualty records (KIA, WIA, DOW, MIA).                     |
-| `pow.py`    | `1.0.1+build.1` | Prisoner of War (POW) internment, detention, and repatriation records.        |
+| `base.py`   | `1.1.1+build.1` | Foundational military casualty domain entity model.                           |
+| `burial.py` | `1.1.1+build.1` | Military cemetery interments, national cemeteries, and government headstones. |
+| `combat.py` | `1.1.1+build.1` | Battlefield combat casualty records (KIA, WIA, DOW, MIA).                     |
+| `pow.py`    | `1.1.1+build.1` | Prisoner of War (POW) internment, detention, and repatriation records.        |
 
 ## Public Exports & Consumption Contract
 Exports: `CasualtyCategory`, `CombatCasualtyRecord`, `IntermentCemeteryType`, `MilitaryBurialRecord`, `MilitaryCasualtyRecord`, `PowCampType`, `PrisonerOfWarRecord`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 6ee09a667a77b30d -->
+<!-- gdrm-hash: 6ca8de11dd5b1d58 -->

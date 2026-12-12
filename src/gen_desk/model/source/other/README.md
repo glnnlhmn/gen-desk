@@ -13,11 +13,11 @@ Flexible catch-all models for miscellaneous historical records, ephemera, and un
 
 | Module             | Version         | Canonical Description                                                                                 |
 | :----------------- | :-------------- | :---------------------------------------------------------------------------------------------------- |
-| `miscellaneous.py` | `1.0.1+build.1` | Flexible catch-all model for miscellaneous historical sources, ephemera, receipts, and untyped items. |
+| `miscellaneous.py` | `1.1.1+build.1` | Flexible catch-all model for miscellaneous historical sources, ephemera, receipts, and untyped items. |
 
 ## Public Exports & Consumption Contract
 Exports: `OtherMiscellaneousRecord`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 8cfb69bf8092a762 -->
+<!-- gdrm-hash: c900ee2d2d31ed32 -->

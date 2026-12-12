@@ -16,11 +16,11 @@ Schema management facade for GDA persistence layer.
 
 | Module       | Version         | Canonical Description                                             |
 | :----------- | :-------------- | :---------------------------------------------------------------- |
-| `manager.py` | `1.0.1+build.1` | Schema migration engine and DDL execution coordinator for GDA DB. |
+| `manager.py` | `1.1.1+build.1` | Schema migration engine and DDL execution coordinator for GDA DB. |
 
 ## Public Exports & Consumption Contract
 Exports: `MIGRATION_REGISTRY`, `Migration`, `SchemaManager`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: a3a87cc7dbaf98f2 -->
+<!-- gdrm-hash: b9495449578c31ba -->

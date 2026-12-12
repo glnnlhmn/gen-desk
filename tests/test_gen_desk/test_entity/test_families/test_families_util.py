@@ -40,7 +40,7 @@ from gen_desk.model.base.note import Note
 from gen_desk.model.base.tombstone import Tombstone
 from gen_desk.model.entity.family import Family
 
-__version__ = "1.0.1+build.3"
+__version__ = "1.1.1+build.1"
 
 _ST_IND_ID = (
     st.integers(min_value=1, max_value=999999)

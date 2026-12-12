@@ -32,7 +32,7 @@ from gen_desk.model.base.audit import AuditStamp
 from gen_desk.model.base.tombstone import Tombstone
 from gen_desk.model.source.land import LandGrantRecord, LandParcel
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 _URN_LAND = "URN:LAND:1854:US_IA_DESMOINES:GLO_PAT_1402"
 _URN_SRC = "URN:SRC:1792:US_PA_CUMBERLAND:WARRANT_88"

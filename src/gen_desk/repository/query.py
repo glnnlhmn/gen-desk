@@ -18,7 +18,7 @@ from gen_desk.core.introspectable import IntrospectableMixin
 from gen_desk.core.types import SQL_IDENTIFIER_REGEX
 from gen_desk.repository.errors import QueryValidationError
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "FilterOp",

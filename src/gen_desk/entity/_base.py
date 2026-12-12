@@ -24,7 +24,7 @@ from gen_desk.core.errors import GenealogyDeskError
 from gen_desk.core.introspectable import IntrospectableMixin
 from gen_desk.util.id import smart
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "BaseEntityCollection",

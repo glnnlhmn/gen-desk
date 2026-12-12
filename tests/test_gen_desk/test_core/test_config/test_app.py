@@ -20,7 +20,7 @@ import gen_desk.core.config as cfg_mod
 from gen_desk.core.config import AppConfig
 from gen_desk.core.errors import ConfigParseError, ConfigValidationError
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

@@ -17,7 +17,7 @@ from gen_desk.model.atom.id import LocationID, SourceID
 from gen_desk.model.source.other.miscellaneous import OtherMiscellaneousRecord
 from gen_desk.repository.base import BaseSQLiteRepository
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "OtherMiscellaneousRepository",

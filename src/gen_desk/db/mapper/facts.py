@@ -33,7 +33,7 @@ from gen_desk.model.base.date import EventDate, TimePeriod
 from gen_desk.model.base.source import SourceReference
 from gen_desk.model.entity.fact import Fact, FactParticipant
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "FactRowMapper",

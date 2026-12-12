@@ -22,7 +22,7 @@ from gen_desk.model.atom.date import IsoTimestamp
 from gen_desk.model.atom.id import IndividualID
 from gen_desk.model.base.tombstone import Tombstone, is_tombstoned, stamp_tombstone
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 @dataclass(frozen=True)

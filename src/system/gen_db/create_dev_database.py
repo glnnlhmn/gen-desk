@@ -21,7 +21,7 @@ from gen_desk.core.config import AppConfig
 from gen_desk.db.schema.manager import SchemaManager
 from gen_desk.db.session import DatabaseSessionManager
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "create_environment_database",

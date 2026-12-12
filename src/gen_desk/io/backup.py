@@ -22,7 +22,7 @@ from gen_desk.core.types import BACKUP_TIMESTAMP_SUFFIX_REGEX
 from gen_desk.io.atomic import AtomicWriter, atomic_write_stream
 from gen_desk.io.errors import BackupError, GDAIOError
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "GDABackupManager",

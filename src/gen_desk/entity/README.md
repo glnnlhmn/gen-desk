@@ -21,14 +21,14 @@ Domain entity collection managers, validation services, and persistence gateways
 
 | Module           | Version         | Canonical Description                                                                       |
 | :--------------- | :-------------- | :------------------------------------------------------------------------------------------ |
-| `_base.py`       | `1.0.1+build.1` | Shared generic base collection and secondary-index helpers for gen_desk.entity managers.    |
-| `_io.py`         | `1.0.1+build.1` | Shared SQLite persistence, JSON import/export, and hydration helpers for gen_desk.entity.   |
-| `_lifecycle.py`  | `1.0.1+build.1` | Shared graveyard lifecycle (tombstone / undelete) helpers for gen_desk.entity managers.     |
-| `_validation.py` | `1.0.1+build.1` | Shared URN, tombstone, cycle-detection, and secondary-index validators for gen_desk.entity. |
+| `_base.py`       | `1.1.1+build.1` | Shared generic base collection and secondary-index helpers for gen_desk.entity managers.    |
+| `_io.py`         | `1.1.1+build.1` | Shared SQLite persistence, JSON import/export, and hydration helpers for gen_desk.entity.   |
+| `_lifecycle.py`  | `1.1.1+build.1` | Shared graveyard lifecycle (tombstone / undelete) helpers for gen_desk.entity managers.     |
+| `_validation.py` | `1.1.1+build.1` | Shared URN, tombstone, cycle-detection, and secondary-index validators for gen_desk.entity. |
 
 ## Public Exports & Consumption Contract
 Exports: `FactError`, `FactNotFoundError`, `FactValidationError`, `Facts`, `Families`, `FamilyError`, `FamilyNotFoundError`, `FamilyValidationError`, `IndividualError`, `IndividualNotFoundError`, `IndividualValidationError`, `Individuals`, `LocationError`, `LocationHierarchyError`, `LocationNotFoundError`, `Locations`, `OrganizationError`, `OrganizationHierarchyError`, `OrganizationNotFoundError`, `OrganizationValidationError`, `Organizations`, `SiteError`, `SiteNotFoundError`, `SiteValidationError`, `Sites`, `facts`, `families`, `individuals`, `locations`, `organizations`, `sites`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: b2311153a363604b -->
+<!-- gdrm-hash: b14361a377654e71 -->

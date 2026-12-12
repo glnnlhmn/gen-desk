@@ -27,7 +27,7 @@ from gen_desk.model.atom.urn import (
     VitalCertificateUrn,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

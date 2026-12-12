@@ -13,12 +13,12 @@ SQLite repository and in-memory collection for Other Miscellaneous archival sour
 
 | Module          | Version         | Canonical Description                                                 |
 | :-------------- | :-------------- | :-------------------------------------------------------------------- |
-| `collection.py` | `1.0.1+build.1` | In-memory collection for Other Miscellaneous archival source records. |
-| `repository.py` | `1.0.1+build.1` | SQLite repository for Other Miscellaneous archival source records.    |
+| `collection.py` | `1.1.1+build.1` | In-memory collection for Other Miscellaneous archival source records. |
+| `repository.py` | `1.1.1+build.1` | SQLite repository for Other Miscellaneous archival source records.    |
 
 ## Public Exports & Consumption Contract
 Exports: `OtherMiscellaneousCollection`, `OtherMiscellaneousRepository`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 1b3e0544d03e3f6b -->
+<!-- gdrm-hash: fa28b99e2230f259 -->

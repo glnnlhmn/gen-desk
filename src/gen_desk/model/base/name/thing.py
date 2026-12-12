@@ -26,7 +26,7 @@ from gen_desk.model.base.name._helpers import _clean_optional_part
 from gen_desk.model.base.name.person import NameBase, _extract_comment_str, _extract_list_or_none
 from gen_desk.util.text import clean_unique_strings
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "HistoricNameType",

@@ -13,12 +13,12 @@ SQLite repositories and in-memory collections for Cemetery archival source recor
 
 | Module          | Version         | Canonical Description                                       |
 | :-------------- | :-------------- | :---------------------------------------------------------- |
-| `collection.py` | `1.0.1+build.1` | In-memory collections for Cemetery archival source records. |
-| `repository.py` | `1.0.1+build.1` | SQLite repositories for Cemetery archival source records.   |
+| `collection.py` | `1.1.1+build.1` | In-memory collections for Cemetery archival source records. |
+| `repository.py` | `1.1.1+build.1` | SQLite repositories for Cemetery archival source records.   |
 
 ## Public Exports & Consumption Contract
 Exports: `CemeteryMarkerCollection`, `CemeteryMarkerRepository`, `CemeteryRegistryCollection`, `CemeteryRegistryRepository`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 687957d0ee173f15 -->
+<!-- gdrm-hash: 70a9a23872523bfa -->

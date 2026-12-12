@@ -13,12 +13,12 @@ SQLite repositories and in-memory collections for Land archival source records.
 
 | Module          | Version         | Canonical Description                                   |
 | :-------------- | :-------------- | :------------------------------------------------------ |
-| `collection.py` | `1.0.1+build.1` | In-memory collections for Land archival source records. |
-| `repository.py` | `1.0.1+build.1` | SQLite repositories for Land archival source records.   |
+| `collection.py` | `1.1.1+build.1` | In-memory collections for Land archival source records. |
+| `repository.py` | `1.1.1+build.1` | SQLite repositories for Land archival source records.   |
 
 ## Public Exports & Consumption Contract
 Exports: `LandDeedCollection`, `LandDeedRepository`, `LandGrantCollection`, `LandGrantRepository`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: fd67ff846ae4dc14 -->
+<!-- gdrm-hash: b767f3948a8e1974 -->

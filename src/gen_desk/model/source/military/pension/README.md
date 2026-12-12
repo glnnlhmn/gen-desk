@@ -13,14 +13,14 @@ Military pension applications, invalid disability claims, widow/dependent files,
 
 | Module               | Version         | Canonical Description                                                          |
 | :------------------- | :-------------- | :----------------------------------------------------------------------------- |
-| `base.py`            | `1.0.1+build.1` | Foundational military pension domain entity model.                             |
-| `bounty_land.py`     | `1.0.1+build.1` | Federal and state military bounty land warrant application and patent records. |
-| `veteran_claim.py`   | `1.0.1+build.1` | Invalid veteran disability and service pension claim records.                  |
-| `widow_dependent.py` | `1.0.1+build.1` | Surviving spouse, minor orphan, and dependent parent pension claim records.    |
+| `base.py`            | `1.1.1+build.1` | Foundational military pension domain entity model.                             |
+| `bounty_land.py`     | `1.1.1+build.1` | Federal and state military bounty land warrant application and patent records. |
+| `veteran_claim.py`   | `1.1.1+build.1` | Invalid veteran disability and service pension claim records.                  |
+| `widow_dependent.py` | `1.1.1+build.1` | Surviving spouse, minor orphan, and dependent parent pension claim records.    |
 
 ## Public Exports & Consumption Contract
 Exports: `BountyLandAct`, `BountyLandWarrantRecord`, `MilitaryPensionRecord`, `PensionClaimantRole`, `PensionPaymentAuthority`, `PensionVeteranClaimRecord`, `PensionWidowDependentRecord`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: df3d6c99eb9764bf -->
+<!-- gdrm-hash: 2e0794a4209989eb -->

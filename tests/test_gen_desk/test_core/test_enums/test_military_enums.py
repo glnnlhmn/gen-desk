@@ -23,7 +23,7 @@ import pytest
 import gen_desk.core.enums as enums_pkg
 import gen_desk.core.enums.military as mil_enums
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

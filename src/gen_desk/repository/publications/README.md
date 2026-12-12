@@ -13,12 +13,12 @@ SQLite repositories and in-memory collections for Publications archival source r
 
 | Module          | Version         | Canonical Description                                           |
 | :-------------- | :-------------- | :-------------------------------------------------------------- |
-| `collection.py` | `1.0.1+build.1` | In-memory collections for Publications archival source records. |
-| `repository.py` | `1.0.1+build.1` | SQLite repositories for Publications archival source records.   |
+| `collection.py` | `1.1.1+build.1` | In-memory collections for Publications archival source records. |
+| `repository.py` | `1.1.1+build.1` | SQLite repositories for Publications archival source records.   |
 
 ## Public Exports & Consumption Contract
 Exports: `NewspaperClipCollection`, `NewspaperClipRepository`, `PeriodicalArticleCollection`, `PeriodicalArticleRepository`, `PublicationCollection`, `PublicationRepository`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 0e0b2477f42944be -->
+<!-- gdrm-hash: b866075113d2a4c0 -->

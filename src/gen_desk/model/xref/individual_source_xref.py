@@ -26,7 +26,7 @@ from gen_desk.core.introspectable import IntrospectableMixin
 from gen_desk.model.atom.id import IndividualID, LocationID, SiteID, SourceID
 from gen_desk.model.atom.year import HistoricalYear
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "IndividualSourceXRef",

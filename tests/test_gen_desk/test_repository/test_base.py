@@ -31,7 +31,7 @@ from gen_desk.repository.errors import (
 )
 from gen_desk.repository.query import SortOrder
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 @dataclass(frozen=True)

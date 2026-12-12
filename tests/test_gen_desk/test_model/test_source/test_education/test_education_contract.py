@@ -23,7 +23,7 @@ from gen_desk.core.types import URN_REGEXES
 from gen_desk.model.base.source import SourceRecord
 from gen_desk.model.source.education import AcademicCredentialRecord
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 AUTHORITATIVE_EDUCATION_EXPORTS = [
     "AcademicCredentialRecord",

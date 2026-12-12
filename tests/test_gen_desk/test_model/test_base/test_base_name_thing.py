@@ -21,7 +21,7 @@ from gen_desk.model.base.name import HistoricalName
 from gen_desk.model.base.name.person import NameBase
 from gen_desk.model.base.name.thing import HistoricVariant, NameThing
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

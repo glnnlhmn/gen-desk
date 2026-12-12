@@ -13,11 +13,11 @@ Database provisioning and environment setup subsystem facade.
 
 | Module                   | Version         | Canonical Description                                                                 |
 | :----------------------- | :-------------- | :------------------------------------------------------------------------------------ |
-| `create_dev_database.py` | `1.0.1+build.1` | Provision and initialize GDA SQLite environment databases (DEV, TEST, STAGING, PROD). |
+| `create_dev_database.py` | `1.1.1+build.1` | Provision and initialize GDA SQLite environment databases (DEV, TEST, STAGING, PROD). |
 
 ## Public Exports & Consumption Contract
 Exports: `create_environment_database`, `main`, `parse_args`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 009efee6cafd858e -->
+<!-- gdrm-hash: ac4fd05eb4cef48c -->

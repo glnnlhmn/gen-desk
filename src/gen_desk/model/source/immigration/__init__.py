@@ -15,7 +15,7 @@ from gen_desk.model.source.immigration.naturalization import (
     NaturalizationWitness,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "ImmigrationManifestRecord",  # gda.model.source.immigration.manifest

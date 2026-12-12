@@ -18,7 +18,7 @@ from typing import Any
 from gen_desk.core.errors import ModelFormatError
 from gen_desk.core.types import ENUM_KEY_SEPARATOR_REGEX, is_strict_int
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "coerce_enum",

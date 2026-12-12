@@ -12,7 +12,7 @@ from gen_desk.model.source.enumerated.taxes.base import (
 )
 from gen_desk.model.source.enumerated.taxes.septennial import SeptennialCensusRecord
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "AssessedProperty",  # gda.model.source.enumerated.taxes.base

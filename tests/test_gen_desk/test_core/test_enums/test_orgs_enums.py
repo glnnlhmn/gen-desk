@@ -25,7 +25,7 @@ from gen_desk.core.enums.orgs import (
     OrganizationCategory,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

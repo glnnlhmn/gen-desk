@@ -32,7 +32,7 @@ from gen_desk.model.atom.id import IndividualID, OrganizationID
 from gen_desk.model.atom.year import HistoricalYear
 from gen_desk.model.entity.organization import Organization
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "IndividualOrganizationXRef",

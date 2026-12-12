@@ -13,15 +13,15 @@ Vital and sacramental event record definitions.
 
 | Module        | Version         | Canonical Description                                                                |
 | :------------ | :-------------- | :----------------------------------------------------------------------------------- |
-| `baptism.py`  | `1.0.1+build.1` | Ecclesiastical baptismal, christening, and cradle roll record models.                |
-| `birth.py`    | `1.0.1+build.1` | Civil and hospital birth certificate and birth register domain models.               |
-| `death.py`    | `1.0.1+build.1` | Civil death certificate, coroner inquest, transit permit, and death register models. |
-| `divorce.py`  | `1.0.1+build.1` | Civil divorce decree, divorce report, docket entry, and annulment models.            |
-| `marriage.py` | `1.0.1+build.1` | Civil and ecclesiastical marriage license, certificate, bond, and register models.   |
+| `baptism.py`  | `1.1.1+build.1` | Ecclesiastical baptismal, christening, and cradle roll record models.                |
+| `birth.py`    | `1.1.1+build.1` | Civil and hospital birth certificate and birth register domain models.               |
+| `death.py`    | `1.1.1+build.1` | Civil death certificate, coroner inquest, transit permit, and death register models. |
+| `divorce.py`  | `1.1.1+build.1` | Civil divorce decree, divorce report, docket entry, and annulment models.            |
+| `marriage.py` | `1.1.1+build.1` | Civil and ecclesiastical marriage license, certificate, bond, and register models.   |
 
 ## Public Exports & Consumption Contract
 Exports: `BaptismRecord`, `BirthRecord`, `DeathRecord`, `DivorceRecord`, `MarriageRecord`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 47e0d51cc047863d -->
+<!-- gdrm-hash: f176d9241c8f401d -->

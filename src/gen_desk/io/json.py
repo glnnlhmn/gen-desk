@@ -21,7 +21,7 @@ from gen_desk.io.atomic import atomic_write_text
 from gen_desk.io.backup import GDABackupManager
 from gen_desk.io.errors import FileReadError, SerializationError
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "GDAJsonIO",

@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from gen_desk.entity.locations.collection import Locations
     from gen_desk.entity.sites.collection import Sites
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "valid_collection_all",

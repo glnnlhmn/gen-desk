@@ -61,7 +61,7 @@ from gen_desk.model.base import (
     Transcript,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 _EXPECTED_SUBMODULES = {
     "_coerce",

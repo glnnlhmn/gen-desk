@@ -22,7 +22,7 @@ from gen_desk.core.errors import ModelFormatError, ModelRangeError
 from gen_desk.model.atom.date import IsoTimestamp
 from gen_desk.model.base.audit import AuditStamp, is_modified, touch_audit
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

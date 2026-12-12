@@ -27,7 +27,7 @@ import pytest
 
 import gen_desk.core.enums as ge
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 _MEMBER_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 _UPPER_TOKEN_RE = re.compile(r"^[A-Z0-9][A-Z0-9_-]*$")

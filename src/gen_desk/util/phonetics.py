@@ -18,7 +18,7 @@ from __future__ import annotations
 from gen_desk.core.types import ALPHA_FILTER_REGEX
 from gen_desk.util.text import normalize_ascii
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "phonetic_nysiis",

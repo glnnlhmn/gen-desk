@@ -13,12 +13,12 @@ Cemetery marker, monument, plot ledger, and grave survey domain models.
 
 | Module        | Version         | Canonical Description                                                                   |
 | :------------ | :-------------- | :-------------------------------------------------------------------------------------- |
-| `marker.py`   | `1.0.1+build.1` | Cemetery marker, headstone, monument, mausoleum crypt, and memorial inscription models. |
-| `registry.py` | `1.0.1+build.1` | Cemetery plot ledger, sexton book, and grave survey registry domain models.             |
+| `marker.py`   | `1.1.1+build.1` | Cemetery marker, headstone, monument, mausoleum crypt, and memorial inscription models. |
+| `registry.py` | `1.1.1+build.1` | Cemetery plot ledger, sexton book, and grave survey registry domain models.             |
 
 ## Public Exports & Consumption Contract
 Exports: `CemeteryMarkerRecord`, `CemeteryPlotEntry`, `CemeteryRegistryRecord`, `MarkerInterment`, `RegistryInterment`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 157d8d6754d4aeff -->
+<!-- gdrm-hash: da628e5a63ff0220 -->

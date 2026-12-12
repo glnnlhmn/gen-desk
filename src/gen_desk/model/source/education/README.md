@@ -13,11 +13,11 @@ Historical diplomas, graduation certificates, yearbooks, and educational credent
 
 | Module          | Version         | Canonical Description                                                                     |
 | :-------------- | :-------------- | :---------------------------------------------------------------------------------------- |
-| `credential.py` | `1.0.1+build.1` | Historical academic diplomas, graduation certificates, yearbooks, and school transcripts. |
+| `credential.py` | `1.1.1+build.1` | Historical academic diplomas, graduation certificates, yearbooks, and school transcripts. |
 
 ## Public Exports & Consumption Contract
 Exports: `AcademicCredentialRecord`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 232f690a722f1c00 -->
+<!-- gdrm-hash: 07f952e2fabbab81 -->

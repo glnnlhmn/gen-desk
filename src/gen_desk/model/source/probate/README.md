@@ -13,12 +13,12 @@ Last wills and testaments, codicils, estate inventories, and probate accounting 
 
 | Module         | Version         | Canonical Description                                                                          |
 | :------------- | :-------------- | :--------------------------------------------------------------------------------------------- |
-| `inventory.py` | `1.0.1+build.1` | Estate appraisal inventory, vendue list, and administration accounting models.                 |
-| `will.py`      | `1.0.1+build.1` | Last wills and testaments, codicils, letters testamentary/administration, and probate dockets. |
+| `inventory.py` | `1.1.1+build.1` | Estate appraisal inventory, vendue list, and administration accounting models.                 |
+| `will.py`      | `1.1.1+build.1` | Last wills and testaments, codicils, letters testamentary/administration, and probate dockets. |
 
 ## Public Exports & Consumption Contract
 Exports: `EstateInventoryRecord`, `InventoryLineItem`, `ProbateLedgerEntry`, `ProbateRecord`, `WillBequest`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 90848d2a7d5b87c0 -->
+<!-- gdrm-hash: e24606ce4f475e13 -->

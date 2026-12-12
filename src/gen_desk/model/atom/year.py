@@ -27,7 +27,7 @@ from gen_desk.core.constants import MAX_HISTORICAL_YEAR, MIN_HISTORICAL_YEAR
 from gen_desk.core.errors import ModelRangeError
 from gen_desk.core.introspectable import IntrospectableMixin
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "BirthYear",
