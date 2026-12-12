@@ -22,7 +22,7 @@ from gen_desk.model.atom.id import IndividualID, LocationID
 from gen_desk.model.atom.year import HistoricalYear
 from gen_desk.model.source.military.pension.base import MilitaryPensionRecord
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = ["PensionWidowDependentRecord"]
 

@@ -26,7 +26,7 @@ from gen_desk.model.entity.family import Family
 from gen_desk.model.entity.individual import Individual
 from gen_desk.model.xref.individual_family_xref import IndividualFamilyXRef
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = ["IndividualFamilyResolver"]
 

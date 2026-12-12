@@ -58,7 +58,7 @@ from gen_desk.model.source.orgs.roster import (
 )
 from gen_desk.model.source.other.miscellaneous import OtherMiscellaneousRecord
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

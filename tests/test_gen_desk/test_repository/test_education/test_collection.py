@@ -25,7 +25,7 @@ from gen_desk.model.base.date import EventDate
 from gen_desk.model.source.education.credential import AcademicCredentialRecord
 from gen_desk.repository.education.collection import AcademicCredentialCollection
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

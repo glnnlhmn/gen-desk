@@ -13,12 +13,12 @@ Operational CLI command suite for Genealogy Digital Archive pipelines.
 
 | Module              | Version         | Canonical Description                                                                      |
 | :------------------ | :-------------- | :----------------------------------------------------------------------------------------- |
-| `load_locations.py` | `1.0.1+build.1` | Operational CLI command for bulk loading and validating location intake archives.          |
-| `load_setup.py`     | `1.0.1+build.1` | Operational CLI command for bulk loading baseline setup data into an environment database. |
+| `load_locations.py` | `1.1.1+build.1` | Operational CLI command for bulk loading and validating location intake archives.          |
+| `load_setup.py`     | `1.1.1+build.1` | Operational CLI command for bulk loading baseline setup data into an environment database. |
 
 ## Public Exports & Consumption Contract
 Exports: `SetupLoader`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 42607f64d04f6fe8 -->
+<!-- gdrm-hash: d13d301afa33b7d8 -->

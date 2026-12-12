@@ -32,7 +32,7 @@ from gen_desk.model.entity.site import Site
 from gen_desk.repository.base import BaseSQLiteRepository
 from gen_desk.util.text import clean_string
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "FactRepository",

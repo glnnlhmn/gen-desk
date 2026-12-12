@@ -32,7 +32,7 @@ from gen_desk.core.introspectable import IntrospectableMixin
 from gen_desk.core.types import ENTITY_ID_REGEXES, ENTITY_URN_REGEXES
 from gen_desk.model.base.entity import BaseEntity
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 _EXPECTED_SUBMODULES = {
     "fact",

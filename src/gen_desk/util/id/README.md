@@ -13,12 +13,12 @@ Identifier mechanics package for SmartID (smart) and UUIDv4 (source) primitives.
 
 | Module      | Version         | Canonical Description                                                                    |
 | :---------- | :-------------- | :--------------------------------------------------------------------------------------- |
-| `smart.py`  | `1.0.1+build.1` | Pure string-level SmartID mechanics: format, verify, parse, and high-water max scanning. |
-| `source.py` | `1.0.1+build.1` | Pure string-level UUIDv4 (SourceID) mechanics: mint and strict canonical verify.         |
+| `smart.py`  | `1.1.1+build.1` | Pure string-level SmartID mechanics: format, verify, parse, and high-water max scanning. |
+| `source.py` | `1.1.1+build.1` | Pure string-level UUIDv4 (SourceID) mechanics: mint and strict canonical verify.         |
 
 ## Public Exports & Consumption Contract
 Modules export public interfaces explicitly declared in `__all__`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 5fc3cbb81ca2ac67 -->
+<!-- gdrm-hash: 02cb79ecf10dc29a -->

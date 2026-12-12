@@ -35,7 +35,7 @@ from gen_desk.model.base.name import HistoricVariant, NameThing
 from gen_desk.model.base.tombstone import Tombstone
 from gen_desk.model.source.publications import Publication
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 _ST_PUB_CODE = st.from_regex(r"[A-Z0-9_-]{2,16}", fullmatch=True)
 

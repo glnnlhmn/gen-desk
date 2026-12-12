@@ -46,7 +46,7 @@ from gen_desk.repository.vital.collection import (
     MarriageCollection,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 def _audit() -> AuditStamp:

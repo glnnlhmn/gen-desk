@@ -13,13 +13,13 @@ Military service, enlistment, muster-in/out, CMSR, and discharge separation reco
 
 | Module          | Version         | Canonical Description                                                             |
 | :-------------- | :-------------- | :-------------------------------------------------------------------------------- |
-| `base.py`       | `1.0.1+build.1` | Foundational military service record domain entity model.                         |
-| `enlistment.py` | `1.0.1+build.1` | Enlistment contracts, muster rolls, and Compiled Military Service Records (CMSR). |
-| `separation.py` | `1.0.1+build.1` | Discharge separation certificates and release records (DD-214, WD AGO).           |
+| `base.py`       | `1.1.1+build.1` | Foundational military service record domain entity model.                         |
+| `enlistment.py` | `1.1.1+build.1` | Enlistment contracts, muster rolls, and Compiled Military Service Records (CMSR). |
+| `separation.py` | `1.1.1+build.1` | Discharge separation certificates and release records (DD-214, WD AGO).           |
 
 ## Public Exports & Consumption Contract
 Exports: `EnlistmentMusterRecord`, `MilitaryBranch`, `MilitaryServiceRecord`, `MusterRollType`, `SeparationCharacter`, `SeparationDischargeRecord`, `SeparationFormType`, `ServiceComponent`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 58c48a7de83a32d3 -->
+<!-- gdrm-hash: 282265407daf5b23 -->

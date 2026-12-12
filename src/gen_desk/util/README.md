@@ -16,12 +16,12 @@ Public utility facade for the GDA domain framework.
 
 | Module         | Version         | Canonical Description                                                             |
 | :------------- | :-------------- | :-------------------------------------------------------------------------------- |
-| `phonetics.py` | `1.0.1+build.1` | Pure stateless historical phonetic encoding algorithms for genealogical indexing. |
-| `text.py`      | `1.0.1+build.1` | Pure stateless text normalization, deduplication, and slugging utilities.         |
+| `phonetics.py` | `1.1.1+build.1` | Pure stateless historical phonetic encoding algorithms for genealogical indexing. |
+| `text.py`      | `1.1.1+build.1` | Pure stateless text normalization, deduplication, and slugging utilities.         |
 
 ## Public Exports & Consumption Contract
 Exports: `clean_string`, `clean_unique_strings`, `normalize_ascii`, `phonetic_nysiis`, `phonetic_soundex`, `slugify`, `smart`, `source`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: d4093c5d62395c86 -->
+<!-- gdrm-hash: b3b8cee53fd8dee8 -->

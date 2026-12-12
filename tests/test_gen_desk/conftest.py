@@ -29,7 +29,7 @@ if TYPE_CHECKING:
     from gen_desk.model.source.cemetery.marker import CemeteryMarkerRecord
     from gen_desk.model.source.vital.birth import BirthRecord
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "INVALID_BOOL_VALUES",

@@ -15,7 +15,7 @@ from collections.abc import Iterable
 from gen_desk.core.enums import SmartIDPrefix
 from gen_desk.core.types import SMART_ID_REGEX, is_strict_int
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "format",

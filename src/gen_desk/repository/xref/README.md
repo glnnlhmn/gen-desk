@@ -13,13 +13,13 @@ SQLite repositories and in-memory collections for Cross-Reference (gen_desk.mode
 
 | Module          | Version         | Canonical Description                                                                    |
 | :-------------- | :-------------- | :--------------------------------------------------------------------------------------- |
-| `_base.py`      | `1.0.1+build.1` | Abstract in-memory collection base class for compound-keyed Cross-Reference models.      |
-| `collection.py` | `1.0.1+build.1` | In-memory collections for Cross-Reference (gen_desk.model.xref) bridge and index models. |
-| `repository.py` | `1.0.1+build.1` | SQLite repositories for Cross-Reference (gen_desk.model.xref) index models.              |
+| `_base.py`      | `1.1.1+build.1` | Abstract in-memory collection base class for compound-keyed Cross-Reference models.      |
+| `collection.py` | `1.1.1+build.1` | In-memory collections for Cross-Reference (gen_desk.model.xref) bridge and index models. |
+| `repository.py` | `1.1.1+build.1` | SQLite repositories for Cross-Reference (gen_desk.model.xref) index models.              |
 
 ## Public Exports & Consumption Contract
 Exports: `BaseXRefCollection`, `FactParticipantXRefCollection`, `FactParticipantXRefRepository`, `IndividualFamilyXRefCollection`, `IndividualFamilyXRefRepository`, `IndividualOrganizationXRefCollection`, `IndividualOrganizationXRefRepository`, `IndividualSourceXRefCollection`, `IndividualSourceXRefRepository`, `IndividualSurnameXRefCollection`, `IndividualSurnameXRefRepository`, `LocationXRefCollection`, `LocationXRefRepository`, `MediaXRefCollection`, `MediaXRefRepository`, `SiteXRefCollection`, `SiteXRefRepository`, `SurnameXRefCollection`, `SurnameXRefRepository`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 0b6fd0857424df3e -->
+<!-- gdrm-hash: c2e74aeee071d5fb -->

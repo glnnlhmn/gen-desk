@@ -13,11 +13,11 @@ SQLite repositories for the 6 core GDA entities (Location, Site, Organization,
 
 | Module          | Version         | Canonical Description                                                    |
 | :-------------- | :-------------- | :----------------------------------------------------------------------- |
-| `repository.py` | `1.0.1+build.1` | SQLite repositories for the 6 core GDA entities (gen_desk.model.entity). |
+| `repository.py` | `1.1.1+build.1` | SQLite repositories for the 6 core GDA entities (gen_desk.model.entity). |
 
 ## Public Exports & Consumption Contract
 Exports: `FactRepository`, `FamilyRepository`, `IndividualRepository`, `LocationRepository`, `OrganizationRepository`, `SiteRepository`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 20fc7672e828792c -->
+<!-- gdrm-hash: 8d4d7105e1590bbc -->

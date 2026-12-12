@@ -28,7 +28,7 @@ from tests.test_gen_desk.test_core.strategies import iso_date_strings, utc_times
 
 import gen_desk.core.types as prim
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 ALL_14_URN_NAMESPACES: set[str] = {
     "SRC",

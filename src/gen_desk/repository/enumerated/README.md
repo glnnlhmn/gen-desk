@@ -13,12 +13,12 @@ SQLite repositories and in-memory collections for Enumerated archival source rec
 
 | Module          | Version         | Canonical Description                                         |
 | :-------------- | :-------------- | :------------------------------------------------------------ |
-| `collection.py` | `1.0.1+build.1` | In-memory collections for Enumerated archival source records. |
-| `repository.py` | `1.0.1+build.1` | SQLite repositories for Enumerated archival source records.   |
+| `collection.py` | `1.1.1+build.1` | In-memory collections for Enumerated archival source records. |
+| `repository.py` | `1.1.1+build.1` | SQLite repositories for Enumerated archival source records.   |
 
 ## Public Exports & Consumption Contract
 Exports: `DirectoryRollCollection`, `DirectoryRollRepository`, `PopulationScheduleCollection`, `PopulationScheduleRepository`, `SupplementalScheduleCollection`, `SupplementalScheduleRepository`, `TaxAssessmentCollection`, `TaxAssessmentRepository`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: d0ead9c8735a45a4 -->
+<!-- gdrm-hash: b4fa6c639e540f1d -->

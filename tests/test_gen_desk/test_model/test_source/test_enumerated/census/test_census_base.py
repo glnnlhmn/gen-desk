@@ -31,7 +31,7 @@ from gen_desk.model.source.enumerated.census.population import (
     PopulationSchedule1900_1910,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 _ST_TRIMMED_TEXT = st.text(
     alphabet=st.characters(blacklist_categories=("Cc", "Cs")),

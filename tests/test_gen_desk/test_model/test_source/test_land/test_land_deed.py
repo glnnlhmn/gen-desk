@@ -34,7 +34,7 @@ from gen_desk.model.base.date import EventDate
 from gen_desk.model.base.tombstone import Tombstone
 from gen_desk.model.source.land import DeedParty, LandDeedRecord, LandParcel
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 _URN_LAND = "URN:LAND:1842:US_PA_CUMBERLAND:BOOK_QQ_P214"
 _URN_SRC = "URN:SRC:1845:US_NH_MERRIMACK:DEED_V80_P12"

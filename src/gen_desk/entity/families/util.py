@@ -38,7 +38,7 @@ if TYPE_CHECKING:
     from gen_desk.entity.families.collection import Families
     from gen_desk.entity.individuals.collection import Individuals
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "can_tombstone",

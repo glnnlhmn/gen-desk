@@ -47,7 +47,7 @@ if TYPE_CHECKING:
     from gen_desk.db.session import DatabaseSessionManager
     from gen_desk.entity.locations.collection import Locations
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "build_jurisdiction_hierarchy",

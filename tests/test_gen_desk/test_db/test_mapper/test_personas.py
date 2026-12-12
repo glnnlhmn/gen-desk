@@ -28,7 +28,7 @@ from gen_desk.model.base.tombstone import Tombstone
 from gen_desk.model.entity.family import Family
 from gen_desk.model.entity.individual import Individual
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 _ST_PERSON_NAME = (
     st.from_regex(r"[A-Za-z][A-Za-z '\-]{0,20}", fullmatch=True)

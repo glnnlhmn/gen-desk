@@ -13,13 +13,13 @@ Serial publications, newspaper clippings, periodicals, and published history mod
 
 | Module           | Version         | Canonical Description                                                                    |
 | :--------------- | :-------------- | :--------------------------------------------------------------------------------------- |
-| `newspaper.py`   | `1.0.1+build.1` | Newspaper article, obituary, vital notice, and clipping domain models.                   |
-| `periodical.py`  | `1.0.1+build.1` | Periodical article, school yearbook, commencement program, and published history models. |
-| `publication.py` | `1.0.1+build.1` | Master serial, newspaper, periodical, and monograph publication source container models. |
+| `newspaper.py`   | `1.1.1+build.1` | Newspaper article, obituary, vital notice, and clipping domain models.                   |
+| `periodical.py`  | `1.1.1+build.1` | Periodical article, school yearbook, commencement program, and published history models. |
+| `publication.py` | `1.1.1+build.1` | Master serial, newspaper, periodical, and monograph publication source container models. |
 
 ## Public Exports & Consumption Contract
 Exports: `NewspaperClipRecord`, `PeriodicalArticleRecord`, `Publication`, `PublicationEntry`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: ee13df350865f50e -->
+<!-- gdrm-hash: 9072b43d96bbb91d -->

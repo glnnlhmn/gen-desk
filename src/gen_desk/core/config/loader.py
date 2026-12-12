@@ -33,7 +33,7 @@ from gen_desk.core.config.models import (
 )
 from gen_desk.core.errors import ConfigParseError
 
-__version__ = "1.0.1+build.2"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "apply_env_vars",

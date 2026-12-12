@@ -19,7 +19,7 @@ from gen_desk.io.backup import GDABackupManager
 from gen_desk.io.errors import FileReadError, SerializationError
 from gen_desk.io.json import GDAJsonIO
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

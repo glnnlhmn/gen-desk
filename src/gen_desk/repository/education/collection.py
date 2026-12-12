@@ -18,7 +18,7 @@ from gen_desk.model.source.education.credential import AcademicCredentialRecord
 from gen_desk.repository.collection import BaseSourceCollection
 from gen_desk.repository.education.repository import AcademicCredentialRepository
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "AcademicCredentialCollection",

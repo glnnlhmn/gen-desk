@@ -17,7 +17,7 @@ from gen_desk.model.atom.id import FactID, IndividualID
 from gen_desk.model.entity.fact import Fact, FactParticipant
 from gen_desk.model.xref.fact_participant_xref import FactParticipantXRef
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

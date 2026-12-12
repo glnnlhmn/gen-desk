@@ -11,7 +11,7 @@ from system.gen_db.create_dev_database import (
     parse_args,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "create_environment_database",

@@ -42,7 +42,7 @@ from gen_desk.repository.publications.repository import (
     PublicationRepository,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 def _audit() -> AuditStamp:

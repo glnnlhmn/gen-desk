@@ -13,12 +13,12 @@ SQLite repositories and in-memory collections for Military archival source recor
 
 | Module          | Version         | Canonical Description                                       |
 | :-------------- | :-------------- | :---------------------------------------------------------- |
-| `collection.py` | `1.0.1+build.1` | In-memory collections for Military archival source records. |
-| `repository.py` | `1.0.1+build.1` | SQLite repositories for Military archival source records.   |
+| `collection.py` | `1.1.1+build.1` | In-memory collections for Military archival source records. |
+| `repository.py` | `1.1.1+build.1` | SQLite repositories for Military archival source records.   |
 
 ## Public Exports & Consumption Contract
 Exports: `BountyLandWarrantCollection`, `BountyLandWarrantRepository`, `MilitaryAwardCollection`, `MilitaryAwardRepository`, `MilitaryCasualtyCollection`, `MilitaryCasualtyRepository`, `MilitaryDraftCollection`, `MilitaryDraftRepository`, `MilitaryPensionCollection`, `MilitaryPensionRepository`, `MilitaryServiceCollection`, `MilitaryServiceRepository`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 82eb2f227cb6639c -->
+<!-- gdrm-hash: 54d1d8491b2b9107 -->

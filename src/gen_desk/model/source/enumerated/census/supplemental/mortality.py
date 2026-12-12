@@ -19,7 +19,7 @@ from gen_desk.core.enums.sources import SourceRecordType
 from gen_desk.core.errors import ModelFormatError
 from gen_desk.model.source.enumerated.census.base import CensusLineEntry, CensusScheduleRecord
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "MortalityScheduleEntry",

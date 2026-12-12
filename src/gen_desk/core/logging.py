@@ -27,7 +27,7 @@ from gen_desk.core.config import LoggingConfig
 from gen_desk.core.dates import utc_now_iso
 from gen_desk.core.errors import GenealogyDeskError
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "ConsoleFormatter",

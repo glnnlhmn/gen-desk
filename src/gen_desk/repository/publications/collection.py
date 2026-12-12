@@ -23,7 +23,7 @@ from gen_desk.repository.publications.repository import (
 )
 from gen_desk.util.text import clean_string
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "NewspaperClipCollection",

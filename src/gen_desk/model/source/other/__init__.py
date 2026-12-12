@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from gen_desk.model.source.other.miscellaneous import OtherMiscellaneousRecord
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "OtherMiscellaneousRecord",  # gda.model.source.other.miscellaneous

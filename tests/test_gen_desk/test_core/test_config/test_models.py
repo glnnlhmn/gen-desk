@@ -18,7 +18,7 @@ from pydantic import SecretStr, ValidationError
 
 from gen_desk.core.config.models import DatabaseConfig, LoggingConfig
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

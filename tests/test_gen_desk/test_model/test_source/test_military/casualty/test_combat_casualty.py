@@ -20,7 +20,7 @@ from gen_desk.model.base.audit import AuditStamp
 from gen_desk.model.source.military.casualty import CasualtyCategory, CombatCasualtyRecord
 from gen_desk.model.source.military.service import MilitaryBranch
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 @pytest.mark.unit

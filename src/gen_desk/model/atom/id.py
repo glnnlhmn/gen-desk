@@ -22,7 +22,7 @@ from gen_desk.core.errors import ModelFormatError, ModelPrefixMismatchError
 from gen_desk.core.introspectable import IntrospectableMixin
 from gen_desk.core.types import ATOM_ID_REGEX, UUID_V4_REGEX
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "AtomID",

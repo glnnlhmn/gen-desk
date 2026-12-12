@@ -25,7 +25,7 @@ from gen_desk.model.base.name import NameThing
 from gen_desk.model.base.tombstone import Tombstone
 from gen_desk.model.entity.organization import Organization
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 _ST_ORG_NAME = (
     st.from_regex(r"[A-Za-z][A-Za-z0-9 '\-&]{0,22}", fullmatch=True)

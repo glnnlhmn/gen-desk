@@ -31,7 +31,7 @@ from gen_desk.model.base.entity import BaseEntity, BaseEntityGUID
 from gen_desk.model.base.note import Note
 from gen_desk.model.base.tombstone import Tombstone
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 @dataclass(

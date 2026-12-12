@@ -1,72 +1,62 @@
 # Path: config/metrics.toml
 # ==============================================================================
-# GenDesk & GDA Telemetry Configuration (gd-metrics)
+# Gen-Desk Telemetry Configuration (gd-metrics)
 # Defines subsystem scopes, quality gates, and telemetry batch mappings.
 # ==============================================================================
 
 [telemetry]
-default_scopes = ["gen_desk", "system", "cli"]
+default_scopes = ["gen_desk"]
 sync_sheets_by_default = false
 write_local_report = true
 
 [gates.coverage]
 gen_desk = 95.0
-system = 100.0
-cli = 100.0
 
 [[batches]]
-id = "GDA-Core"
+id = "GenDesk-Core"
 scope = "gen_desk"
 tier = "Tier 0"
 paths = ["src/gen_desk/core"]
 test_paths = ["tests/test_gen_desk/test_core"]
 
 [[batches]]
-id = "GDA-Enums-Types"
+id = "GenDesk-Util-IO"
 scope = "gen_desk"
 tier = "Tier 1"
-paths = ["src/gen_desk/enums", "src/gen_desk/types"]
-test_paths = ["tests/test_gen_desk/test_enums", "tests/test_gen_desk/test_types"]
+paths = ["src/gen_desk/util", "src/gen_desk/io"]
+test_paths = ["tests/test_gen_desk/test_util", "tests/test_gen_desk/test_io"]
 
 [[batches]]
-id = "GDA-IO"
+id = "GenDesk-Model"
 scope = "gen_desk"
-tier = "Tier 2"
-paths = ["src/gen_desk/io"]
-test_paths = ["tests/test_gen_desk/test_io"]
-
-[[batches]]
-id = "GDA-DB"
-scope = "gen_desk"
-tier = "Tier 2"
-paths = ["src/gen_desk/db"]
-test_paths = ["tests/test_gen_desk/test_db"]
-
-[[batches]]
-id = "GDA-Model"
-scope = "gen_desk"
-tier = "Tier 3"
+tier = "Tiers 2-3"
 paths = ["src/gen_desk/model"]
 test_paths = ["tests/test_gen_desk/test_model"]
 
 [[batches]]
-id = "GDA-Entity"
+id = "GenDesk-DB"
 scope = "gen_desk"
 tier = "Tier 4"
+paths = ["src/gen_desk/db"]
+test_paths = ["tests/test_gen_desk/test_db"]
+
+[[batches]]
+id = "GenDesk-Entity"
+scope = "gen_desk"
+tier = "Tier 5+"
 paths = ["src/gen_desk/entity"]
 test_paths = ["tests/test_gen_desk/test_entity"]
 
 [[batches]]
-id = "System-Plumbing"
-scope = "system"
-tier = "System"
-paths = ["src/system"]
-test_paths = ["tests/test_system"]
+id = "GenDesk-Repository"
+scope = "gen_desk"
+tier = "Tier 5+"
+paths = ["src/gen_desk/repository"]
+test_paths = ["tests/test_gen_desk/test_repository"]
 
 [[batches]]
-id = "CLI-Orchestrators"
-scope = "cli"
-tier = "CLI"
-paths = ["src/cli"]
-test_paths = ["tests/test_cli"]
-
+id = "GenDesk-Engine-Manager"
+scope = "gen_desk"
+tier = "Tier 5+"
+paths = ["src/gen_desk/engine", "src/gen_desk/manager"]
+test_paths = ["tests/test_gen_desk/test_engine", "tests/test_gen_desk/test_manager"]

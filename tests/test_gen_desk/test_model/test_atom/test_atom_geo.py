@@ -24,7 +24,7 @@ from tests.test_gen_desk.test_model.test_atom.conftest import INVALID_NON_NUMERI
 from gen_desk.core.errors import ModelFormatError, ModelRangeError
 from gen_desk.model.atom.geo import Latitude, Longitude
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

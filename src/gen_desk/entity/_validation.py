@@ -18,7 +18,7 @@ from gen_desk.core.errors import GenealogyDeskError
 from gen_desk.core.logging import GDALogger
 from gen_desk.entity._base import BaseEntityCollection, EntityRecordProtocol
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "detect_parent_cycles",

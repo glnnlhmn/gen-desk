@@ -21,7 +21,7 @@ from tests.test_gen_desk.test_util.strategies import (
 import gen_desk.util.id.smart as smart
 from gen_desk.core.enums import SmartIDPrefix
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 _PEP440_BUILD_RE: re.Pattern[str] = re.compile(r"^\d+\.\d+\.\d+\+build\.\d+$")
 

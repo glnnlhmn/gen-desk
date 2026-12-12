@@ -17,7 +17,7 @@ from gen_desk.engine.media_resolver import MediaXRefResolver
 from gen_desk.model.atom.id import IndividualID, MediaID, SiteID
 from gen_desk.model.xref.media_xref import MediaXRef
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

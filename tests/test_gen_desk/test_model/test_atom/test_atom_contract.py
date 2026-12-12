@@ -30,7 +30,7 @@ import gen_desk.model.atom.urn as atom_urn
 import gen_desk.model.atom.year as atom_year
 from gen_desk.core.introspectable import IntrospectableMixin
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 AUTHORITATIVE_ATOM_EXPORTS: frozenset[str] = frozenset(
     {

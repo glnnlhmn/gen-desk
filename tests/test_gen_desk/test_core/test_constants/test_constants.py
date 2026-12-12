@@ -23,7 +23,7 @@ import pytest
 import gen_desk.core.constants as consts
 from gen_desk.core.constants import census, domain, military
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

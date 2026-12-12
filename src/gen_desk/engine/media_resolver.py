@@ -19,7 +19,7 @@ from gen_desk.engine._base_resolver import BaseXRefResolver, discard_from_set_bu
 from gen_desk.model.atom.id import MediaID
 from gen_desk.model.xref.media_xref import MediaTargetID, MediaXRef
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = ["MediaXRefResolver"]
 

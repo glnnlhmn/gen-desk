@@ -13,12 +13,12 @@ SQLite repositories and in-memory collections for Manuscripts archival sources.
 
 | Module          | Version         | Canonical Description                                          |
 | :-------------- | :-------------- | :------------------------------------------------------------- |
-| `collection.py` | `1.0.1+build.1` | In-memory collections for Manuscripts archival source records. |
-| `repository.py` | `1.0.1+build.1` | SQLite repositories for Manuscripts archival source records.   |
+| `collection.py` | `1.1.1+build.1` | In-memory collections for Manuscripts archival source records. |
+| `repository.py` | `1.1.1+build.1` | SQLite repositories for Manuscripts archival source records.   |
 
 ## Public Exports & Consumption Contract
 Exports: `FamilyBibleCollection`, `FamilyBibleRepository`, `NarrativeManuscriptCollection`, `NarrativeManuscriptRepository`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 6362c4f57aa73039 -->
+<!-- gdrm-hash: df83675fd8dfd06f -->

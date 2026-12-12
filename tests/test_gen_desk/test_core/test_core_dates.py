@@ -30,7 +30,7 @@ import gen_desk.core.dates as udate
 from gen_desk.core.enums import CensusYearUS
 from gen_desk.core.errors import ModelFormatError, ModelRangeError
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

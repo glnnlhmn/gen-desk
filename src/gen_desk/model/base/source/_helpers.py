@@ -34,7 +34,7 @@ from gen_desk.model.base.audit import AuditStamp
 from gen_desk.model.base.date import EventDate
 from gen_desk.model.base.tombstone import Tombstone
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "build_source_kwargs",

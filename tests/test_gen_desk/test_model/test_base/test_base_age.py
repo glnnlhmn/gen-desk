@@ -21,7 +21,7 @@ from tests.test_gen_desk.test_model.test_base.strategies import st_ages
 from gen_desk.core.errors import ModelFormatError, ModelRangeError
 from gen_desk.model.base.age import Age
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

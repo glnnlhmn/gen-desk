@@ -24,7 +24,7 @@ from typing import IO, Any, Literal
 from gen_desk.core.introspectable import IntrospectableMixin
 from gen_desk.io.errors import AtomicWriteError, DirectoryCreationError, FileLockError
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "AtomicWriter",

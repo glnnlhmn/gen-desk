@@ -21,7 +21,7 @@ from gen_desk.core.constants import MAX_LATITUDE, MAX_LONGITUDE, MIN_LATITUDE, M
 from gen_desk.core.errors import ModelFormatError, ModelRangeError
 from gen_desk.core.introspectable import IntrospectableMixin
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "Latitude",

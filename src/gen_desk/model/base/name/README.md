@@ -13,13 +13,13 @@ Onomastic domain composites for personal names and historical entity appellation
 
 | Module        | Version         | Canonical Description                                                                          |
 | :------------ | :-------------- | :--------------------------------------------------------------------------------------------- |
-| `_helpers.py` | `1.0.1+build.1` | Shared validation, assembly, and copy-on-write lifecycle helpers for gen_desk.model.base.name. |
-| `person.py`   | `1.0.1+build.1` | Personal onomastic composite models (NameBase and NamePerson).                                 |
-| `thing.py`    | `1.0.1+build.1` | Historical variant and non-person entity appellation models (HistoricVariant, NameThing).      |
+| `_helpers.py` | `1.1.1+build.1` | Shared validation, assembly, and copy-on-write lifecycle helpers for gen_desk.model.base.name. |
+| `person.py`   | `1.1.1+build.1` | Personal onomastic composite models (NameBase and NamePerson).                                 |
+| `thing.py`    | `1.1.1+build.1` | Historical variant and non-person entity appellation models (HistoricVariant, NameThing).      |
 
 ## Public Exports & Consumption Contract
 Exports: `CanonicalName`, `HistoricNameType`, `HistoricVariant`, `HistoricalName`, `NameBase`, `NameLifecycleMixin`, `NamePerson`, `NameThing`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 6258ef6d4dae92e5 -->
+<!-- gdrm-hash: 524f4cccf229f738 -->

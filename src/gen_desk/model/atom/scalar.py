@@ -37,7 +37,7 @@ from gen_desk.core.errors import ModelFormatError, ModelRangeError
 from gen_desk.core.introspectable import IntrospectableMixin
 from gen_desk.core.types import NEWS_CATEGORY_REGEX, PUB_CODE_REGEX
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "AhnentafelNumber",

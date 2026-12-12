@@ -19,7 +19,7 @@ from gen_desk.entity.locations.errors import (
     LocationNotFoundError,
 )
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

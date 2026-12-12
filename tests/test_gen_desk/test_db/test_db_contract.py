@@ -46,7 +46,7 @@ from gen_desk.db import (
 )
 from gen_desk.entity import Facts, Families, Individuals, Locations, Organizations, Sites
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

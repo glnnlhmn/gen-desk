@@ -13,12 +13,12 @@ Organizational affiliation and enumerated membership roster source records.
 
 | Module          | Version         | Canonical Description                                                               |
 | :-------------- | :-------------- | :---------------------------------------------------------------------------------- |
-| `membership.py` | `1.0.1+build.1` | Evidentiary record models for individual organization memberships and affiliations. |
-| `roster.py`     | `1.0.1+build.1` | Tabulated organization roster, lodge directory, and society roll domain models.     |
+| `membership.py` | `1.1.1+build.1` | Evidentiary record models for individual organization memberships and affiliations. |
+| `roster.py`     | `1.1.1+build.1` | Tabulated organization roster, lodge directory, and society roll domain models.     |
 
 ## Public Exports & Consumption Contract
 Exports: `OrganizationMembershipRecord`, `OrganizationRosterEntry`, `OrganizationRosterRecord`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 2a88fa1b8543df9e -->
+<!-- gdrm-hash: 9452ff6cbaf7ba41 -->

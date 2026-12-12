@@ -26,7 +26,7 @@ from gen_desk.model.atom.year import HistoricalYear
 from gen_desk.model.base.audit import AuditStamp
 from gen_desk.model.source.military.draft.base import MilitaryDraftRecord
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 @pytest.mark.unit

@@ -15,7 +15,7 @@ import gen_desk.util.id.source as util_source
 import gen_desk.util.phonetics as util_phonetics
 import gen_desk.util.text as util_text
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

@@ -33,7 +33,7 @@ from gen_desk.model.base.association import AssociatedIndividual
 from gen_desk.model.base.audit import AuditStamp
 from gen_desk.model.base.tombstone import Tombstone
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 SAMPLE_PARENT_SOURCE_UUID = "44444444-4444-4444-8444-444444444444"
 

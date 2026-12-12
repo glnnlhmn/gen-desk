@@ -9,7 +9,7 @@ from gen_desk.engine.fact_resolver import FactParticipantResolver
 from gen_desk.engine.media_resolver import MediaXRefResolver
 from gen_desk.engine.resolver import IndividualFamilyResolver
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "FactParticipantResolver",

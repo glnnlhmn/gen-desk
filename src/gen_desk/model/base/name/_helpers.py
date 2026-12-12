@@ -17,7 +17,7 @@ from gen_desk.core.errors import ModelFormatError
 from gen_desk.core.introspectable import IntrospectableMixin
 from gen_desk.model.base._coerce import coerce_optional_str
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "NameLifecycleMixin",

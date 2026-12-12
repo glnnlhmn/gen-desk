@@ -32,7 +32,7 @@ from pydantic import (
 
 from gen_desk.core.types import is_finite_number
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "CANONICAL_TO_ENV_CODE",

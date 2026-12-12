@@ -33,7 +33,7 @@ from gen_desk.model.atom.id import IndividualID
 from gen_desk.model.base._coerce import parse_json_payload
 from gen_desk.model.base.date import EventDate, TimePeriod
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = ["ChildLink", "FamilyUnion"]
 

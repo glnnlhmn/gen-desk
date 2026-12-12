@@ -33,7 +33,7 @@ from gen_desk.model.base.audit import AuditStamp
 from gen_desk.model.base.date import TimePeriod
 from gen_desk.model.entity.organization import Organization
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "OrganizationRowMapper",

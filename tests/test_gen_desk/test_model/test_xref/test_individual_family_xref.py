@@ -19,7 +19,7 @@ from gen_desk.core.errors import ModelFormatError, ModelPrefixMismatchError
 from gen_desk.model.atom.id import FamilyID, IndividualID
 from gen_desk.model.xref import IndividualFamilyXRef
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 @pytest.mark.unit

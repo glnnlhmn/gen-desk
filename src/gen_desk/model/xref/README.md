@@ -13,19 +13,19 @@ Cross-reference bridge and derived index models for the GDA domain layer.
 
 | Module                            | Version         | Canonical Description                                                                                 |
 | :-------------------------------- | :-------------- | :---------------------------------------------------------------------------------------------------- |
-| `fact_participant_xref.py`        | `1.0.1+build.1` | Cross-reference bridge and index model linking evidentiary facts to participating individuals.        |
-| `individual_family_xref.py`       | `1.0.1+build.1` | Cross-reference bridge and index model linking individuals to nuclear family units.                   |
-| `individual_organization_xref.py` | `1.0.1+build.1` | Cross-reference bridge and index model linking institutional organizations to affiliated individuals. |
-| `individual_source_xref.py`       | `1.0.1+build.1` | Cross-reference bridge and index model linking archival sources to individuals.                       |
-| `individual_surname_xref.py`      | `1.0.1+build.1` | Cross-reference bridge and index model linking normalized surnames to individuals.                    |
-| `location_xref.py`                | `1.0.1+build.1` | Cross-reference bridge and index model linking civil jurisdictions to entities and sources.           |
-| `media_xref.py`                   | `1.0.1+build.1` | Cross-reference bridge and index model linking digital media assets to entities and sources.          |
-| `site_xref.py`                    | `1.0.1+build.1` | Cross-reference bridge and index model linking physical venues (Sites) to entities and sources.       |
-| `surname_xref.py`                 | `1.0.1+build.1` | Onomastic surname equivalence and orthographic variant expansion index model.                         |
+| `fact_participant_xref.py`        | `1.1.1+build.1` | Cross-reference bridge and index model linking evidentiary facts to participating individuals.        |
+| `individual_family_xref.py`       | `1.1.1+build.1` | Cross-reference bridge and index model linking individuals to nuclear family units.                   |
+| `individual_organization_xref.py` | `1.1.1+build.1` | Cross-reference bridge and index model linking institutional organizations to affiliated individuals. |
+| `individual_source_xref.py`       | `1.1.1+build.1` | Cross-reference bridge and index model linking archival sources to individuals.                       |
+| `individual_surname_xref.py`      | `1.1.1+build.1` | Cross-reference bridge and index model linking normalized surnames to individuals.                    |
+| `location_xref.py`                | `1.1.1+build.1` | Cross-reference bridge and index model linking civil jurisdictions to entities and sources.           |
+| `media_xref.py`                   | `1.1.1+build.1` | Cross-reference bridge and index model linking digital media assets to entities and sources.          |
+| `site_xref.py`                    | `1.1.1+build.1` | Cross-reference bridge and index model linking physical venues (Sites) to entities and sources.       |
+| `surname_xref.py`                 | `1.1.1+build.1` | Onomastic surname equivalence and orthographic variant expansion index model.                         |
 
 ## Public Exports & Consumption Contract
 Exports: `FactParticipantXRef`, `IndividualFamilyXRef`, `IndividualOrganizationXRef`, `IndividualSourceXRef`, `IndividualSurnameXRef`, `LocationTargetID`, `LocationXRef`, `MediaTargetID`, `MediaXRef`, `SiteTargetID`, `SiteXRef`, `SurnameXRef`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 1f8dd4f5f0b99e3d -->
+<!-- gdrm-hash: e493be81dd1e0097 -->

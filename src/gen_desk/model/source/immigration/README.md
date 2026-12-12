@@ -13,12 +13,12 @@ Historical ship passenger arrival manifests, border crossings, and naturalizatio
 
 | Module              | Version         | Canonical Description                                                                         |
 | :------------------ | :-------------- | :-------------------------------------------------------------------------------------------- |
-| `manifest.py`       | `1.0.1+build.1` | Historical ship passenger arrival manifests, customs lists, border crossings, and crew lists. |
-| `naturalization.py` | `1.0.1+build.1` | Historical naturalization declarations of intention, petitions, oaths, and certificates.      |
+| `manifest.py`       | `1.1.1+build.1` | Historical ship passenger arrival manifests, customs lists, border crossings, and crew lists. |
+| `naturalization.py` | `1.1.1+build.1` | Historical naturalization declarations of intention, petitions, oaths, and certificates.      |
 
 ## Public Exports & Consumption Contract
 Exports: `ImmigrationManifestRecord`, `ManifestPassenger`, `NaturalizationRecord`, `NaturalizationWitness`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: f49a8348474f9728 -->
+<!-- gdrm-hash: dca0360116bdeab9 -->

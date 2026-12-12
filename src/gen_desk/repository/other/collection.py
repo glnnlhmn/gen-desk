@@ -19,7 +19,7 @@ from gen_desk.model.source.other.miscellaneous import OtherMiscellaneousRecord
 from gen_desk.repository.collection import BaseSourceCollection
 from gen_desk.repository.other.repository import OtherMiscellaneousRepository
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "OtherMiscellaneousCollection",

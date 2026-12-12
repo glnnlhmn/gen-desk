@@ -29,7 +29,7 @@ from tests.test_gen_desk.test_core.strategies import binary_and_chunk_size, bool
 
 import gen_desk.core.hashes as uhash
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

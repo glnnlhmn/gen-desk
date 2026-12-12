@@ -13,7 +13,7 @@ from gen_desk.model.base.source.metadata import RecordMetadata
 from gen_desk.model.base.source.record import SourceRecord
 from gen_desk.model.base.source.reference import SourceReference
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "RecordMetadata",

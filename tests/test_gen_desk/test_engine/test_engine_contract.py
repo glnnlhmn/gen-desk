@@ -16,7 +16,7 @@ import gen_desk.engine as engine_pkg
 from gen_desk.engine import FactParticipantResolver, IndividualFamilyResolver, MediaXRefResolver
 from gen_desk.engine._base_resolver import discard_from_set_bucket, prune_list_bucket
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 _PEP440_BUILD_RE = re.compile(r"^\d+\.\d+\.\d+\+build\.\d+$")
 

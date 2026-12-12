@@ -18,7 +18,7 @@ from pydantic.dataclasses import dataclass
 from gen_desk.core.enums.sources import SourceRecordCategory, SourceRecordType
 from gen_desk.model.source.enumerated.taxes.base import TaxAssessmentRecord
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = ["SeptennialCensusRecord"]
 

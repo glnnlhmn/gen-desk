@@ -19,7 +19,7 @@ from gen_desk.core.errors import ModelFormatError
 from gen_desk.model.atom.id import IndividualID
 from gen_desk.model.entity.fact_participant import FactParticipant
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 
 # ==============================================================================

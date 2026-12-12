@@ -13,12 +13,12 @@ SQLite repository and in-memory collection for Education archival source records
 
 | Module          | Version         | Canonical Description                                       |
 | :-------------- | :-------------- | :---------------------------------------------------------- |
-| `collection.py` | `1.0.1+build.1` | In-memory collection for Education archival source records. |
-| `repository.py` | `1.0.1+build.1` | SQLite repository for Education archival source records.    |
+| `collection.py` | `1.1.1+build.1` | In-memory collection for Education archival source records. |
+| `repository.py` | `1.1.1+build.1` | SQLite repository for Education archival source records.    |
 
 ## Public Exports & Consumption Contract
 Exports: `AcademicCredentialCollection`, `AcademicCredentialRepository`.
 
 ---
 Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 68fd6857f6f03d21 -->
+<!-- gdrm-hash: 55e0c76f8f2dadb2 -->

@@ -17,7 +17,7 @@ from gen_desk.core.logging import GDALogger
 from gen_desk.entity._base import BaseEntityCollection, EntityRecordProtocol
 from gen_desk.util.text import clean_string
 
-__version__ = "1.0.1+build.1"
+__version__ = "1.1.1+build.1"
 
 __all__ = [
     "can_tombstone_base",
