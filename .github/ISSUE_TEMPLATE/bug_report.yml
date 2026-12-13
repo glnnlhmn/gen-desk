@@ -1,7 +1,6 @@
 # Path: .github/ISSUE_TEMPLATE/bug_report.yml
 name: Bug Report
-description: Report a defect, regression, or broken contract in gen-desk
-title: "fix(<scope>): "
+description: Report a defect, regression, or broken contract
 labels: ["bug"]
 body:
   - type: textarea
@@ -13,12 +12,21 @@ body:
     validations:
       required: true
 
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact
+      description: How does this affect users, tests, or downstream workflows?
+      placeholder: Describe workflow blockers, data risks, or broken contracts.
+    validations:
+      required: true
+
   - type: input
     id: target_area
     attributes:
       label: Target Area
       description: Affected package, module, CLI command, or test path
-      placeholder: e.g., src/gen_desk/db/, src/cli/, tests/
+      placeholder: e.g., src/<package>/, tests/, .github/workflows/
     validations:
       required: true
 
@@ -37,9 +45,18 @@ body:
     id: acceptance_criteria
     attributes:
       label: Acceptance Criteria
-      description: Conditions required to close this issue
+      description: Checklist of conditions required to close this issue
       value: |
-        - Root cause fixed with regression test coverage
-        - `ruff format --check`, `ruff check`, `mypy`, and `pytest` pass
+        - [ ] Root cause fixed with regression test coverage
+        - [ ] `ruff format --check`, `ruff check`, `mypy`, and `pytest` pass
     validations:
       required: true
+
+  - type: textarea
+    id: related_impact
+    attributes:
+      label: Related Issues & Cross-Repo Impact
+      description: Optional links to related issues/PRs or downstream repositories requiring follow-up updates
+      placeholder: e.g., Blocked by glnnlhmn/gen-desk#12; requires follow-up in glnnlhmn/gen-desk-admin
+    validations:
+      required: false
