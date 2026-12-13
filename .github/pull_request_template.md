@@ -7,10 +7,13 @@ Closes #
 ## Changes
 - 
 
+## Related Issues & Cross-Repo Notes
+<!-- Optional: link related issues/PRs across gen-desk, gen-desk-admin, gen-desk-tools, or crisp-ci. -->
+
 ## Verification Checklist
 - [ ] `ruff format --check src/ tests/` passes (0 diffs)
 - [ ] `ruff check src/ tests/` passes (0 errors)
 - [ ] `mypy src/ tests/` passes (0 errors)
 - [ ] `pytest --cov=gen_desk --cov=system --cov=cli --cov-branch --cov-fail-under=95` passes
-- [ ] `radon cc src/gen_desk src/system src/cli -s -a -n C` reviewed
+- [ ] `radon cc src/gen_desk src/system src/cli -s -a -n C` passes (0 Grade C+ functions)
 - [ ] Package READMEs and docs updated (if applicable)
