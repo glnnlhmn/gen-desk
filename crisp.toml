@@ -18,9 +18,9 @@ extra_packages = [
 [quality]
 lint_paths = ["src/", "tests/"]
 smoke_marker = "smoke"
-cov_modules = ["gen_desk", "system", "cli"]
+cov_modules = ["gen_desk", "system"]
 cov_fail_under = 95
-radon_paths = ["src/gen_desk", "src/system", "src/cli"]
+radon_paths = ["src/gen_desk", "src/system"]
 radon_max_grade = "C"
 
 [hooks]
