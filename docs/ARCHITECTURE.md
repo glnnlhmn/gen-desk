@@ -1,11 +1,11 @@
 <!-- Path: docs/ARCHITECTURE.md -->
 # Gen-Desk Architecture Overview (`v1.1.1`)
 
-High-level architectural map of **Gen-Desk** (`gen-desk`). Each subpackage under `src/gen_desk/` maintains its own AST-generated `README.md` with module inventories, version tags, and exported symbols—this document focuses on system-wide tier boundaries, data-integrity invariants, and operational data flows across `src/gen_desk/`, `src/system/`, and `src/cli/`.
+High-level architectural map of **Gen-Desk** (`gen-desk`). Each subpackage under `src/gen_desk/` maintains its own AST-generated `README.md` with module inventories, version tags, and exported symbols—this document focuses on system-wide tier boundaries, data-integrity invariants, and operational data flows across `src/gen_desk/`.
 
 ## 1. Layered Dependency Hierarchy
 
-`gen-desk` enforces a strict, acyclic bottom-up dependency progression across all packages. Lower tiers never import from higher tiers, keeping domain logic decoupled from physical I/O, SQLite schemas, and CLI plumbing:
+`gen-desk` enforces a strict, acyclic bottom-up dependency progression across all packages. Lower tiers never import from higher tiers, keeping domain logic decoupled from physical I/O and SQLite schemas:
 
 ```text
   Tier 0: Foundation (`gen_desk.core`)
@@ -33,11 +33,7 @@ High-level architectural map of **Gen-Desk** (`gen-desk`). Each subpackage under
     ├── repository: Unified persistence repositories and query facades
     ├── engine:     Kinship graph traversal, bidirectional xref resolvers, and plausibility engines
     └── manager:    URN reference resolution and controlled vocabulary governance
-          │
-          ▼
-  Administrative & Entrypoint Packages (`gen_desk_admin` role)
-    ├── system: Git hooks, hook installers, backup management, and coverage-gap extraction
-    └── cli:    Operational CLI orchestrators and output formatters
+
 ```
 
 ### Architectural Rules
@@ -70,4 +66,4 @@ High-level architectural map of **Gen-Desk** (`gen-desk`). Each subpackage under
 ```
 
 * **Cross-Reference Resolvers (`gen_desk.engine`):** Hydrate from bulk entity collections or serialized edge lists, support incremental `index_*()` updates and `evict_*()` purges, and expose read-only tuple queries (`get_families_as_partner()`, `get_facts_as_participant()`, `get_media_for_entity()`).
-* **Administrative & QA Control Plane:** `src/system/` and `src/cli/` fulfill the `gen_desk_admin` workspace administration role, while `gen-desk-tools` provides multi-project telemetry (`gd-metrics`), Safe Backups (`gd-backup`), header-routed file intake (`gd-import` / `gsi`), and AST-synced subpackage READMEs (`gd-readme`) via `gen_desk_tools.toml`.
+* **External Administration & QA Control Plane:** Standalone [`gen-desk-admin`](https://github.com/glnnlhmn/gen-desk-admin) handles database provisioning and bulk setup loading, while [`gen-desk-tools`](https://github.com/glnnlhmn/gen-desk-tools) provides multi-project telemetry (`gd-metrics`), Safe Backups (`gd-backup`), header-routed file intake (`gd-import` / `gsi`), and AST-synced subpackage READMEs (`gd-readme`) via `gen_desk_tools.toml`.
