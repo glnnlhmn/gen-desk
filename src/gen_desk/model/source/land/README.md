@@ -20,5 +20,5 @@ Historical land deeds, conveyances, mortgages, patents, warrants, and survey mod
 Exports: `DeedParty`, `LandDeedRecord`, `LandGrantRecord`, `LandParcel`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: c576ebe17ca25c3b -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: b9c5d44a641570f8 -->

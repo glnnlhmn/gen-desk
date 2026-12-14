@@ -21,5 +21,5 @@ Serial publications, newspaper clippings, periodicals, and published history mod
 Exports: `NewspaperClipRecord`, `PeriodicalArticleRecord`, `Publication`, `PublicationEntry`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 9072b43d96bbb91d -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 0f3f0a88fe614f9c -->

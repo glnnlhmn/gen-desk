@@ -36,5 +36,5 @@ Foundational composite value objects, entity envelopes, and lifecycle mixins.
 Exports: `Address`, `Age`, `AssociatedIndividual`, `AuditStamp`, `BaseEntity`, `BaseEntityGUID`, `CanonicalName`, `ChildLink`, `Coordinates`, `DocumentSide`, `EntityLifecycleMixin`, `EventDate`, `FamilyUnion`, `HistoricVariant`, `HistoricalName`, `Legibility`, `Media`, `NameBase`, `NameLifecycleMixin`, `NamePerson`, `NameThing`, `Note`, `RecordMetadata`, `RegistryEnvelope`, `SourceRecord`, `SourceReference`, `TextQuality`, `TimePeriod`, `Tombstone`, `Transcript`, `is_tombstoned`, `stamp_tombstone`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: d5f27218ac1f1659 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: d5cda1a9f17d1ca9 -->

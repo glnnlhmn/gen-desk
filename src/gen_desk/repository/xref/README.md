@@ -21,5 +21,5 @@ SQLite repositories and in-memory collections for Cross-Reference (gen_desk.mode
 Exports: `BaseXRefCollection`, `FactParticipantXRefCollection`, `FactParticipantXRefRepository`, `IndividualFamilyXRefCollection`, `IndividualFamilyXRefRepository`, `IndividualOrganizationXRefCollection`, `IndividualOrganizationXRefRepository`, `IndividualSourceXRefCollection`, `IndividualSourceXRefRepository`, `IndividualSurnameXRefCollection`, `IndividualSurnameXRefRepository`, `LocationXRefCollection`, `LocationXRefRepository`, `MediaXRefCollection`, `MediaXRefRepository`, `SiteXRefCollection`, `SiteXRefRepository`, `SurnameXRefCollection`, `SurnameXRefRepository`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: c2e74aeee071d5fb -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 60fcf1af54b3d393 -->

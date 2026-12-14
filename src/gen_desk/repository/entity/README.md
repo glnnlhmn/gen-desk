@@ -19,5 +19,5 @@ SQLite repositories for the 6 core GDA entities (Location, Site, Organization,
 Exports: `FactRepository`, `FamilyRepository`, `IndividualRepository`, `LocationRepository`, `OrganizationRepository`, `SiteRepository`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 8d4d7105e1590bbc -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: ff4a11c03360a4ad -->

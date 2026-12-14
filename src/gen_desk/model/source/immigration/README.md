@@ -20,5 +20,5 @@ Historical ship passenger arrival manifests, border crossings, and naturalizatio
 Exports: `ImmigrationManifestRecord`, `ManifestPassenger`, `NaturalizationRecord`, `NaturalizationWitness`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: dca0360116bdeab9 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 6f0006f03901e5b5 -->

@@ -22,5 +22,5 @@ Schema management facade for GDA persistence layer.
 Exports: `MIGRATION_REGISTRY`, `Migration`, `SchemaManager`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: b9495449578c31ba -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 53142d8757a520a3 -->

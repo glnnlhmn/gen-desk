@@ -22,5 +22,5 @@ Military pension applications, invalid disability claims, widow/dependent files,
 Exports: `BountyLandAct`, `BountyLandWarrantRecord`, `MilitaryPensionRecord`, `PensionClaimantRole`, `PensionPaymentAuthority`, `PensionVeteranClaimRecord`, `PensionWidowDependentRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 2e0794a4209989eb -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 5843a55ee64dce34 -->

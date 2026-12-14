@@ -19,5 +19,5 @@ Flexible catch-all models for miscellaneous historical records, ephemera, and un
 Exports: `OtherMiscellaneousRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: c900ee2d2d31ed32 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: fd4eefc1df9101e4 -->

@@ -22,5 +22,5 @@ Authoritative jurisdiction and location entity management subpackage.
 Exports: `LocationError`, `LocationHierarchyError`, `LocationNotFoundError`, `Locations`, `build_jurisdiction_hierarchy`, `can_tombstone`, `can_undelete`, `clean_string`, `export_file`, `import_file`, `load_from_db`, `save_to_db`, `slugify`, `tombstone_location`, `undelete_location`, `valid_collection_all`, `valid_collection_cycles`, `valid_collection_indexes`, `valid_collection_patterns`, `valid_collection_roots`, `valid_collection_tombstones`, `valid_display_text`, `valid_hierarchy`, `valid_urn`, `validate_urn_tier_sequence`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 1caa2206d5d40890 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 6802b169ce7bccf8 -->

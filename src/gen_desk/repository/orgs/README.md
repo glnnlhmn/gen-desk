@@ -20,5 +20,5 @@ SQLite repositories and in-memory collections for Organization archival sources.
 Exports: `OrganizationMembershipCollection`, `OrganizationMembershipRepository`, `OrganizationRosterCollection`, `OrganizationRosterRepository`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: d087ed1df61063d9 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: edd638929619509e -->

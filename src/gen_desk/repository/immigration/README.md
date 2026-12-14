@@ -20,5 +20,5 @@ SQLite repositories and in-memory collections for Immigration archival source re
 Exports: `ImmigrationManifestCollection`, `ImmigrationManifestRepository`, `NaturalizationCollection`, `NaturalizationRepository`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: ce9aa25fe9448189 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: ddfd61fe4283d203 -->

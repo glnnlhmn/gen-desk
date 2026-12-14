@@ -25,5 +25,5 @@ Authoritative domain entity dataclass definitions extending BaseEntity.
 Exports: `Fact`, `FactParticipant`, `Family`, `Individual`, `Location`, `Organization`, `OrganizationEntityModel`, `Site`, `SiteEntityModel`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 78474327e4a1a121 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 600fb0be7752430c -->

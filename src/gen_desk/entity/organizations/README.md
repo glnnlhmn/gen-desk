@@ -22,5 +22,5 @@ Authoritative voluntary association and institutional organization entity manage
 Exports: `OrganizationError`, `OrganizationHierarchyError`, `OrganizationNotFoundError`, `OrganizationValidationError`, `Organizations`, `can_tombstone`, `can_undelete`, `export_file`, `import_file`, `load_from_db`, `save_to_db`, `tombstone_organization`, `undelete_organization`, `valid_collection_all`, `valid_collection_hierarchy`, `valid_collection_indexes`, `valid_collection_references`, `valid_collection_tombstones`, `valid_organization`, `valid_urn`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: d508cf275149524e -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: ef9dcf19a804157c -->

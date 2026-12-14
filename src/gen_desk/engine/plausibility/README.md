@@ -13,5 +13,5 @@ Biological plausibility boundary audits and chronological validation rules.
 Modules export public interfaces explicitly declared in `__all__`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: ba92bc3cc4b94c0c -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: f71f02eb3a74cefd -->

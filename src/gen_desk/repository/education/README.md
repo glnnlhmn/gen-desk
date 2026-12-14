@@ -20,5 +20,5 @@ SQLite repository and in-memory collection for Education archival source records
 Exports: `AcademicCredentialCollection`, `AcademicCredentialRepository`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 55e0c76f8f2dadb2 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 937ee95318172028 -->

@@ -21,5 +21,5 @@ Public configuration interface for GDA Core components.
 Exports: `AppConfig`, `DatabaseConfig`, `ImmutableBaseModel`, `LoggingConfig`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: b3e547f928ae06dd -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: fd9bccdbd7548997 -->

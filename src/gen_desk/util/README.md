@@ -23,5 +23,5 @@ Public utility facade for the GDA domain framework.
 Exports: `clean_string`, `clean_unique_strings`, `normalize_ascii`, `phonetic_nysiis`, `phonetic_soundex`, `slugify`, `smart`, `source`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: b3b8cee53fd8dee8 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 8c01b20971ec21ed -->

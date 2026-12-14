@@ -13,5 +13,5 @@ Canonical URN minting, URI resolution, and colloquial geographic mapping.
 Modules export public interfaces explicitly declared in `__all__`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 641a018b5da598e8 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: f93396939abf941e -->

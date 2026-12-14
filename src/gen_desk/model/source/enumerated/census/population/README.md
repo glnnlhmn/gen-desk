@@ -27,5 +27,5 @@ Decennial U.S. Federal Population Schedule models across historical eras (1790-1
 Exports: `HouseholdTallyEntry`, `Population1850_1870Entry`, `Population1880Entry`, `Population1900_1910Entry`, `Population1920Entry`, `Population1930Entry`, `Population1940Entry`, `Population1950Entry`, `PopulationLineEntry`, `PopulationSchedule1790_1840`, `PopulationSchedule1850_1870`, `PopulationSchedule1880`, `PopulationSchedule1900_1910`, `PopulationSchedule1920`, `PopulationSchedule1930`, `PopulationSchedule1940`, `PopulationSchedule1950`, `PopulationScheduleRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 313f258d8f1bf030 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: df0aeb104ec4cb04 -->

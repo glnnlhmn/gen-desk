@@ -19,5 +19,5 @@ Historical diplomas, graduation certificates, yearbooks, and educational credent
 Exports: `AcademicCredentialRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 07f952e2fabbab81 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: f91c1be9bcec92ec -->

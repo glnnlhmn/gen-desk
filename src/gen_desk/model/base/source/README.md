@@ -22,5 +22,5 @@ Foundational documentary source citations, metadata headers, and base record mod
 Exports: `RecordMetadata`, `SourceRecord`, `SourceReference`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: cbf5caea77ccdd88 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 6c343015bde7c58d -->

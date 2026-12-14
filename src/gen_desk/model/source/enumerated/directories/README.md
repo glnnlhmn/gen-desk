@@ -19,5 +19,5 @@ City, business, farmers', and civic/voter directory enumeration records.
 Exports: `DirectoryEntry`, `DirectoryRollRecord`, `ResidentialStatus`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 10ffc8d94711c1af -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 748683cfa0d1b6e6 -->

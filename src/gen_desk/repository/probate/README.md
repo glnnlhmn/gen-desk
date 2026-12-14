@@ -20,5 +20,5 @@ SQLite repositories and in-memory collections for Probate archival source record
 Exports: `EstateInventoryCollection`, `EstateInventoryRepository`, `ProbateCollection`, `ProbateRepository`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 7a7c131df88dd445 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 68246d36cee04dc6 -->
