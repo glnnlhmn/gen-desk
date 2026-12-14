@@ -4,13 +4,13 @@
 
 [![CI Quality Gates](https://github.com/glnnlhmn/gen-desk/actions/workflows/ci.yml/badge.svg)](https://github.com/glnnlhmn/gen-desk/actions/workflows/ci.yml)
 
-Modular Python 3.13 genealogical domain framework, persistence engine, and local repository tooling (`src/gen_desk/`, `src/system/`), governed by [`gen-desk-tools`](https://github.com/glnnlhmn/gen-desk-tools).
+Modular Python 3.13 genealogical domain framework and SQLite persistence engine (`src/gen_desk/`), governed by [`gen-desk-tools`](https://github.com/glnnlhmn/gen-desk-tools).
 
 ---
 
 ## Architecture Overview
 
-`gen-desk` enforces a strict bottom-up dependency progression across its domain framework and local repository plumbing:
+`gen-desk` enforces a strict bottom-up dependency progression across its domain layers:
 
 | Package                                                  | Tier / Role               | Responsibilities                                                                                                                                     |
 |:---------------------------------------------------------|:--------------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -19,7 +19,6 @@ Modular Python 3.13 genealogical domain framework, persistence engine, and local
 | `src/gen_desk/model`                                     | Tiers 2–3 (Domain Models) | Value atoms, base mixins, core entities (`Individual`, `Family`, `Fact`, `Location`, `Organization`, `Site`), archival sources, and cross-references |
 | `src/gen_desk/db`                                        | Tier 4 (Persistence)      | SQLite session management, schema migrations, and bidirectional row mappers                                                                          |
 | `src/gen_desk/entity`, `repository`, `engine`, `manager` | Tier 5+ (Services)        | Entity collection managers, repositories, kinship/plausibility engines, and URN/vocabulary governance                                                |
-| `src/system/`                                            | Plumbing                  | Git hooks, hook installers, backup management, and coverage-gap extraction                                                                           |
 
 ---
 
@@ -32,7 +31,7 @@ pip install --no-build-isolation --no-deps -e .
 ruff format --check src tests
 ruff check src tests
 mypy src tests
-pytest --cov=gen_desk --cov=system --cov-branch --cov-fail-under=95
+pytest --cov=gen_desk --cov-branch --cov-fail-under=95
 ```
 
 ---
@@ -62,7 +61,7 @@ Automated checks enforced locally and in GitHub Actions CI:
 
 | Gate                            | Requirement                                                                             |
 |:--------------------------------|:----------------------------------------------------------------------------------------|
-| **Statement & Branch Coverage** | **>= 95.00%** across `gen_desk` and `system` (`100.00%` target on core modules) |
+| **Statement & Branch Coverage** | **>= 95.00%** across `gen_desk` (`100.00%` target on core modules) |
 | **Cyclomatic Complexity**       | **0 Grade C+ blocks** (`CC <= 10` via Radon)                                            |
 | **Documentation Density**       | **>= 20%** combined comments and docstrings relative to SLOC                            |
 | **Lint & Formatting**           | **0 errors** (`ruff check` and `ruff format --check`, line length 100)                  |
