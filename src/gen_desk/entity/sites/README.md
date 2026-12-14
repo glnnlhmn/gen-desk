@@ -22,5 +22,5 @@ Authoritative physical site entity management subpackage.
 Exports: `SiteError`, `SiteNotFoundError`, `SiteValidationError`, `Sites`, `can_tombstone`, `can_undelete`, `export_file`, `import_file`, `load_from_db`, `save_to_db`, `tombstone_site`, `undelete_site`, `valid_collection_all`, `valid_collection_indexes`, `valid_collection_locations`, `valid_collection_tombstones`, `valid_site`, `valid_site_address`, `valid_urn`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 7ca9fb39672ba3c4 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 84519ccf98f0bffc -->

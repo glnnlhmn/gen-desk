@@ -20,5 +20,5 @@ SQLite repositories and in-memory collections for Publications archival source r
 Exports: `NewspaperClipCollection`, `NewspaperClipRepository`, `PeriodicalArticleCollection`, `PeriodicalArticleRepository`, `PublicationCollection`, `PublicationRepository`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: b866075113d2a4c0 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 5a85941102e2a99a -->

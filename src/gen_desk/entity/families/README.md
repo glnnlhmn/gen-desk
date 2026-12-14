@@ -22,5 +22,5 @@ Authoritative domestic family unit entity management subpackage.
 Exports: `Families`, `FamilyError`, `FamilyNotFoundError`, `FamilyValidationError`, `can_tombstone`, `can_undelete`, `export_file`, `import_file`, `load_from_db`, `save_to_db`, `tombstone_family`, `undelete_family`, `valid_collection_all`, `valid_collection_indexes`, `valid_collection_references`, `valid_collection_tombstones`, `valid_family`, `valid_urn`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: ca0cc45afade6306 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 6079131c076b0009 -->

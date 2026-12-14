@@ -20,5 +20,5 @@ Authoritative five-pillar domain model suite for the Genealogy Digital Archive.
 Exports: `atom`, `base`, `entity`, `source`, `xref`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: d1213e4947a026ef -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: a7b4610c3ccec25b -->

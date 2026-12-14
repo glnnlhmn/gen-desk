@@ -24,5 +24,5 @@ Database persistence, schema migration, and entity mapping facade for GDA.
 Exports: `BaseRowMapper`, `ConnectionTimeoutError`, `ConstraintViolationError`, `DatabaseConnectionError`, `DatabaseError`, `DatabaseOperationalError`, `DatabaseSessionManager`, `DirtyStateError`, `EntityMappingError`, `FactRowMapper`, `FamilyRowMapper`, `IndividualRowMapper`, `LocationRowMapper`, `MIGRATION_REGISTRY`, `Migration`, `OrganizationRowMapper`, `RecordNotFoundError`, `SchemaManager`, `SchemaMigrationError`, `SiteRowMapper`, `TransactionError`, `get_mapper`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 96ff6366673c503c -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: dea5ea506c3d2d67 -->

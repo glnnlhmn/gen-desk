@@ -22,5 +22,5 @@ Authoritative individual persona entity management subpackage.
 Exports: `IndividualError`, `IndividualNotFoundError`, `IndividualValidationError`, `Individuals`, `can_tombstone`, `can_undelete`, `export_file`, `import_file`, `load_from_db`, `save_to_db`, `tombstone_individual`, `undelete_individual`, `valid_collection_all`, `valid_collection_indexes`, `valid_collection_references`, `valid_collection_tombstones`, `valid_individual`, `valid_urn`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: c6c11e10482c10bf -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: fced831e6cf82cdb -->

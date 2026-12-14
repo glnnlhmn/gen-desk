@@ -20,5 +20,5 @@ SQLite repositories and in-memory collections for Military archival source recor
 Exports: `BountyLandWarrantCollection`, `BountyLandWarrantRepository`, `MilitaryAwardCollection`, `MilitaryAwardRepository`, `MilitaryCasualtyCollection`, `MilitaryCasualtyRepository`, `MilitaryDraftCollection`, `MilitaryDraftRepository`, `MilitaryPensionCollection`, `MilitaryPensionRepository`, `MilitaryServiceCollection`, `MilitaryServiceRepository`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 54d1d8491b2b9107 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 689eb7ffa0293af7 -->

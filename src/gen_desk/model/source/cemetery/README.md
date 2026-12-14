@@ -20,5 +20,5 @@ Cemetery marker, monument, plot ledger, and grave survey domain models.
 Exports: `CemeteryMarkerRecord`, `CemeteryPlotEntry`, `CemeteryRegistryRecord`, `MarkerInterment`, `RegistryInterment`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: da628e5a63ff0220 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: c58b38191df18c46 -->

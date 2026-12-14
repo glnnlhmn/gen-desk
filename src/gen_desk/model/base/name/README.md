@@ -21,5 +21,5 @@ Onomastic domain composites for personal names and historical entity appellation
 Exports: `CanonicalName`, `HistoricNameType`, `HistoricVariant`, `HistoricalName`, `NameBase`, `NameLifecycleMixin`, `NamePerson`, `NameThing`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 524f4cccf229f738 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: b7529765eb3705b8 -->

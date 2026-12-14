@@ -20,5 +20,5 @@ SQLite repositories and in-memory collections for Vital archival source records.
 Exports: `BaptismCollection`, `BaptismRepository`, `BirthCollection`, `BirthRepository`, `DeathCollection`, `DeathRepository`, `DivorceCollection`, `DivorceRepository`, `MarriageCollection`, `MarriageRepository`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: b62da43221cc267e -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: d2a3f1ccba2ffa86 -->

@@ -20,5 +20,5 @@ Last wills and testaments, codicils, estate inventories, and probate accounting 
 Exports: `EstateInventoryRecord`, `InventoryLineItem`, `ProbateLedgerEntry`, `ProbateRecord`, `WillBequest`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: e24606ce4f475e13 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 201836e03f8aaa8b -->

@@ -24,5 +24,5 @@ Enumerated and tabulated archival source records (census, tax, and directory sch
 Exports: `AgriculturalScheduleEntry`, `AgriculturalScheduleRecord`, `AssessedProperty`, `CensusLineEntry`, `CensusScheduleRecord`, `DirectoryEntry`, `DirectoryRollRecord`, `EnumeratedRollRecord`, `HouseholdTallyEntry`, `ManufacturingScheduleEntry`, `ManufacturingScheduleRecord`, `MortalityScheduleEntry`, `MortalityScheduleRecord`, `Population1850_1870Entry`, `Population1880Entry`, `Population1900_1910Entry`, `Population1920Entry`, `Population1930Entry`, `Population1940Entry`, `Population1950Entry`, `PopulationLineEntry`, `PopulationSchedule1790_1840`, `PopulationSchedule1850_1870`, `PopulationSchedule1880`, `PopulationSchedule1900_1910`, `PopulationSchedule1920`, `PopulationSchedule1930`, `PopulationSchedule1940`, `PopulationSchedule1950`, `PopulationScheduleRecord`, `ResidentialStatus`, `SeptennialCensusRecord`, `SlaveScheduleEntry`, `SlaveScheduleRecord`, `TaxAssessmentRecord`, `TaxpayerClassification`, `Veterans1890Entry`, `Veterans1890ScheduleRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: bd211cdf02e18b93 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: e5cd4eba442d09c7 -->

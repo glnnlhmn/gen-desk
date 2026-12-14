@@ -20,5 +20,5 @@ SQLite repositories and in-memory collections for Manuscripts archival sources.
 Exports: `FamilyBibleCollection`, `FamilyBibleRepository`, `NarrativeManuscriptCollection`, `NarrativeManuscriptRepository`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: df83675fd8dfd06f -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 02ec1fa410ecf0be -->

@@ -22,5 +22,5 @@ Authoritative evidentiary fact entity management subpackage.
 Exports: `FactError`, `FactNotFoundError`, `FactValidationError`, `Facts`, `can_tombstone`, `can_undelete`, `export_file`, `import_file`, `load_from_db`, `save_to_db`, `tombstone_fact`, `undelete_fact`, `valid_collection_all`, `valid_collection_indexes`, `valid_collection_references`, `valid_collection_tombstones`, `valid_fact`, `valid_urn`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 752b8dbf4e9ea4bc -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 3b320672c67ad0f8 -->

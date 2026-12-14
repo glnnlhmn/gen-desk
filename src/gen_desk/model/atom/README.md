@@ -25,5 +25,5 @@ Atomic identification, temporal, metric, and spatial primitives package.
 Exports: `AhnentafelNumber`, `ArchivalURN`, `AtomID`, `BirthYear`, `CemeteryPlotUrn`, `CensusUrn`, `ConfidenceScore`, `DateString`, `DeathYear`, `DraftRecordID`, `FactID`, `FamilyID`, `GenderAtom`, `HistoricalYear`, `IndividualID`, `IsoTimestamp`, `Latitude`, `LocationID`, `Longitude`, `MediaID`, `MilitaryDraftUrn`, `NewsCategoryCode`, `NoteID`, `OrganizationID`, `PubCode`, `QuayScore`, `RepositoryID`, `ServiceRecordID`, `SiteID`, `SourceID`, `SourceURN`, `TranscriptID`, `UUIDv4Str`, `VitalCertificateUrn`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 8edca245cb27f040 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 1f2c754a9c774265 -->

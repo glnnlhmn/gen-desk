@@ -27,5 +27,5 @@ Cross-reference bridge and derived index models for the GDA domain layer.
 Exports: `FactParticipantXRef`, `IndividualFamilyXRef`, `IndividualOrganizationXRef`, `IndividualSourceXRef`, `IndividualSurnameXRef`, `LocationTargetID`, `LocationXRef`, `MediaTargetID`, `MediaXRef`, `SiteTargetID`, `SiteXRef`, `SurnameXRef`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: e493be81dd1e0097 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: dfe38a18653081f8 -->

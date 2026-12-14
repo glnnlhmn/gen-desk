@@ -13,5 +13,5 @@ Controlled vocabulary token governance, taxonomy indexing, and drift detection.
 Modules export public interfaces explicitly declared in `__all__`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 8483425671c5e4c2 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 007d563b39fb9b37 -->

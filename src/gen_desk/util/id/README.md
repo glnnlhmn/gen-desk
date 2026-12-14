@@ -20,5 +20,5 @@ Identifier mechanics package for SmartID (smart) and UUIDv4 (source) primitives.
 Modules export public interfaces explicitly declared in `__all__`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 02cb79ecf10dc29a -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 36ca14873c16dee9 -->

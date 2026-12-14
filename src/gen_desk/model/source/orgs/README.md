@@ -20,5 +20,5 @@ Organizational affiliation and enumerated membership roster source records.
 Exports: `OrganizationMembershipRecord`, `OrganizationRosterEntry`, `OrganizationRosterRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 9452ff6cbaf7ba41 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 7a98a806a8924bb5 -->

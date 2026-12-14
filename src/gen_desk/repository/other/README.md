@@ -20,5 +20,5 @@ SQLite repository and in-memory collection for Other Miscellaneous archival sour
 Exports: `OtherMiscellaneousCollection`, `OtherMiscellaneousRepository`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: fa28b99e2230f259 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 78f774284cf61a41 -->

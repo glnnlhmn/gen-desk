@@ -20,5 +20,5 @@ Historical tax assessment rolls, septennial censuses, and freemen/exoneration li
 Exports: `AssessedProperty`, `SeptennialCensusRecord`, `TaxAssessmentRecord`, `TaxpayerClassification`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 982aa90f0604335a -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 0b3a25753b4e5c99 -->

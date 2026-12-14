@@ -20,5 +20,5 @@ SQLite repositories and in-memory collections for Cemetery archival source recor
 Exports: `CemeteryMarkerCollection`, `CemeteryMarkerRepository`, `CemeteryRegistryCollection`, `CemeteryRegistryRepository`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 70a9a23872523bfa -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 5765ecc51349500f -->

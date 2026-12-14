@@ -17,5 +17,5 @@ Domain governance, reference resolution, and controlled vocabulary management.
 Modules export public interfaces explicitly declared in `__all__`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: b09a4f8fabbec27f -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: e12db8551dd7f65b -->

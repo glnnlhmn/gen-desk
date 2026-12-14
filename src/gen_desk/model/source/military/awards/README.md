@@ -19,5 +19,5 @@ Military awards, valor decorations, unit citations, and campaign medals.
 Exports: `AwardScope`, `MilitaryAwardRecord`, `MilitaryAwardTier`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 9af47528c48236be -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 91dfb9edacb62c29 -->

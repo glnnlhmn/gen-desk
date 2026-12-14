@@ -23,5 +23,5 @@ Non-population federal census schedule models (mortality, agricultural, manufact
 Exports: `AgriculturalScheduleEntry`, `AgriculturalScheduleRecord`, `ManufacturingScheduleEntry`, `ManufacturingScheduleRecord`, `MortalityScheduleEntry`, `MortalityScheduleRecord`, `SlaveScheduleEntry`, `SlaveScheduleRecord`, `Veterans1890Entry`, `Veterans1890ScheduleRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 5d2ab25493d54222 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 73a9a1b78c5d41c5 -->

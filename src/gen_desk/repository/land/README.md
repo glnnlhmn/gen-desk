@@ -20,5 +20,5 @@ SQLite repositories and in-memory collections for Land archival source records.
 Exports: `LandDeedCollection`, `LandDeedRepository`, `LandGrantCollection`, `LandGrantRepository`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: b767f3948a8e1974 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 149171bb86c668e6 -->

@@ -21,5 +21,5 @@ Military service, enlistment, muster-in/out, CMSR, and discharge separation reco
 Exports: `EnlistmentMusterRecord`, `MilitaryBranch`, `MilitaryServiceRecord`, `MusterRollType`, `SeparationCharacter`, `SeparationDischargeRecord`, `SeparationFormType`, `ServiceComponent`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 282265407daf5b23 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 7055917e8133a5c5 -->

@@ -26,5 +26,5 @@ Kinship graph analysis, plausibility engines, and relationship resolvers.
 Exports: `FactParticipantResolver`, `IndividualFamilyResolver`, `MediaXRefResolver`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: f077464b23b3f62b -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 9e4abce31ca48f16 -->

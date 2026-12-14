@@ -20,5 +20,5 @@ SQLite repositories and in-memory collections for Enumerated archival source rec
 Exports: `DirectoryRollCollection`, `DirectoryRollRepository`, `PopulationScheduleCollection`, `PopulationScheduleRepository`, `SupplementalScheduleCollection`, `SupplementalScheduleRepository`, `TaxAssessmentCollection`, `TaxAssessmentRepository`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: b4fa6c639e540f1d -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 876a424ed13c8dd9 -->

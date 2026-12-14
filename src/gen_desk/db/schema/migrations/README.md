@@ -29,5 +29,5 @@ Migration registry and automated script discovery for GDA DB schema.
 Exports: `MIGRATION_REGISTRY`, `Migration`, `v001_places`, `v002_organizations`, `v003_personas`, `v004_facts`, `v005_indexes`, `v006_sources_vital_cemetery`, `v007_sources_enumerated_publications`, `v008_sources_probate_land`, `v009_sources_immigration_military`, `v010_sources_education_manuscripts_orgs_other`, `v011_xrefs`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 39dccccaf87e9b2d -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 1a87ec6b5d63949f -->

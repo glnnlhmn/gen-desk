@@ -13,5 +13,5 @@ Kinship graph traversal, reciprocal calculations, and common ancestor discovery.
 Modules export public interfaces explicitly declared in `__all__`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 2827f8046150ff66 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 6d2bf73771768371 -->

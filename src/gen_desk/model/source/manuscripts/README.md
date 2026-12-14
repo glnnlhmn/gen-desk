@@ -20,5 +20,5 @@ Family Bible vital registers, manuscript collections, correspondence, diaries, a
 Exports: `BibleRegisterEntry`, `FamilyBibleRecord`, `NarrativeManuscriptRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: a5025e51f7d72377 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 757a6135ed73ab75 -->

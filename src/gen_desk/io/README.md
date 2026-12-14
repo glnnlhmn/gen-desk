@@ -23,5 +23,5 @@ Genealogy Digital Archive I/O and persistence infrastructure.
 Exports: `AtomicWriteError`, `AtomicWriter`, `BackupError`, `DirectoryCreationError`, `FileLockError`, `FileReadError`, `GDABackupManager`, `GDAIOError`, `GDAJsonIO`, `GDATextIO`, `SerializationError`, `atomic_write`, `atomic_write_bytes`, `atomic_write_stream`, `atomic_write_text`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 8e08de27cb6fa767 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 5f83baf60d217c1f -->

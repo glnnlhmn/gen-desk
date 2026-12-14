@@ -22,5 +22,5 @@ Military casualty reports, combat actions, prisoner of war records, and burials.
 Exports: `CasualtyCategory`, `CombatCasualtyRecord`, `IntermentCemeteryType`, `MilitaryBurialRecord`, `MilitaryCasualtyRecord`, `PowCampType`, `PrisonerOfWarRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: 6ca8de11dd5b1d58 -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: be00ce03fa5a6dbd -->

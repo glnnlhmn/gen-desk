@@ -23,5 +23,5 @@ Vital and sacramental event record definitions.
 Exports: `BaptismRecord`, `BirthRecord`, `DeathRecord`, `DivorceRecord`, `MarriageRecord`.
 
 ---
-Generated dynamically by `gen_desk_tools.readme_gen` (`gd-readme`).
-<!-- gdrm-hash: f176d9241c8f401d -->
+<!-- Generated dynamically by `gd-readme` -->
+<!-- gd-readme-hash: 1ea5d5d8e45b44f8 -->
