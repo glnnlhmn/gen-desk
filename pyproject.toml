@@ -72,7 +72,7 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["gen_desk*", "system*"]
+include = ["gen_desk*"]
 
 # ------------------------------------------------------------------------------
 # 5. PYTEST HARNESS & TEST RUNNER SETTINGS
@@ -83,7 +83,6 @@ minversion = "8.0"
 addopts = "-ra -q --basetemp=C:/gen_desk_local/gtemp/pytest_tmp --strict-markers --import-mode=importlib"
 testpaths = [
     "tests/test_gen_desk",
-    "tests/test_system",
 ]
 pythonpath = ["src"]
 markers = [
@@ -148,7 +147,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["gen_desk", "system"]
+known-first-party = ["gen_desk"]
 
 [tool.ruff.lint.mccabe]
 # Set the maximum acceptable cyclomatic complexity (Radon CC target: average Grade A)
