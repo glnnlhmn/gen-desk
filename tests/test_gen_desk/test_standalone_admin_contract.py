@@ -80,7 +80,7 @@ def test_standalone_sqlite_schema_provision_roundtrip(tmp_path: Path) -> None:
 
     assert db_file.is_file()
     assert len(applied) == len(MIGRATION_REGISTRY)
-    assert schema_mgr.get_current_version() == max(MIGRATION_REGISTRY)
+    assert schema_mgr.get_current_version() == max(m.version for m in MIGRATION_REGISTRY)
     with session_mgr.connect() as conn:
         rows = conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
