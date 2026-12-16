@@ -3,10 +3,10 @@
 Smoke, unit, regression, and integration test suite for gda.io.atomic.
 
 Operational Role:
- Verifies same-directory atomic staging, parent directory auto-creation,
- buffer flushing with os.fsync(), Windows lock retry mechanics, fail-fast
- EXDEV handling (RARE-09), mode/retry validation, newline control, and
- text/bytes/stream convenience helpers with 100% statement and branch coverage.
+    Verifies same-directory atomic staging, parent directory auto-creation,
+    buffer flushing with os.fsync(), Windows lock retry mechanics, fail-fast
+    EXDEV handling (RARE-09), mode/retry validation, newline control, and
+    text/bytes/stream convenience helpers with 100% statement and branch coverage.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from gen_desk.io.atomic import (
 )
 from gen_desk.io.errors import AtomicWriteError, DirectoryCreationError, FileLockError
 
-__version__ = "1.1.1+build.1"
+__version__ = "1.1.1+build.2"
 
 
 class _SharingViolationOSError(OSError):
@@ -288,7 +288,13 @@ def test_atomic_write_rolls_back_and_swallows_cleanup_errors(
     monkeypatch.setattr(Path, "unlink", MagicMock(side_effect=OSError("unlink locked")))
     with pytest.raises(RuntimeError, match="primary"):
         with atomic_write(target) as stream:
-            monkeypatch.setattr(stream, "close", MagicMock(side_effect=OSError("close failed")))
+            real_close = stream.close
+
+            def _fail_first_then_close() -> None:
+                real_close()
+                raise OSError("close failed")
+
+            monkeypatch.setattr(stream, "close", _fail_first_then_close)
             raise RuntimeError("primary")
 
 

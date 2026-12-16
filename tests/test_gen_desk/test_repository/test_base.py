@@ -3,10 +3,10 @@
 Unit, integration, and regression tests for BaseSQLiteRepository.
 
 Operational Role:
-    1:1 verification suite for src/gda/repository/base.py. Validates CRUD
-    operations, URN lookup, count/pagination/year-range queries (both bounded
-    and open-ended), mid-batch upsert_many rollback atomicity, and DatabaseError
-    / EntityMappingError translation to RepositoryError.
+    1:1 verification suite for src/gen_desk/repository/base.py. Validates CRUD
+    operations, colon-delimited URN lookup and boundary inputs, count/pagination/
+    year-range queries, mid-batch upsert_many rollback atomicity, and
+    DatabaseError / EntityMappingError translation to RepositoryError.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from gen_desk.repository.errors import (
 )
 from gen_desk.repository.query import SortOrder
 
-__version__ = "1.1.1+build.1"
+__version__ = "1.1.1+build.2"
 
 
 @dataclass(frozen=True)
@@ -253,8 +253,46 @@ def test_count_list_all_find_by_and_year_range_bounds(
 
 # ==============================================================================
 # GROUP 3: Edge Cases & Boundary Conditions
-# Note: Empty fetchone cursor fallback.
+# Note: Colon-delimited URN trimming/short-circuiting (#50) and empty fetchone fallback.
 # ==============================================================================
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+@pytest.mark.parametrize(
+    ("lookup_urn", "expected_match"),
+    [
+        pytest.param("urn:gda:ind-record_01:000001", True, id="exact-colon-hyphen-underscore"),
+        pytest.param("  urn:gda:ind-record_01:000001\n", True, id="outer-whitespace-trimmed"),
+        pytest.param("", False, id="empty-string-short-circuit"),
+        pytest.param("   \t\n ", False, id="whitespace-only-short-circuit"),
+        pytest.param(":::", False, id="colons-only-short-circuit"),
+        pytest.param(" : - _ : ", False, id="mixed-delimiters-only-short-circuit"),
+    ],
+)
+def test_get_by_urn_preserves_delimiters_and_short_circuits_blank_tokens(
+    repo: DummyRecordRepository,
+    lookup_urn: str,
+    expected_match: bool,
+) -> None:
+    """Verify get_by_urn preserves internal delimiters, trims outer whitespace, and short-circuits blanks."""
+    # Arrange: persist a record whose URN contains ':', '-', and '_' delimiters
+    stored = DummySourceRecord(
+        id=SiteID("SID-000050"),
+        canonical_urn="urn:gda:ind-record_01:000001",
+        title="Colon Delimited Record",
+        year=1895,
+    )
+    repo.insert(stored)
+
+    # Act
+    result = repo.get_by_urn(lookup_urn)
+
+    # Assert
+    if expected_match:
+        assert result == stored
+    else:
+        assert result is None
 
 
 @pytest.mark.unit
