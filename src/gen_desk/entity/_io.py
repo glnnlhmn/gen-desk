@@ -12,10 +12,12 @@ Operational Role:
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
+from gen_desk.core.config import AppConfig, DatabaseConfig
 from gen_desk.core.dates import utc_now_iso
 from gen_desk.entity._base import BaseEntityCollection, EntityRecordProtocol
 from gen_desk.io.json import GDAJsonIO
@@ -29,7 +31,7 @@ from gen_desk.model.base.tombstone import Tombstone
 if TYPE_CHECKING:
     from gen_desk.db.session import DatabaseSessionManager
 
-__version__ = "1.1.1+build.1"
+__version__ = "1.1.1+build.2"
 
 __all__ = [
     "deserialize_entity_notes",
@@ -121,6 +123,38 @@ def extract_audit_and_tombstone[TID: AtomID | UUIDv4Str | str](
 # ==============================================================================
 
 
+def _has_configured_database_target() -> bool:
+    """Return True when an explicit config file or GEN_DESK_DB_PATH is present."""
+    if os.environ.get("GEN_DESK_DB_PATH") or os.environ.get("GEN_DESK_CONFIG_PATH"):
+        return True
+    cwd = Path.cwd()
+    return (cwd / "gen_desk_config.toml").is_file() or (cwd / "pyproject.toml").is_file()
+
+
+def _resolve_session_manager(
+    session_manager: DatabaseSessionManager | None,
+) -> DatabaseSessionManager:
+    """Resolve an explicit session_manager or build one from configured AppConfig.
+
+    Raises:
+        ValueError: If session_manager is omitted and no explicit config file or
+            GEN_DESK_DB_PATH resolves away from the relative default data/gda.db.
+    """
+    if session_manager is not None:
+        return session_manager
+
+    from gen_desk.db.session import DatabaseSessionManager
+
+    app_cfg = AppConfig.load()
+    default_rel_path = DatabaseConfig().db_path
+    if app_cfg.database.db_path == default_rel_path and not _has_configured_database_target():
+        raise ValueError(
+            "No explicit session_manager or configured database path was resolved; "
+            "pass session_manager or set GEN_DESK_DB_PATH / gen_desk_config.toml."
+        )
+    return DatabaseSessionManager(config=app_cfg.database)
+
+
 def load_collection_from_db[TEntity: EntityRecordProtocol, TID](
     collection: BaseEntityCollection[TEntity, TID],
     *,
@@ -130,9 +164,8 @@ def load_collection_from_db[TEntity: EntityRecordProtocol, TID](
 ) -> int:
     """Load all rows from table_name via mapper into collection and mark it clean."""
     from gen_desk.db.schema import SchemaManager
-    from gen_desk.db.session import DatabaseSessionManager
 
-    session = session_manager or DatabaseSessionManager()
+    session = _resolve_session_manager(session_manager)
     SchemaManager(session_manager=session).init_db()
     loaded_count = 0
 
@@ -154,9 +187,8 @@ def save_collection_to_db[TEntity: EntityRecordProtocol, TID](
 ) -> int:
     """Commit all active and tombstoned entities in collection to table_name and mark clean."""
     from gen_desk.db.schema import SchemaManager
-    from gen_desk.db.session import DatabaseSessionManager
 
-    session = session_manager or DatabaseSessionManager()
+    session = _resolve_session_manager(session_manager)
     SchemaManager(session_manager=session).init_db()
     written = 0
 
