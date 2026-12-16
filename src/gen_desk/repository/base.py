@@ -35,9 +35,8 @@ from gen_desk.repository.query import (
     build_upsert_sql,
     validate_sql_identifier,
 )
-from gen_desk.util.text import clean_string
 
-__version__ = "1.1.1+build.1"
+__version__ = "1.1.1+build.2"
 
 __all__ = [
     "BaseSQLiteRepository",
@@ -57,6 +56,8 @@ class BaseSQLiteRepository[TModel, TID](IntrospectableMixin, ABC):
         validate_sql_identifier(self.primary_key)
         self._mapper = mapper
         self._session = session_manager or DatabaseSessionManager()
+
+    # --- Properties & Query Factory ---
 
     @property
     @abstractmethod
@@ -82,6 +83,8 @@ class BaseSQLiteRepository[TModel, TID](IntrospectableMixin, ABC):
         """Create a new QueryBuilder scoped to this repository's table."""
         return QueryBuilder(self.table_name, columns=columns)
 
+    # --- Single-Record Lookup ---
+
     def get(self, record_id: TID | str) -> TModel | None:
         """Retrieve a single domain record by primary key, or None if missing."""
         id_str = str(record_id).strip()
@@ -101,9 +104,12 @@ class BaseSQLiteRepository[TModel, TID](IntrospectableMixin, ABC):
         return record
 
     def get_by_urn(self, canonical_urn: str) -> TModel | None:
-        """Retrieve a single domain record by its canonical_urn column."""
-        clean_urn = clean_string(canonical_urn) or canonical_urn
-        qb = self.query().where("canonical_urn", clean_urn).limit(1)
+        """Retrieve a single domain record by its colon-delimited canonical_urn."""
+        urn_str = canonical_urn.strip()
+        # Short-circuit blank or delimiter-only tokens before issuing a SQL query
+        if not urn_str or not urn_str.strip(":-_"):
+            return None
+        qb = self.query().where("canonical_urn", urn_str).limit(1)
         results = self.find_where(qb)
         return results[0] if results else None
 
@@ -112,6 +118,8 @@ class BaseSQLiteRepository[TModel, TID](IntrospectableMixin, ABC):
         id_str = str(record_id).strip()
         qb = self.query().where(self.primary_key, id_str)
         return self.count(qb) > 0
+
+    # --- Collection & Range Queries ---
 
     def count(
         self,
@@ -191,6 +199,8 @@ class BaseSQLiteRepository[TModel, TID](IntrospectableMixin, ABC):
                 f"Query execution failed on '{self.table_name}': {err.message}",
                 details={"table_name": self.table_name, "sql": sql},
             ) from err
+
+    # --- Mutations (Insert, Upsert, Delete) ---
 
     def insert(self, entity: TModel) -> TModel:
         """Strictly insert a new record, raising DuplicateRecordError on conflict."""

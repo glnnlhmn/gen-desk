@@ -28,7 +28,7 @@ from gen_desk.entity.sites.collection import Sites
 from gen_desk.entity.sites.util import import_file as import_sites_file
 from gen_desk.entity.sites.util import save_to_db as save_sites_to_db
 
-__version__ = "1.1.1+build.1"
+__version__ = "1.1.1+build.2"
 
 
 @pytest.mark.unit
@@ -81,7 +81,7 @@ def test_standalone_sqlite_schema_provision_roundtrip(tmp_path: Path) -> None:
     assert db_file.is_file()
     assert len(applied) == len(MIGRATION_REGISTRY)
     assert schema_mgr.get_current_version() == max(m.version for m in MIGRATION_REGISTRY)
-    with session_mgr.connect() as conn:
+    with session_mgr.get_connection() as conn:
         rows = conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
         ).fetchall()
