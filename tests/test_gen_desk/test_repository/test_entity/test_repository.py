@@ -48,7 +48,7 @@ from gen_desk.repository.entity.repository import (
 )
 from gen_desk.repository.errors import RecordNotFoundError
 
-__version__ = "1.1.1+build.1"
+__version__ = "1.1.1+build.2"
 
 
 # ==============================================================================
@@ -197,6 +197,62 @@ def test_entity_repositories_empty_query_results(
     assert IndividualRepository(session_manager=seeded_session).find_by_surname("Zzzzz") == []
     assert FamilyRepository(session_manager=seeded_session).find_by_union_type("DIVORCED") == []
     assert FactRepository(session_manager=seeded_session).find_by_fact_type("CENSUS") == []
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_entity_repositories_match_underscore_enum_values(
+    seeded_session: DatabaseSessionManager,
+    golden_audit: AuditStamp,
+) -> None:
+    """Verify category, union_type, and fact_type filters keep underscores in enum values."""
+    loc_repo = LocationRepository(session_manager=seeded_session)
+    loc_repo.upsert(
+        Location(
+            id=LocationID("LOC-000020"),
+            audit=golden_audit,
+            name=NameThing.create("Middlesex Township"),
+            category=JurisdictionCategory.CIVIL_TOWNSHIP,
+            canonical_urn="urn:gda:loc:us:pa:cumberland:middlesex",
+            parent_id=LocationID("LOC-000001"),
+        )
+    )
+    org_repo = OrganizationRepository(session_manager=seeded_session)
+    org_repo.upsert(
+        Organization(
+            id=OrganizationID("ORG-000020"),
+            audit=golden_audit,
+            name=NameThing.create("Carlisle Fire Company"),
+            category=OrganizationCategory.CIVIC_SERVICE,
+            canonical_urn="urn:gda:org:us:pa:carlisle:fire_company",
+        )
+    )
+    fam_repo = FamilyRepository(session_manager=seeded_session)
+    fam_repo.upsert(
+        Family(
+            id=FamilyID("FAM-000020"),
+            audit=golden_audit,
+            canonical_urn="urn:gda:fam:lehman_miller_1880",
+            union=FamilyUnion(union_type=UnionType.CIVIL_UNION),
+            partner_ids=[IndividualID("IND-000001"), IndividualID("IND-000002")],
+        )
+    )
+    fact_repo = FactRepository(session_manager=seeded_session)
+    fact_repo.upsert(
+        Fact(
+            id=FactID("FID-000020"),
+            audit=golden_audit,
+            canonical_urn="urn:gda:fact:lehman_land_record_1880",
+            fact_type=FactType.LAND_RECORD,
+            title="Deed for lot on Hanover Street",
+            primary_subject_id=IndividualID("IND-000001"),
+        )
+    )
+
+    assert [loc.id for loc in loc_repo.find_by_category("CIVIL_TOWNSHIP")] == ["LOC-000020"]
+    assert [org.id for org in org_repo.find_by_category("CIVIC_SERVICE")] == ["ORG-000020"]
+    assert [fam.id for fam in fam_repo.find_by_union_type(UnionType.CIVIL_UNION)] == ["FAM-000020"]
+    assert [fact.id for fact in fact_repo.find_by_fact_type(" LAND_RECORD ")] == ["FID-000020"]
 
 
 # ==============================================================================

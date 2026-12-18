@@ -23,9 +23,8 @@ from gen_desk.model.source.publications import (
     Publication,
 )
 from gen_desk.repository.base import BaseSQLiteRepository
-from gen_desk.util.text import clean_string
 
-__version__ = "1.1.1+build.1"
+__version__ = "1.1.1+build.2"
 
 __all__ = [
     "NewspaperClipRepository",
@@ -55,7 +54,7 @@ class PublicationRepository(BaseSQLiteRepository[Publication, SourceID]):
 
     def get_by_pub_code(self, pub_code: str) -> Publication | None:
         """Retrieve a Publication catalog record by its unique pub_code."""
-        clean_code = (clean_string(pub_code) or pub_code).upper()
+        clean_code = pub_code.strip().upper()
         matches = self.find_by(pub_code=clean_code)
         return matches[0] if matches else None
 
@@ -85,7 +84,7 @@ class NewspaperClipRepository(BaseSQLiteRepository[NewspaperClipRecord, SourceID
 
     def find_by_pub_code(self, pub_code: str) -> list[NewspaperClipRecord]:
         """Find newspaper clippings matching a parent publication code."""
-        clean_code = (clean_string(pub_code) or pub_code).upper()
+        clean_code = pub_code.strip().upper()
         return self.find_by(pub_code=clean_code)
 
     def find_by_parent_source(
@@ -132,7 +131,7 @@ class PeriodicalArticleRepository(BaseSQLiteRepository[PeriodicalArticleRecord, 
 
     def find_by_pub_code(self, pub_code: str) -> list[PeriodicalArticleRecord]:
         """Find periodical articles matching a parent publication code."""
-        clean_code = (clean_string(pub_code) or pub_code).upper()
+        clean_code = pub_code.strip().upper()
         return self.find_by(pub_code=clean_code)
 
     def find_by_parent_source(

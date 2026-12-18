@@ -37,7 +37,7 @@ from gen_desk.repository.publications.collection import (
     PublicationCollection,
 )
 
-__version__ = "1.1.1+build.1"
+__version__ = "1.1.1+build.2"
 
 
 def _audit() -> AuditStamp:
@@ -180,8 +180,50 @@ def test_publications_collections_indexing_and_edit(
 
 # ==============================================================================
 # GROUP 3: Edge Cases & Boundary Conditions
-# Note: Placeholder group for boundary parity.
+# Note: pub_code lookups that contain underscores allowed by the pub_code pattern.
 # ==============================================================================
+
+
+@pytest.mark.unit
+@pytest.mark.regression
+def test_publications_collections_match_underscore_pub_codes(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify pub_code bucket lookups keep underscores instead of turning them into spaces."""
+    pub_coll = PublicationCollection(
+        repository=PublicationCollection.from_database(seeded_session).repository
+    )
+    pub = Publication(
+        source_id=SourceID("00000000-0000-4000-8000-000000000221"),
+        source_urn=SourceURN("URN:SRC:1850:US_NH:PUB221"),
+        description="Patriot",
+        repository_id=RepositoryID("REP-000001"),
+        audit=_audit(),
+        title=NameThing.create("New Hampshire Patriot"),
+        pub_code="NH_PATRIOT",
+        frequency=PublicationFrequency.WEEKLY,
+    )
+    pub_coll.add(pub)
+    assert pub_coll.get_by_pub_code("NH_PATRIOT") == pub
+    assert pub_coll.get_by_pub_code(" nh_patriot ") == pub
+
+    clip_coll = NewspaperClipCollection(
+        repository=NewspaperClipCollection.from_database(seeded_session).repository
+    )
+    clip = NewspaperClipRecord(
+        source_id=SourceID("00000000-0000-4000-8000-000000000222"),
+        source_urn=SourceURN("URN:SRC:1851:US_NH:CLIP222"),
+        record_type=SourceRecordType.MISCELLANEOUS,
+        description="Clip",
+        repository_id=RepositoryID("REP-000001"),
+        audit=_audit(),
+        newspaper_name_raw="Patriot",
+        issue_date=EventDate.from_dict("1851-03-04"),
+        news_category="MARRIAGE",
+        pub_code="NH_PATRIOT",
+    )
+    clip_coll.add(clip)
+    assert clip_coll.find_by_pub_code("NH_PATRIOT") == [clip]
 
 
 # ==============================================================================
