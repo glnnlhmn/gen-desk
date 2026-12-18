@@ -32,7 +32,7 @@ from gen_desk.model.entity.site import Site
 from gen_desk.repository.base import BaseSQLiteRepository
 from gen_desk.util.text import clean_string
 
-__version__ = "1.1.1+build.1"
+__version__ = "1.1.1+build.2"
 
 __all__ = [
     "FactRepository",
@@ -72,7 +72,7 @@ class LocationRepository(BaseSQLiteRepository[Location, LocationID]):
 
     def find_by_category(self, category: str) -> list[Location]:
         """Find locations matching a JurisdictionCategory value."""
-        return self.find_by(category=clean_string(category) or category)
+        return self.find_by(category=category.strip())
 
 
 class SiteRepository(BaseSQLiteRepository[Site, SiteID]):
@@ -103,7 +103,7 @@ class SiteRepository(BaseSQLiteRepository[Site, SiteID]):
 
     def find_by_category(self, category: str) -> list[Site]:
         """Find physical sites matching a SiteType value."""
-        return self.find_by(category=clean_string(category) or category)
+        return self.find_by(category=category.strip())
 
 
 class OrganizationRepository(BaseSQLiteRepository[Organization, OrganizationID]):
@@ -134,7 +134,7 @@ class OrganizationRepository(BaseSQLiteRepository[Organization, OrganizationID])
 
     def find_by_category(self, category: str) -> list[Organization]:
         """Find organizations matching an OrganizationCategory value."""
-        return self.find_by(category=clean_string(category) or category)
+        return self.find_by(category=category.strip())
 
 
 class IndividualRepository(BaseSQLiteRepository[Individual, IndividualID]):
@@ -182,7 +182,7 @@ class FamilyRepository(BaseSQLiteRepository[Family, FamilyID]):
 
     def find_by_union_type(self, union_type: str) -> list[Family]:
         """Find nuclear families matching a UnionType value."""
-        return self.find_by(union_type=clean_string(union_type) or union_type)
+        return self.find_by(union_type=union_type.strip())
 
 
 class FactRepository(BaseSQLiteRepository[Fact, FactID]):
@@ -213,4 +213,4 @@ class FactRepository(BaseSQLiteRepository[Fact, FactID]):
 
     def find_by_fact_type(self, fact_type: str) -> list[Fact]:
         """Find facts matching a FactType value."""
-        return self.find_by(fact_type=clean_string(fact_type) or fact_type)
+        return self.find_by(fact_type=fact_type.strip())

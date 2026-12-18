@@ -42,7 +42,7 @@ from gen_desk.repository.publications.repository import (
     PublicationRepository,
 )
 
-__version__ = "1.1.1+build.1"
+__version__ = "1.1.1+build.2"
 
 
 def _audit() -> AuditStamp:
@@ -180,6 +180,62 @@ def test_publications_repositories_empty_query_results(
         PeriodicalArticleRepository(session_manager=seeded_session).find_by_year_range(1700, 1710)
         == []
     )
+
+
+@pytest.mark.integration
+@pytest.mark.regression
+def test_publications_repositories_match_underscore_pub_codes(
+    seeded_session: DatabaseSessionManager,
+) -> None:
+    """Verify pub_code lookups keep underscores allowed by the pub_code pattern."""
+    pub_repo = PublicationRepository(session_manager=seeded_session)
+    clip_repo = NewspaperClipRepository(session_manager=seeded_session)
+    art_repo = PeriodicalArticleRepository(session_manager=seeded_session)
+
+    pub = Publication(
+        source_id=SourceID("00000000-0000-4000-8000-000000000026"),
+        source_urn=SourceURN("URN:SRC:1850:US_NH:PUB_PATRIOT"),
+        description="New Hampshire Patriot Master Entry",
+        repository_id=RepositoryID("REP-000001"),
+        audit=_audit(),
+        title=NameThing.create("New Hampshire Patriot"),
+        pub_code="NH_PATRIOT",
+        frequency=PublicationFrequency.WEEKLY,
+    )
+    pub_repo.upsert(pub)
+    clip = NewspaperClipRecord(
+        source_id=SourceID("00000000-0000-4000-8000-000000000027"),
+        source_urn=SourceURN("URN:SRC:1851:US_NH:CLIP_027"),
+        record_type=SourceRecordType.MISCELLANEOUS,
+        description="Marriage notice",
+        repository_id=RepositoryID("REP-000001"),
+        audit=_audit(),
+        newspaper_name_raw="New Hampshire Patriot",
+        issue_date=EventDate.from_dict("1851-03-04"),
+        news_category="MARRIAGE",
+        parent_source_id=pub.source_id,
+        pub_code="NH_PATRIOT",
+    )
+    clip_repo.upsert(clip)
+    article = PeriodicalArticleRecord(
+        source_id=SourceID("00000000-0000-4000-8000-000000000028"),
+        source_urn=SourceURN("URN:SRC:1890:US_NH:ART_028"),
+        record_category=SourceRecordCategory.EDUCATION,
+        record_type=SourceRecordType.CLASS_ROSTER,
+        description="Concordian class list",
+        repository_id=RepositoryID("REP-000001"),
+        audit=_audit(),
+        publication_title_raw="The Concordian",
+        date_published=EventDate.from_dict("1890-06-01"),
+        publication_kind="School Annual",
+        pub_code="CHS_CONCORDIAN",
+    )
+    art_repo.upsert(article)
+
+    assert pub_repo.get_by_pub_code("NH_PATRIOT") == pub
+    assert pub_repo.get_by_pub_code("  nh_patriot  ") == pub
+    assert clip_repo.find_by_pub_code("NH_PATRIOT") == [clip]
+    assert art_repo.find_by_pub_code("chs_concordian") == [article]
 
 
 # ==============================================================================

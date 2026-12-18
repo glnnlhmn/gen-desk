@@ -21,9 +21,8 @@ from gen_desk.repository.publications.repository import (
     PeriodicalArticleRepository,
     PublicationRepository,
 )
-from gen_desk.util.text import clean_string
 
-__version__ = "1.1.1+build.1"
+__version__ = "1.1.1+build.2"
 
 __all__ = [
     "NewspaperClipCollection",
@@ -62,7 +61,7 @@ class PublicationCollection(BaseSourceCollection[Publication, PublicationReposit
 
     def get_by_pub_code(self, pub_code: str) -> Publication | None:
         """Return active Publication matching pub_code, or None."""
-        clean_code = (clean_string(pub_code) or pub_code).upper()
+        clean_code = pub_code.strip().upper()
         sid = self._by_pub_code.get(clean_code)
         return self._registry[sid] if sid is not None else None
 
@@ -103,7 +102,7 @@ class NewspaperClipCollection(BaseSourceCollection[NewspaperClipRecord, Newspape
 
     def find_by_pub_code(self, pub_code: str) -> list[NewspaperClipRecord]:
         """Return active newspaper clippings for a publication code."""
-        clean_code = (clean_string(pub_code) or pub_code).upper()
+        clean_code = pub_code.strip().upper()
         return self._records_for_ids(self._by_pub_code.get(clean_code, set()))
 
     def find_by_parent_source(
@@ -151,7 +150,7 @@ class PeriodicalArticleCollection(
 
     def find_by_pub_code(self, pub_code: str) -> list[PeriodicalArticleRecord]:
         """Return active periodical articles for a publication code."""
-        clean_code = (clean_string(pub_code) or pub_code).upper()
+        clean_code = pub_code.strip().upper()
         return self._records_for_ids(self._by_pub_code.get(clean_code, set()))
 
     def find_by_institution_org(
